@@ -41,7 +41,7 @@ describe("formatV2ChestCapital", () => {
   });
 
   it("capital face max is the timer size; width ratio uses the oval", () => {
-    expect(CAPITAL_FACE_MAX_FS).toBe(11);
+    expect(CAPITAL_FACE_MAX_FS).toBe(9);
     expect(CAPITAL_FACE_FS_VAR).toBe("--capital-label-fs");
     expect(CAPITAL_FACE_WIDTH_RATIO).toBeGreaterThan(0.7);
     expect(CAPITAL_FACE_WIDTH_RATIO).toBeLessThanOrEqual(0.85);

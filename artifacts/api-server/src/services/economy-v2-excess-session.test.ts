@@ -304,22 +304,33 @@ describe("startEconomyV2ExcessSession", () => {
     expect(state.game.v2_excess_session_active).toBe(false);
   });
 
-  it("2. allows start at excess = 5; partial cycle stays unpaid", async () => {
+  it("2. missing elapsed still pays mint-rate cycles for existing ledger seconds", async () => {
     state.game = baseGame({
       v2_excess_seconds: 5,
-      v2_excess_elapsed_ms: 12_000, // < one 720s financial cycle
+      v2_excess_elapsed_ms: 12_000, // desynced / shorter than the 12-min mint
     });
     const r = await startEconomyV2ExcessSession(USER, NOW);
     expect(r.session.active).toBe(true);
-    // Incomplete cycle does not enter the paid snapshot.
-    expect(r.session.sourceSeconds).toBe(0);
-    expect(r.session.sourceElapsedMs).toBe(0);
-    // Live ledger unchanged — remainder keeps accruing.
+    // Excess seconds are minted at 12 min each — do not start a 0₽ refund game.
+    expect(r.session.sourceSeconds).toBe(5);
+    expect(r.session.sourceElapsedMs).toBe(5 * 720_000);
     expect(r.excessSeconds).toBe(5);
     expect(state.game.v2_excess_seconds).toBe(5);
-    expect(state.game.v2_excess_elapsed_ms).toBe(12_000);
     expect(r.session.capital).toBe(state.capital);
     expect(r.session.presetSeconds).toBe(5);
+  });
+
+  it("2b. T=11 bank with empty t_excess still freezes the full paid share", async () => {
+    // T_excess(n=6) = 11; n = excessSeconds/60 → ~360 game-seconds.
+    const ledger = 360;
+    state.game = baseGame({
+      v2_excess_seconds: ledger,
+      v2_excess_elapsed_ms: 0,
+    });
+    const r = await startEconomyV2ExcessSession(USER, NOW);
+    expect(r.session.presetSeconds).toBe(11);
+    expect(r.session.sourceSeconds).toBe(ledger);
+    expect(r.session.sourceElapsedMs).toBe(ledger * 720_000);
   });
 
   it("5–6. start freezes only complete financial cycles + capital", async () => {

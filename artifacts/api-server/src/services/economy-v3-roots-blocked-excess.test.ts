@@ -95,6 +95,17 @@ describe("roots at capacity → excess (no void discard)", () => {
     expect(isExcessAvailable(r.excessSeconds)).toBe(true);
   });
 
+  it("blocked roots without max Care preset do not mint excess", () => {
+    expect(
+      shouldRouteV3GeneratedToExcess({
+        ordinaryFull: false,
+        ordinaryAcceptBlocked: true,
+        allRootsTransferred: false,
+        sharedPoolEnergyAtMaximum: false,
+      }),
+    ).toBe(false);
+  });
+
   it("all transferred + partial reserves: pause — no excess financial mint", () => {
     expect(
       shouldRouteV3GeneratedToExcess({
@@ -211,6 +222,96 @@ describe("roots at capacity → excess (no void discard)", () => {
     // Soft Care: capital keeps working into gold / roots — not a full idle pause.
     expect(r.generated).toBe(true);
     expect(r.generationProgress).not.toBe(0.35);
+  });
+
+  it("Care in_progress: leftover button + refilling root does not mint excess", () => {
+    const r = settleEconomyV3Roots({
+      rootWaterSeconds: 15,
+      rootSunSeconds: 15,
+      rootFertilizerSeconds: 15,
+      generationProgress: 0,
+      generationRrCursor: 0,
+      generationAnchorAt: NOW - T * 1000,
+      generationFrozenAt: null,
+      dayKey: "2026-07-27",
+      capital: 100_000,
+      nowMs: NOW,
+      tutorialActive: false,
+      reserveWaterSeconds: 10,
+      reserveSunSeconds: 10,
+      reserveFertilizerSeconds: 10,
+      dailyCapSeconds: 25,
+      streakDays: 0,
+      visitBonusSeconds: 0,
+      excessSeconds: 0,
+      excessElapsedMs: 0,
+      transferredRoots: [],
+      careCycleHoldingExcess: false,
+      careCycleStatus: "in_progress",
+    });
+    expect(r.generatingExcess).toBe(false);
+    expect(r.excessGenerated).toBe(0);
+  });
+
+  it("Care in_progress: water/sun buttons + fertilizer root at cap still mints excess", () => {
+    const r = settleEconomyV3Roots({
+      rootWaterSeconds: 0,
+      rootSunSeconds: 0,
+      rootFertilizerSeconds: 25,
+      generationProgress: 0,
+      generationRrCursor: 0,
+      generationAnchorAt: NOW - T * 1000,
+      generationFrozenAt: null,
+      dayKey: "2026-07-27",
+      capital: 100_000,
+      nowMs: NOW,
+      tutorialActive: false,
+      reserveWaterSeconds: 25,
+      reserveSunSeconds: 25,
+      reserveFertilizerSeconds: 0,
+      dailyCapSeconds: 25,
+      streakDays: 0,
+      visitBonusSeconds: 0,
+      excessSeconds: 0,
+      excessElapsedMs: 0,
+      transferredRoots: ["water", "sun"],
+      careCycleHoldingExcess: false,
+      careCycleStatus: "in_progress",
+    });
+    expect(r.ordinaryFull).toBe(false);
+    expect(r.generatingExcess).toBe(true);
+    expect(r.excessGenerated).toBeCloseTo(1, 8);
+  });
+
+  it("three activity buttons at cap mint excess even during Care", () => {
+    const r = settleEconomyV3Roots({
+      rootWaterSeconds: 0,
+      rootSunSeconds: 0,
+      rootFertilizerSeconds: 0,
+      generationProgress: 0,
+      generationRrCursor: 0,
+      generationAnchorAt: NOW - T * 1000,
+      generationFrozenAt: null,
+      dayKey: "2026-07-27",
+      capital: 100_000,
+      nowMs: NOW,
+      tutorialActive: false,
+      reserveWaterSeconds: 25,
+      reserveSunSeconds: 25,
+      reserveFertilizerSeconds: 25,
+      dailyCapSeconds: 25,
+      streakDays: 0,
+      visitBonusSeconds: 0,
+      excessSeconds: 0,
+      excessElapsedMs: 0,
+      transferredRoots: ["water", "sun", "fertilizer"],
+      careCycleHoldingExcess: false,
+      careCycleStatus: "in_progress",
+      postCollectPause: true,
+    });
+    expect(r.ordinaryFull).toBe(true);
+    expect(r.generatingExcess).toBe(true);
+    expect(r.excessGenerated).toBeCloseTo(1, 8);
   });
 
   it("post-collect partial (empty roots + button energy): gold accrues, no false excess", () => {
@@ -397,5 +498,33 @@ describe("roots at capacity → excess (no void discard)", () => {
     expect(r.excessElapsedMs).toBe(9000);
     expect(r.generatingExcess).toBe(false);
     expect(r.rootFertilizerSeconds).toBe(1);
+  });
+
+  it("excess ledger is 12 min per game-second, not T(K), even at high capital", () => {
+    const r = settleEconomyV3Roots({
+      rootWaterSeconds: 25,
+      rootSunSeconds: 25,
+      rootFertilizerSeconds: 25,
+      generationProgress: 0,
+      generationRrCursor: 0,
+      generationAnchorAt: NOW - T * 1000,
+      generationFrozenAt: null,
+      dayKey: "2026-07-27",
+      capital: 10_000_000,
+      nowMs: NOW,
+      tutorialActive: false,
+      reserveWaterSeconds: 0,
+      reserveSunSeconds: 0,
+      reserveFertilizerSeconds: 0,
+      dailyCapSeconds: 25,
+      streakDays: 0,
+      visitBonusSeconds: 0,
+      excessSeconds: 0,
+      excessElapsedMs: 0,
+      transferredRoots: [],
+    });
+    expect(r.generatingExcess).toBe(true);
+    expect(r.excessGenerated).toBeCloseTo(1, 8);
+    expect(r.excessSeconds).toBeCloseTo(1, 8);
   });
 });

@@ -38,7 +38,14 @@ const NOW = 1_720_000_000_000;
 const TOKEN = "claim-tok-abc123";
 
 type GameRow = Record<string, unknown>;
-type AccRow = { active_balance: number; active_earned: number };
+type AccRow = {
+  active_balance: number;
+  active_earned: number;
+  vault_balance?: number;
+  storage_capital?: number;
+  juice_capital?: number;
+  cleaner_capital?: number;
+};
 
 function activePending(overrides: Partial<GameRow> = {}): GameRow {
   return {
@@ -62,7 +69,13 @@ function activePending(overrides: Partial<GameRow> = {}): GameRow {
 function makeDb(initial: { game: GameRow | null; acc: AccRow }) {
   const state = {
     game: initial.game ? { ...initial.game } : null,
-    acc: { ...initial.acc },
+    acc: {
+      vault_balance: 0,
+      storage_capital: 0,
+      juice_capital: 0,
+      cleaner_capital: 0,
+      ...initial.acc,
+    },
     history: [] as Array<{ amount: number; type: string }>,
     commits: 0,
     rollbacks: 0,
@@ -120,10 +133,10 @@ function makeDb(initial: { game: GameRow | null; acc: AccRow }) {
 
     if (
       text.startsWith("UPDATE accounts") &&
-      text.includes("active_balance = active_balance + $2")
+      text.includes("vault_balance = vault_balance + $2")
     ) {
       const delta = Number(params[1]);
-      state.acc.active_balance += delta;
+      state.acc.vault_balance = (state.acc.vault_balance ?? 0) + delta;
       state.acc.active_earned += delta;
       return { rows: [] };
     }
@@ -146,6 +159,10 @@ function makeDb(initial: { game: GameRow | null; acc: AccRow }) {
         rows: [
           {
             active_balance: state.acc.active_balance,
+            vault_balance: state.acc.vault_balance ?? 0,
+            storage_capital: state.acc.storage_capital ?? 0,
+            juice_capital: state.acc.juice_capital ?? 0,
+            cleaner_capital: state.acc.cleaner_capital ?? 0,
             active_earned: state.acc.active_earned,
           },
         ],
@@ -203,7 +220,10 @@ describe("claimMetelkaPendingReward", () => {
       claimToken: TOKEN,
       claimedAt: NOW,
     });
-    expect(result.balances.balance).toBe(11.68);
+    expect(result.balances.balance).toBe(10);
+    expect(result.balances.vaultBalance).toBe(1.68);
+    expect(result.farmCapital.safe).toBe(1.68);
+    expect(result.farmCapital.tree).toBe(10);
     expect(result.balances.earned).toBe(6.68);
     expect(result.playerXp).toBe(107);
     expect(result.playerLevel).toBe(calcPlayerLevel(107));
@@ -249,7 +269,8 @@ describe("claimMetelkaPendingReward", () => {
     });
     const result = await claimMetelkaPendingReward("1", TOKEN, NOW);
     expect(result.moneyGained).toBe(1.18);
-    expect(state.acc.active_balance).toBe(1.18);
+    expect(state.acc.active_balance).toBe(0);
+    expect(state.acc.vault_balance).toBe(1.18);
     expect(state.history[0]?.amount).toBe(1.18);
   });
 
@@ -333,7 +354,8 @@ describe("claimMetelkaPendingReward", () => {
     // First claim wins.
     await claimMetelkaPendingReward("1", TOKEN, NOW);
     expect(state.history.length).toBe(1);
-    expect(state.acc.active_balance).toBe(1.68);
+    expect(state.acc.active_balance).toBe(0);
+    expect(state.acc.vault_balance).toBe(1.68);
 
     // Simulate racing second txn that still saw active=true in SELECT,
     // but gate UPDATE returns empty — force active+token briefly then empty UPDATE.
@@ -360,7 +382,8 @@ describe("claimMetelkaPendingReward", () => {
     });
     expect(closeAttempts).toBe(1);
     expect(state.history.length).toBe(1);
-    expect(state.acc.active_balance).toBe(1.68);
+    expect(state.acc.active_balance).toBe(0);
+    expect(state.acc.vault_balance).toBe(1.68);
   });
 
   it("old token cannot claim a newer pending reward", async () => {
@@ -420,12 +443,15 @@ describe("Metelka claim source contracts", () => {
     expect(claimSrc).toContain("income_history");
     expect(claimSrc).toContain("'metelka'");
     expect(claimSrc).toContain("calcPlayerLevel");
+    expect(claimSrc).toContain("creditFarmIncome");
+    expect(claimSrc).toMatch(/creditFarmIncome\(client, userId, totalAmount\)/);
+    expect(claimSrc).not.toContain("active_balance = active_balance + $2");
   });
 
   it("dedicated Metelka claim route; Care claimAll unchanged", () => {
     expect(routeSrc).toContain("/game/v2/excess/metelka/claim");
     expect(routeSrc).toContain("claimMetelkaPendingReward");
     expect(gameRouteSrc).toContain("/game/session/claimAll");
-    expect(gameRouteSrc).toContain("tree_growth_mm = $2");
+    expect(gameRouteSrc).toContain("creditClaimedActivityIncome");
   });
 });

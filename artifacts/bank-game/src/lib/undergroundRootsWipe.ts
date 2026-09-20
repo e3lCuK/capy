@@ -6,6 +6,14 @@ export const UNDERGROUND_ROOTS_WIPE_TRANSITION = {
   ease: [0.4, 0, 0.2, 1] as const,
 };
 
+/** Sky cloud + activity row close (X control). */
+export const SKY_HUD_CLOSE_MS = 420;
+
+export const SKY_HUD_CLOSE_TRANSITION = {
+  duration: SKY_HUD_CLOSE_MS / 1000,
+  ease: [0.4, 0, 0.2, 1] as const,
+};
+
 /**
  * clip-path inset: hide grows from the bottom edge upward.
  * When unmasked use `none` — `inset(0%)` still clips overflow (income float
@@ -26,6 +34,18 @@ export function undergroundRootsWipeAnimate(masked: boolean) {
 export function undergroundWrapRootsWipeAnimate(masked: boolean) {
   return {
     opacity: masked ? 0 : 1,
+    clipPath: "none" as const,
+  };
+}
+
+/**
+ * Fade the sky cloud + activity row together.
+ * Never clip-path: leftover `inset(0)` crops the cloud (it paints past the panel).
+ */
+export function skyHudCloseAnimate(closed: boolean) {
+  return {
+    opacity: closed ? 0 : 1,
+    scale: closed ? 0.96 : 1,
     clipPath: "none" as const,
   };
 }

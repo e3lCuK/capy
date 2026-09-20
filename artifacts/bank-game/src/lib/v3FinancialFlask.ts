@@ -1,6 +1,6 @@
 /**
  * Grey (excess) flask — same UX as gold: countdown of the ~12 min energy
- * cycle, fill bottom→top as remaining shrinks.
+ * cycle, fill left→right as remaining shrinks.
  *
  * Phase is derived from financial excessElapsedMs only (not gold
  * generation.anchorAt / leftover remaining).
@@ -115,4 +115,45 @@ export function resolveV3FinancialFlaskDisplay(input: {
     ),
     cycleDurationSeconds,
   };
+}
+
+/** Last adopted financial elapsed + wall-clock sample (grey flask live tick). */
+export type GreyFlaskElapsedOrigin = {
+  elapsedMs: number;
+  atMs: number;
+};
+
+/**
+ * Adopt a newer server/live snapshot without rolling back a local projection.
+ * F5 / poll jumps (>400ms ahead of projected) become the new origin.
+ */
+export function adoptGreyFlaskElapsedOrigin(
+  origin: GreyFlaskElapsedOrigin,
+  serverElapsedMs: number,
+  nowMs: number,
+): GreyFlaskElapsedOrigin {
+  const server = Math.max(0, Number(serverElapsedMs) || 0);
+  const elapsed = Math.max(0, Number(origin.elapsedMs) || 0);
+  const at = Math.max(0, Number(origin.atMs) || 0);
+  const now = Math.max(0, Number(nowMs) || 0);
+  const projected = at > 0 ? elapsed + Math.max(0, now - at) : elapsed;
+  if (at <= 0 || server > projected + 400) {
+    return {
+      elapsedMs: Math.max(projected, server),
+      atMs: now > 0 ? now : elapsed > 0 ? at : 0,
+    };
+  }
+  return { elapsedMs: elapsed, atMs: at };
+}
+
+/** Wall-clock financial elapsed from an origin. Frozen = pin at origin. */
+export function projectGreyFlaskElapsedMs(
+  origin: GreyFlaskElapsedOrigin,
+  nowMs: number,
+  frozen: boolean = false,
+): number {
+  const elapsed = Math.max(0, Number(origin.elapsedMs) || 0);
+  const at = Math.max(0, Number(origin.atMs) || 0);
+  if (frozen === true || at <= 0) return elapsed;
+  return elapsed + Math.max(0, (Number(nowMs) || 0) - at);
 }

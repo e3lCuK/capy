@@ -1,143 +1,274 @@
 /**
- * Interactive apple basket on the play field (right of the left bush).
- * Replaces the former topbar apple row; click opens the shop.
+ * Warehouse prop on the play field (left of the tree).
+ * Art → warehouse field (one fertilizer root, like Dvorishche → Metelka).
+ * Field raster on the play field; help modal still uses SVG stages.
  */
 
 import type { ReactNode } from "react";
+import warehouseFieldUrl from "@/assets/warehouse-field.png";
+import FieldObjectCapital from "@/components/v2/FieldObjectCapital";
+import IsoAnchorMarker from "@/components/IsoAnchorMarker";
+import { fieldIsoHostAttrs } from "@/lib/fieldIsoObjects";
+import {
+  WAREHOUSE_FIELD_RASTER_READY,
+  warehouseFieldArtImageStyle,
+} from "@/lib/warehouseFieldArt";
+import {
+  clampWarehouseStage,
+  type V3WarehouseStage,
+} from "@/lib/warehouse";
 
 type Props = {
-  apples: number;
-  onClick: () => void;
-  /** Optional reward popup (+N ябл) anchored above the basket. */
+  /** After tutorial: open the warehouse field (fertilizer root + activity). */
+  onWarehouseClick?: () => void;
+  /** Optional reward popup (+N ябл) anchored above the warehouse. */
   popup?: ReactNode;
+  /** Fertilizer fall / other overlays anchored to the warehouse, not the tree. */
+  overlay?: ReactNode;
+  /** Warehouse activity income coin — on the roof, not the tree canopy. */
+  coin?: ReactNode;
   /** Pulse while a Care apple is being dragged (same language as activity cards). */
   dropHighlight?: boolean;
+  /** Warehouse capital (K_storage) on the field icon. */
+  capital?: number;
+  /** Visual stage I–V from capacity. Same slot size for every stage. */
+  stage?: number;
 };
 
+const WALL = "#d7c9a8";
+const WALL_DEEP = "#b6a686";
+const ROOF = "#4d6380";
+const ROOF_DEEP = "#354860";
+const GARAGE = "#7a5130";
+const EDGE = "#5c3a1a";
+const EDGE_W = 1.1;
+
+function WarehouseStageExtra({ stage }: { stage: V3WarehouseStage }) {
+  if (stage < 2) return null;
+  return (
+    <>
+      {stage >= 2 ? (
+        <path
+          d="M11.2 17 H28.8"
+          fill="none"
+          stroke={EDGE}
+          strokeWidth="1.05"
+          strokeLinecap="round"
+        />
+      ) : null}
+      {stage >= 3 ? (
+        <path
+          d="M5.4 28 L9 24.2 L9 48 L5.4 48 Z"
+          fill={WALL}
+          stroke={EDGE}
+          strokeWidth={EDGE_W}
+          strokeLinejoin="round"
+        />
+      ) : null}
+      {stage >= 3 ? (
+        <path d="M7.6 28 L9 24.2 L9 48 L7.6 48 Z" fill={WALL_DEEP} />
+      ) : null}
+      {stage >= 4 ? (
+        <path
+          d="M27.6 17 L27.6 8.4 L31.4 8.4 L31.4 17 Z"
+          fill={WALL}
+          stroke={EDGE}
+          strokeWidth={EDGE_W}
+          strokeLinejoin="round"
+        />
+      ) : null}
+      {stage >= 4 ? (
+        <path d="M30 8.4 L31.4 8.4 L31.4 17 L30 17 Z" fill={WALL_DEEP} />
+      ) : null}
+      {stage >= 5 ? (
+        <path
+          d="M9 48 L5.2 50.6 L34.8 50.6 L31 48"
+          fill={GARAGE}
+          stroke={EDGE}
+          strokeWidth={EDGE_W}
+          strokeLinejoin="round"
+        />
+      ) : null}
+      {stage >= 5 ? (
+        <path
+          d="M20 4 L20 1.6"
+          fill="none"
+          stroke={EDGE}
+          strokeWidth="1.05"
+          strokeLinecap="round"
+        />
+      ) : null}
+    </>
+  );
+}
+
+export function WarehouseStageArt({ stage }: { stage: number }) {
+  const visual = clampWarehouseStage(stage);
+  return (
+    <span
+      className="apple-basket-art-wrap"
+      data-warehouse-stage={visual}
+      aria-hidden="true"
+    >
+      <WarehouseSvg stage={visual} />
+    </span>
+  );
+}
+
+function WarehouseFieldArt({
+  dropHighlight,
+  stage,
+}: {
+  dropHighlight: boolean;
+  stage: V3WarehouseStage;
+}) {
+  return (
+    <span
+      className={`apple-basket-art-wrap${
+        dropHighlight ? " apple-basket-art-wrap--drop-target" : ""
+      }`}
+      data-apple-basket-drop-target={dropHighlight ? "true" : undefined}
+      data-warehouse-stage={stage}
+      aria-hidden="true"
+    >
+      {WAREHOUSE_FIELD_RASTER_READY ? (
+        <img
+          className="warehouse-field-art"
+          src={warehouseFieldUrl}
+          alt=""
+          draggable={false}
+          aria-hidden="true"
+          style={warehouseFieldArtImageStyle()}
+        />
+      ) : (
+        <WarehouseSvg stage={stage} />
+      )}
+    </span>
+  );
+}
+
+function WarehouseSvg({ stage }: { stage: V3WarehouseStage }) {
+  return (
+      <svg
+        className="apple-basket-art"
+        viewBox="0 0 40 52"
+        width="40"
+        height="52"
+      >
+        {/*
+          Same paint language as the factory mill: flat fills, thin uniform
+          stroke. Compact tower hall — gable roof and a garage door. No windows.
+          Stage extras stay inside this box so I→V does not jump size or slot.
+        */}
+
+        {/* Hall */}
+        <path
+          d="M9 17 L31 17 L31 48 L9 48 Z"
+          fill={WALL}
+          stroke={EDGE}
+          strokeWidth={EDGE_W}
+          strokeLinejoin="round"
+        />
+        <path
+          d="M27.4 17 L31 17 L31 48 L27.4 48 Z"
+          fill={WALL_DEEP}
+        />
+
+        {/* Steep gable roof */}
+        <path
+          d="M9 17 L20 4 L31 17 Z"
+          fill={ROOF}
+          stroke={EDGE}
+          strokeWidth={EDGE_W}
+          strokeLinejoin="round"
+        />
+        <path
+          d="M20 4 L31 17 L27.6 17 L20 7.2 Z"
+          fill={ROOF_DEEP}
+        />
+
+        <WarehouseStageExtra stage={stage} />
+
+        {/* Garage */}
+        <rect
+          x="12.2"
+          y="30.6"
+          width="15.6"
+          height="17.4"
+          rx="0.8"
+          fill={GARAGE}
+          stroke={EDGE}
+          strokeWidth={EDGE_W}
+        />
+        <path
+          d="M13.8 36.4 H26.2"
+          fill="none"
+          stroke={EDGE}
+          strokeWidth="1.05"
+          strokeLinecap="round"
+        />
+        <path
+          d="M13.8 42.6 H26.2"
+          fill="none"
+          stroke={EDGE}
+          strokeWidth="1.05"
+          strokeLinecap="round"
+        />
+      </svg>
+  );
+}
+
 export default function AppleBasket({
-  apples,
-  onClick,
+  onWarehouseClick,
   popup,
+  overlay,
+  coin,
   dropHighlight = false,
+  capital,
+  stage = 1,
 }: Props) {
-  const label = Math.max(0, Math.floor(apples)).toLocaleString("ru-RU");
+  const warehouseClickable = typeof onWarehouseClick === "function";
+  const visualStage = clampWarehouseStage(stage);
 
   return (
-    <div className="apple-basket-host" data-apple-basket-host="true">
+    <div
+      className="apple-basket-host"
+      data-apple-basket-host="true"
+      {...fieldIsoHostAttrs("warehouse")}
+    >
+      <IsoAnchorMarker objectId="warehouse" />
+      {overlay}
       {popup}
-      <button
-        type="button"
+      {coin ? (
+        <div className="apple-basket-coin-slot" data-apple-basket-coin-slot="true">
+          {coin}
+        </div>
+      ) : null}
+      <div
         className={`apple-basket${dropHighlight ? " apple-basket--receiving" : ""}`}
-        data-apple-basket="true"
-        aria-label={`Яблоки: ${label}. Открыть магазин`}
-        onClick={dropHighlight ? undefined : onClick}
       >
-        {/* Pulse only the basket art — never the count pill below. */}
-        <span
-          className={`apple-basket-art-wrap${dropHighlight ? " apple-basket-art-wrap--drop-target" : ""}`}
-          data-apple-basket-drop-target={dropHighlight ? "true" : undefined}
-          aria-hidden="true"
-        >
-          <svg
-            className="apple-basket-art"
-            viewBox="0 0 56 48"
-            width="56"
-            height="48"
+        {warehouseClickable ? (
+          <button
+            type="button"
+            className="apple-basket-art-btn"
+            data-apple-basket="true"
+            aria-label="Склад"
+            onClick={dropHighlight ? undefined : onWarehouseClick}
           >
-            {/*
-              Same paint language as field bushes: flat fills, thin uniform
-              stroke on each piece, no weave / opacity overlays.
-            */}
-            {/* Body */}
-            <path
-              d="M12 21
-                 C10.5 21 10 23 10.5 27.5
-                 L12 40
-                 Q28 45.5 44 40
-                 L45.5 27.5
-                 C46 23 45.5 21 44 21
-                 Q28 24.5 12 21Z"
-              fill="#8b623e"
-              stroke="#5c3a1a"
-              strokeWidth="1.1"
-              strokeLinejoin="round"
-            />
-            {/* Weave bands */}
-            <path
-              d="M14 29 Q28 33.5 42 29"
-              fill="none"
-              stroke="#5c3a1a"
-              strokeWidth="1.05"
-              strokeLinecap="round"
-              opacity="0.55"
-            />
-            <path
-              d="M14.5 34.5 Q28 38.5 41.5 34.5"
-              fill="none"
-              stroke="#5c3a1a"
-              strokeWidth="1.05"
-              strokeLinecap="round"
-              opacity="0.45"
-            />
-            {/* Rim */}
-            <ellipse
-              cx="28"
-              cy="19.5"
-              rx="16.5"
-              ry="3.4"
-              fill="#dcc4a0"
-              stroke="#5c3a1a"
-              strokeWidth="1.1"
-            />
-            {/* Apples — solid circles + thin rim (like bush lobes) */}
-            <circle
-              cx="22"
-              cy="15.2"
-              r="5"
-              fill="#e74c3c"
-              stroke="#5c3a1a"
-              strokeWidth="1.05"
-            />
-            <path
-              d="M22 10.2 Q23 8.4 24.8 8"
-              fill="none"
-              stroke="#2f5c0e"
-              strokeWidth="1.05"
-              strokeLinecap="round"
-            />
-            <circle
-              cx="33.5"
-              cy="14.8"
-              r="4.6"
-              fill="#d6453d"
-              stroke="#5c3a1a"
-              strokeWidth="1.05"
-            />
-            <path
-              d="M33.5 10.2 Q34.4 8.6 36 8.2"
-              fill="none"
-              stroke="#2f5c0e"
-              strokeWidth="1.05"
-              strokeLinecap="round"
-            />
-            <circle
-              cx="28"
-              cy="17.2"
-              r="3.5"
-              fill="#c0392b"
-              stroke="#5c3a1a"
-              strokeWidth="1.05"
-            />
-          </svg>
-        </span>
-        <span
-          className="field-caption-badge apple-basket-badge"
-          data-apple-basket-count="true"
-        >
-          <span className="field-caption-value">{label}</span>
-          <span className="field-caption-unit">ябл</span>
-        </span>
-      </button>
+            <WarehouseFieldArt dropHighlight={dropHighlight} stage={visualStage} />
+            {capital != null ? <FieldObjectCapital amount={capital} /> : null}
+          </button>
+        ) : (
+          <span
+            className="apple-basket-art-btn"
+            data-apple-basket="true"
+            aria-hidden="true"
+          >
+            <WarehouseFieldArt dropHighlight={dropHighlight} stage={visualStage} />
+            {capital != null ? <FieldObjectCapital amount={capital} /> : null}
+          </span>
+        )}
+      </div>
     </div>
   );
 }

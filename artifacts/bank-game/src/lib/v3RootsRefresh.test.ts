@@ -77,4 +77,50 @@ describe("v3 roots refresh for financial time after transfer", () => {
       false,
     );
   });
+
+  it("polls T(0) factory/storage while gold accumulating is paused", () => {
+    const snap = normalizeEconomyV3RootsSnapshot({
+      enabled: true,
+      effectivePresetSeconds: 21,
+      dailyCapSeconds: 20,
+      roots: {
+        water: { seconds: 0, capacitySeconds: 21, transferred: true },
+        sun: { seconds: 0, capacitySeconds: 21, transferred: true },
+        fertilizer: { seconds: 0, capacitySeconds: 21, transferred: true },
+      },
+      reserves: {
+        water: { seconds: 0, capacitySeconds: 21 },
+        sun: { seconds: 10, capacitySeconds: 21 },
+        fertilizer: { seconds: 0, capacitySeconds: 21 },
+      },
+      generation: {
+        accumulating: false,
+        transferredRoots: ["water", "sun", "fertilizer"],
+        progress: 0,
+        freeProgress: 0.2,
+      },
+      excessGate: {
+        ordinaryFull: false,
+        rootsFull: false,
+        generatingExcess: false,
+      },
+    });
+    if (!snap) throw new Error("expected snap");
+    const now = Date.parse("2026-08-14T14:01:00.000Z");
+    const farm = {
+      safe: 0,
+      tree: 100_000,
+      storage: 0,
+      juice: 0,
+      cleaner: 0,
+      total: 100_000,
+    };
+    expect(shouldRefreshV3RootsFromClock(snap, now, 0).refresh).toBe(false);
+    expect(shouldRefreshV3RootsFromClock(snap, now, 0, farm).refresh).toBe(
+      true,
+    );
+    expect(shouldRefreshV3RootsFromClock(snap, now, 0, farm).reason).toBe(
+      "accumulating",
+    );
+  });
 });

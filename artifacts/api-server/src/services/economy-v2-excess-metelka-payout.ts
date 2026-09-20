@@ -64,7 +64,7 @@ export async function settleImmediateMetelkaCash(
 
   await client.query(
     `UPDATE accounts
-     SET active_balance = active_balance + $2,
+     SET vault_balance = vault_balance + $2,
          active_earned = active_earned + $2
      WHERE user_id = $1`,
     [String(userId), credited],

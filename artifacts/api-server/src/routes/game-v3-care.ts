@@ -41,7 +41,7 @@ function requireAuth(req: any, res: any, next: any) {
  * Errors:
  * - 400 unknown_activity / invalid_preset / preset_* / insufficient_reserve
  * - 403 feature_disabled
- * - 409 activity_in_progress / metelka_required_before_care
+ * - 409 activity_in_progress / metelka_required_before_care / factory_apples_required
  * - 404 not_found
  */
 router.post("/game/v3/care/start-activity", requireAuth, async (req: any, res) => {
@@ -94,6 +94,10 @@ router.post("/game/v3/care/finish-activity", requireAuth, async (req: any, res) 
         skill: result.skill,
         alreadyCompleted: result.alreadyCompleted,
         incomeTotal: result.income?.total,
+        gearsAwarded: result.gearsAwarded,
+        gearProgressAwarded: result.gearProgressAwarded,
+        gearCount: result.warehouse?.gearCount,
+        gearProgress: result.warehouse?.gearProgress,
       },
       "v3 Care activity finished",
     );
@@ -189,6 +193,8 @@ router.post("/game/v3/care/claim-cycle", requireAuth, async (req: any, res) => {
         averageSkill: cycle?.averageSkill ?? null,
         previewTreeGrowth: cycle?.rewardPreview?.treeGrowth ?? null,
         claimSnapshotTreeGrowth: cycle?.claim?.treeGrowth ?? null,
+        apples: result.apples,
+        appleProgress: result.appleProgress,
       },
       "v3 Care cycle claimed",
     );

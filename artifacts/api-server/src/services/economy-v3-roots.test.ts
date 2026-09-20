@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
   ECONOMY_V3_ROOT_MIGRATION_SQL,
+  ECONOMY_V3_TREE_STAGE_BACKFILL_SQL,
+  ECONOMY_V3_WAREHOUSE_BACKFILL_SQL,
+  ECONOMY_V3_WAREHOUSE_MIGRATION_SQL,
+  ECONOMY_V3_FACTORY_MIGRATION_SQL,
   applyEconomyV3RootMigrations,
 } from "./economy-v3-roots-migrations";
 import { isEconomyV3RootsEnabled } from "./economy-v3-feature";
@@ -46,12 +50,15 @@ const T = V2_SECONDS_PER_ENERGY_AT_REFERENCE;
 describe("Economy v3 root migrations", () => {
   it("declares idempotent ADD COLUMN IF NOT EXISTS with expected defaults", () => {
     const joined = ECONOMY_V3_ROOT_MIGRATION_SQL.join("\n");
-    expect(ECONOMY_V3_ROOT_MIGRATION_SQL.length).toBe(44);
+    expect(ECONOMY_V3_ROOT_MIGRATION_SQL.length).toBe(60);
     for (const sql of ECONOMY_V3_ROOT_MIGRATION_SQL) {
       expect(sql).toContain("ADD COLUMN IF NOT EXISTS");
     }
     expect(joined).toContain(
       "v3_generation_progress NUMERIC NOT NULL DEFAULT 0",
+    );
+    expect(joined).toContain(
+      "v3_free_generation_progress NUMERIC NOT NULL DEFAULT 0",
     );
     expect(joined).toContain(
       "v3_generation_rr_cursor INTEGER NOT NULL DEFAULT 0",
@@ -83,8 +90,45 @@ describe("Economy v3 root migrations", () => {
     expect(joined).toContain(
       "v3_metelka_completed_for_cycle BOOLEAN NOT NULL DEFAULT FALSE",
     );
+    expect(joined).toContain(
+      "storage_capital NUMERIC(15,2) NOT NULL DEFAULT 0",
+    );
+    expect(joined).toContain("juice_capital NUMERIC(15,2) NOT NULL DEFAULT 0");
+    expect(joined).toContain(
+      "cleaner_capital NUMERIC(15,2) NOT NULL DEFAULT 0",
+    );
+    expect(joined).toContain("v3_energy_ledger JSONB NOT NULL DEFAULT '{}'::jsonb");
+    expect(joined).toContain("v3_care_activity_energy_snapshot JSONB NULL");
+    expect(joined).toContain(
+      "v3_care_cycle_energy_snapshots JSONB NOT NULL DEFAULT '{}'::jsonb",
+    );
+    expect(joined).toContain("tree_stage SMALLINT");
+    expect(joined).toContain("apple_progress NUMERIC NOT NULL DEFAULT 0");
+    expect(joined).toContain("v3_care_sun_session_stage SMALLINT");
+    expect(joined).toContain("pending_income_object TEXT NULL");
     expect(joined).not.toContain("v2_energy_seconds");
     expect(joined).not.toContain("v2_root_ready_mask");
+  });
+
+  it("warehouse columns backfill capacity from existing apples without a growth field", () => {
+    const add = ECONOMY_V3_WAREHOUSE_MIGRATION_SQL.join("\n");
+    expect(add).toContain("warehouse_capacity INTEGER");
+    expect(add).toContain("warehouse_gear_count INTEGER NOT NULL DEFAULT 0");
+    expect(add).toContain("warehouse_gear_progress NUMERIC NOT NULL DEFAULT 0");
+    expect(add).toContain("warehouse_juice INTEGER NOT NULL DEFAULT 0");
+    expect(add).not.toContain("warehouse_growth");
+    const backfill = ECONOMY_V3_WAREHOUSE_BACKFILL_SQL.join("\n");
+    expect(backfill).toContain("GREATEST(");
+    expect(backfill).toContain("total_apples");
+    expect(backfill).toContain("WHERE warehouse_capacity IS NULL");
+  });
+
+  it("factory juice columns store buffer, leftover progress, and lifetime produced juice", () => {
+    const add = ECONOMY_V3_FACTORY_MIGRATION_SQL.join("\n");
+    expect(add).toContain("factory_loaded_apples INTEGER NOT NULL DEFAULT 0");
+    expect(add).toContain("factory_juice_progress NUMERIC NOT NULL DEFAULT 0");
+    expect(add).toContain("factory_lifetime_juice INTEGER NOT NULL DEFAULT 0");
+    expect(add).not.toContain("factory_stage");
   });
 
   it("applies each migration statement exactly once per call", async () => {
@@ -94,7 +138,13 @@ describe("Economy v3 root migrations", () => {
         queries.push(text);
       },
     });
-    expect(queries).toEqual([...ECONOMY_V3_ROOT_MIGRATION_SQL]);
+    expect(queries).toEqual([
+      ...ECONOMY_V3_ROOT_MIGRATION_SQL,
+      ...ECONOMY_V3_TREE_STAGE_BACKFILL_SQL,
+      ...ECONOMY_V3_WAREHOUSE_MIGRATION_SQL,
+      ...ECONOMY_V3_WAREHOUSE_BACKFILL_SQL,
+      ...ECONOMY_V3_FACTORY_MIGRATION_SQL,
+    ]);
   });
 });
 
@@ -261,6 +311,33 @@ describe("settleEconomyV3Roots (round-robin distribution)", () => {
     expect(r.rootSunSeconds).toBe(1);
     expect(r.rootFertilizerSeconds).toBe(1);
     expect(r.generationRrCursor).toBe(0);
+  });
+
+  it("ordinary tick uses the current RR root's object capital", () => {
+    const emptyTree = settleEconomyV3Roots({
+      ...baseInput,
+      capital: 0,
+      generationRrCursor: 2,
+      rootCapitals: { water: 0, sun: 0, fertilizer: 100_000 },
+      generationAnchorAt: NOW - T * 1000,
+      nowMs: NOW,
+    });
+    expect(emptyTree.generatedRaw).toBeCloseTo(1, 9);
+    expect(emptyTree.rootFertilizerSeconds).toBe(1);
+    expect(emptyTree.rootWaterSeconds).toBe(0);
+    expect(emptyTree.rootSunSeconds).toBe(0);
+
+    const factoryTick = settleEconomyV3Roots({
+      ...baseInput,
+      capital: 0,
+      generationRrCursor: 0,
+      rootCapitals: { water: 100_000, sun: 0, fertilizer: 0 },
+      generationAnchorAt: NOW - T * 1000,
+      nowMs: NOW,
+    });
+    expect(factoryTick.generatedRaw).toBeCloseTo(1, 9);
+    expect(factoryTick.rootWaterSeconds).toBe(1);
+    expect(factoryTick.rootSunSeconds).toBe(0);
   });
 
   it("4–5. fractional progress persists; no whole second leaves roots unchanged", () => {
@@ -491,11 +568,30 @@ describe("transferEconomyV3RootPure", () => {
       transferEconomyV3RootPure({
         ...base,
         root: "water",
+        rootWaterSeconds: 0,
         transferredRoots: ["water"],
         generationFrozenAt: NOW,
         firstTransferredRoot: "water",
       }).ok,
     ).toBe(false);
+  });
+
+  it("allows collecting a tree cell that refilled after a previous transfer", () => {
+    const r = transferEconomyV3RootPure({
+      ...base,
+      root: "sun",
+      rootSunSeconds: 4,
+      reserveSunSeconds: 8,
+      transferredRoots: ["sun"],
+      firstTransferredRoot: "sun",
+      generationFrozenAt: NOW,
+      insuranceDeadlineAt: NOW + 60_000,
+    });
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.rootSunSeconds).toBe(0);
+    expect(r.reserveSunSeconds).toBe(12);
+    expect(r.transferredRoots).toEqual(["sun"]);
   });
 
   it("caps reserve at effective capacity and clears root; overflow is discardedSeconds", () => {
@@ -728,7 +824,7 @@ describe("autoTransferEconomyV3RemainingPure", () => {
     expect(r.applied).toBe(false);
   });
 
-  it("2–4. at/after deadline transfers one or two remaining roots", () => {
+  it("2–4. at/after deadline thaws freeze and leaves remaining cell energy", () => {
     const oneLeft = autoTransferEconomyV3RemainingPure({
       ...base,
       rootFertilizerSeconds: 0,
@@ -737,8 +833,10 @@ describe("autoTransferEconomyV3RemainingPure", () => {
     });
     expect(oneLeft.applied).toBe(true);
     if (!oneLeft.applied) return;
-    expect(oneLeft.roots).toEqual(["fertilizer"]);
-    expect(oneLeft.acceptedByRoot.fertilizer).toBe(0);
+    expect(oneLeft.roots).toEqual([]);
+    expect(oneLeft.rootFertilizerSeconds).toBe(0);
+    expect(oneLeft.reserveFertilizerSeconds).toBe(0);
+    expect(oneLeft.transferredRoots).toEqual(["water", "sun"]);
 
     const twoLeft = autoTransferEconomyV3RemainingPure({
       ...base,
@@ -746,33 +844,34 @@ describe("autoTransferEconomyV3RemainingPure", () => {
     });
     expect(twoLeft.applied).toBe(true);
     if (!twoLeft.applied) return;
-    expect(twoLeft.roots).toEqual(["sun", "fertilizer"]);
-    expect(twoLeft.acceptedByRoot.sun).toBe(7);
-    expect(twoLeft.acceptedByRoot.fertilizer).toBe(4);
-    expect(twoLeft.reserveSunSeconds).toBe(7);
-    expect(twoLeft.reserveFertilizerSeconds).toBe(4);
+    expect(twoLeft.roots).toEqual([]);
+    expect(twoLeft.rootSunSeconds).toBe(7);
+    expect(twoLeft.rootFertilizerSeconds).toBe(4);
+    expect(twoLeft.reserveSunSeconds).toBe(0);
+    expect(twoLeft.reserveFertilizerSeconds).toBe(0);
     expect(twoLeft.reserveWaterSeconds).toBe(5);
+    expect(twoLeft.transferredRoots).toEqual(["water"]);
   });
 
-  it("5–12. clears freeze/insurance/transferred; keeps generation clock", () => {
+  it("5–12. clears freeze/insurance; keeps cell energy, transferred markers, generation clock", () => {
     const r = autoTransferEconomyV3RemainingPure({
       ...base,
       nowMs: deadline,
     });
     expect(r.applied).toBe(true);
     if (!r.applied) return;
-    expect(r.rootSunSeconds).toBe(0);
-    expect(r.rootFertilizerSeconds).toBe(0);
+    expect(r.rootSunSeconds).toBe(7);
+    expect(r.rootFertilizerSeconds).toBe(4);
     expect(r.generationFrozenAt).toBeNull();
     expect(r.insuranceDeadlineAt).toBeNull();
-    expect(r.firstTransferredRoot).toBeNull();
-    expect(r.transferredRoots).toEqual([]);
+    expect(r.firstTransferredRoot).toBe("water");
+    expect(r.transferredRoots).toEqual(["water"]);
     expect(r.generationProgress).toBe(0.3);
     expect(r.generationAnchorAt).toBe(frozenAt);
-    expect(r.cycleCompleted).toBe(true);
+    expect(r.cycleCompleted).toBe(false);
   });
 
-  it("6. respects reserve capacity; clears root; overflow in discardedByRoot", () => {
+  it("6. does not dump overflow into discardedByRoot", () => {
     const r = autoTransferEconomyV3RemainingPure({
       ...base,
       rootSunSeconds: 10,
@@ -782,10 +881,10 @@ describe("autoTransferEconomyV3RemainingPure", () => {
     });
     expect(r.applied).toBe(true);
     if (!r.applied) return;
-    expect(r.acceptedByRoot.sun).toBe(5);
-    expect(r.discardedByRoot.sun).toBe(5);
-    expect(r.reserveSunSeconds).toBe(25);
-    expect(r.rootSunSeconds).toBe(0);
+    expect(r.acceptedByRoot).toEqual({});
+    expect(r.discardedByRoot).toEqual({});
+    expect(r.reserveSunSeconds).toBe(20);
+    expect(r.rootSunSeconds).toBe(10);
   });
 
   it("13. second call after thaw is no-op (idempotent)", () => {
@@ -805,7 +904,7 @@ describe("autoTransferEconomyV3RemainingPure", () => {
       reserveFertilizerSeconds: first.reserveFertilizerSeconds,
       dailyCapSeconds: first.dailyCapSeconds,
       transferredRoots: first.transferredRoots,
-      firstTransferredRoot: null,
+      firstTransferredRoot: first.firstTransferredRoot,
       generationFrozenAt: null,
       insuranceDeadlineAt: null,
       generationProgress: first.generationProgress,
@@ -814,7 +913,7 @@ describe("autoTransferEconomyV3RemainingPure", () => {
     expect(second.applied).toBe(false);
   });
 
-  it("16. empty remaining root still thaws the cycle", () => {
+  it("16. empty remaining root still thaws the cycle without filling buttons", () => {
     const r = autoTransferEconomyV3RemainingPure({
       ...base,
       rootSunSeconds: 0,
@@ -823,12 +922,13 @@ describe("autoTransferEconomyV3RemainingPure", () => {
     });
     expect(r.applied).toBe(true);
     if (!r.applied) return;
-    expect(r.roots).toEqual(["sun", "fertilizer"]);
+    expect(r.roots).toEqual([]);
     expect(r.generationFrozenAt).toBeNull();
     expect(r.reserveSunSeconds).toBe(0);
+    expect(r.cycleCompleted).toBe(false);
   });
 
-  it("15. sequential race: auto then manual-equivalent does not double credit", () => {
+  it("15. after thaw, manual collect still credits the remaining cell", () => {
     const auto = autoTransferEconomyV3RemainingPure({
       ...base,
       nowMs: deadline,
@@ -845,18 +945,18 @@ describe("autoTransferEconomyV3RemainingPure", () => {
       reserveFertilizerSeconds: auto.reserveFertilizerSeconds,
       dailyCapSeconds: auto.dailyCapSeconds,
       transferredRoots: auto.transferredRoots,
-      firstTransferredRoot: null,
+      firstTransferredRoot: auto.firstTransferredRoot,
       nowMs: deadline + 1,
       generationFrozenAt: null,
       insuranceDeadlineAt: null,
       generationProgress: 0,
       generationAnchorAt: auto.generationAnchorAt,
     });
-    // After thaw roots are empty → empty_root (no double reserve credit).
-    expect(manual.ok).toBe(false);
-    if (manual.ok) return;
-    expect(manual.code).toBe("empty_root");
-    expect(auto.reserveSunSeconds).toBe(7);
+    expect(manual.ok).toBe(true);
+    if (!manual.ok) return;
+    expect(manual.acceptedSeconds).toBe(7);
+    expect(manual.reserveSunSeconds).toBe(7);
+    expect(manual.rootSunSeconds).toBe(0);
   });
 });
 
@@ -984,7 +1084,7 @@ describe("buildEconomyV3CareAvailability", () => {
     expect(snap.careAvailability.sun.playable).toBe(false);
   });
 
-  it("12. after auto-transfer availability updates in snapshot", () => {
+  it("12. insurance thaw does not put remaining cell energy onto buttons", () => {
     const frozenAt = NOW;
     const deadline = frozenAt + V3_TRANSFER_INSURANCE_MS;
     const auto = autoTransferEconomyV3RemainingPure({
@@ -1005,6 +1105,10 @@ describe("buildEconomyV3CareAvailability", () => {
     });
     expect(auto.applied).toBe(true);
     if (!auto.applied) return;
+    expect(auto.rootSunSeconds).toBe(8);
+    expect(auto.rootFertilizerSeconds).toBe(2);
+    expect(auto.reserveSunSeconds).toBe(0);
+    expect(auto.reserveFertilizerSeconds).toBe(0);
 
     const snap = buildEconomyV3RootsPublicState({
       v3_reserve_water_seconds: auto.reserveWaterSeconds,
@@ -1017,16 +1121,8 @@ describe("buildEconomyV3CareAvailability", () => {
       playable: true,
       maxPresetSeconds: 6,
     });
-    expect(snap.careAvailability.sun).toEqual({
-      reserveSeconds: 8,
-      playable: true,
-      maxPresetSeconds: 8,
-    });
-    expect(snap.careAvailability.fertilizer).toEqual({
-      reserveSeconds: 2,
-      playable: false,
-      maxPresetSeconds: 0,
-    });
+    expect(snap.careAvailability.sun.playable).toBe(false);
+    expect(snap.careAvailability.fertilizer.playable).toBe(false);
   });
 
   it("does not mutate input reserves (no spend)", () => {
@@ -1119,6 +1215,38 @@ describe("startEconomyV3CareActivityPure", () => {
     expect(r.ok).toBe(true);
     if (!r.ok) return;
     expect(r.reserveSunSeconds).toBe(0);
+  });
+
+  it("care start FIFO snapshot: oldest free first, backed K preserved", () => {
+    const r = startEconomyV3CareActivityPure({
+      ...base,
+      activity: "sun",
+      presetSeconds: 5,
+      reserveSunSeconds: 12,
+      energyLedger: {
+        water: { root: [], reserve: [] },
+        sun: {
+          root: [],
+          reserve: [
+            { seconds: 8, sourceK: 0 },
+            { seconds: 4, sourceK: 100000 },
+          ],
+        },
+        fertilizer: { root: [], reserve: [] },
+      },
+    });
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.energySnapshot).toEqual({
+      totalSeconds: 5,
+      freeSeconds: 5,
+      backedSeconds: 0,
+      portions: [{ seconds: 5, sourceK: 0 }],
+    });
+    expect(r.energyLedger.sun.reserve).toEqual([
+      { seconds: 3, sourceK: 0 },
+      { seconds: 4, sourceK: 100000 },
+    ]);
   });
 
   it("9 / 11. snapshot reflects debit, availability, and active session", () => {
@@ -1561,8 +1689,8 @@ describe("Economy v3 Care cycle journal", () => {
     expect(snap.careCycle.completedAt).toBeNull();
   });
 
-  it("2–3 / 11. finish records activity; acknowledge does not clear journal", () => {
-    const recorded = recordCareCycleFinishPure({
+  it("2–3 / 11. water/fertilizer do not write journal; sun does", () => {
+    const water = recordCareCycleFinishPure({
       activity: "water",
       presetSeconds: 7,
       skill: 0.4,
@@ -1579,33 +1707,56 @@ describe("Economy v3 Care cycle journal", () => {
       cycleCompletedAt: null,
       cycleStatus: "in_progress",
     });
+    expect(water.recorded).toBe(false);
+    expect(water.waterCompleted).toBe(false);
+    expect(water.allCompleted).toBe(false);
+    expect(water.cycleStatus).toBe("in_progress");
+
+    const recorded = recordCareCycleFinishPure({
+      activity: "sun",
+      presetSeconds: 7,
+      skill: 0.4,
+      nowMs: NOW + 1,
+      waterCompleted: false,
+      waterPresetSeconds: null,
+      waterSkill: null,
+      sunCompleted: false,
+      sunPresetSeconds: null,
+      sunSkill: null,
+      fertilizerCompleted: false,
+      fertilizerPresetSeconds: null,
+      fertilizerSkill: null,
+      cycleCompletedAt: null,
+      cycleStatus: "in_progress",
+    });
     expect(recorded.recorded).toBe(true);
-    expect(recorded.waterCompleted).toBe(true);
-    expect(recorded.waterPresetSeconds).toBe(7);
-    expect(recorded.waterSkill).toBe(0.4);
-    expect(recorded.allCompleted).toBe(false);
-    expect(recorded.cycleStatus).toBe("in_progress");
+    expect(recorded.sunCompleted).toBe(true);
+    expect(recorded.sunPresetSeconds).toBe(7);
+    expect(recorded.sunSkill).toBe(0.4);
+    expect(recorded.allCompleted).toBe(true);
+    expect(recorded.cycleStatus).toBe("ready");
 
     const afterAck = buildEconomyV3RootsPublicState({
       v3_care_cycle_started_at: new Date(NOW),
-      v3_care_cycle_status: "in_progress",
-      v3_care_cycle_water_completed: true,
-      v3_care_cycle_water_preset_seconds: 7,
-      v3_care_cycle_water_skill: 0.4,
+      v3_care_cycle_status: "ready",
+      v3_care_cycle_sun_completed: true,
+      v3_care_cycle_sun_preset_seconds: 7,
+      v3_care_cycle_sun_skill: 0.4,
       v3_care_activity_kind: null,
       v3_care_activity_status: null,
     });
     expect(afterAck.careSession.status).toBeNull();
-    expect(afterAck.careCycle.activities.water).toEqual({
+    expect(afterAck.careCycle.activities.sun).toEqual({
       completed: true,
       presetSeconds: 7,
       skill: 0.4,
     });
+    expect(afterAck.careCycle.readyToFinish).toBe(true);
   });
 
   it("4. start rejects already-completed cycle activity", () => {
     const r = startEconomyV3CareActivityPure({
-      activity: "water",
+      activity: "sun",
       presetSeconds: 5,
       reserveWaterSeconds: 10,
       reserveSunSeconds: 10,
@@ -1618,7 +1769,7 @@ describe("Economy v3 Care cycle journal", () => {
     expect(r).toMatchObject({ ok: false, code: "activity_already_completed" });
   });
 
-  it("5–9. water → sun → fertilizer sets allCompleted and completedAt once", () => {
+  it("5–9. sun finish sets allCompleted; water/fertilizer do not", () => {
     let state = {
       waterCompleted: false,
       waterPresetSeconds: null as number | null,
@@ -1663,46 +1814,45 @@ describe("Economy v3 Care cycle journal", () => {
     };
 
     const w = apply("water", 7, 0.2, NOW + 1);
+    expect(w.recorded).toBe(false);
     expect(w.allCompleted).toBe(false);
     expect(w.cycleCompletedAt).toBeNull();
     expect(w.cycleStatus).toBe("in_progress");
+    expect(w.waterCompleted).toBe(false);
 
     const s = apply("sun", 5, 0.5, NOW + 2);
-    expect(s.allCompleted).toBe(false);
+    expect(s.recorded).toBe(true);
+    expect(s.allCompleted).toBe(true);
     expect(s.sunPresetSeconds).toBe(5);
     expect(s.sunSkill).toBe(0.5);
-    expect(s.waterSkill).toBe(0.2);
+    expect(s.cycleCompletedAt).toBe(NOW + 2);
+    expect(s.cycleStatus).toBe("ready");
 
     const f = apply("fertilizer", 6, 0.9, NOW + 3);
+    expect(f.recorded).toBe(false);
     expect(f.allCompleted).toBe(true);
-    expect(f.cycleCompletedAt).toBe(NOW + 3);
-    expect(f.fertilizerPresetSeconds).toBe(6);
+    expect(f.cycleCompletedAt).toBe(NOW + 2);
+    expect(f.fertilizerCompleted).toBe(false);
     expect(f.cycleStatus).toBe("ready");
 
-    const again = apply("fertilizer", 6, 0.1, NOW + 99);
+    const again = apply("sun", 6, 0.1, NOW + 99);
     expect(again.recorded).toBe(false);
-    expect(again.fertilizerSkill).toBe(0.9);
-    expect(again.cycleCompletedAt).toBe(NOW + 3);
+    expect(again.sunSkill).toBe(0.5);
+    expect(again.cycleCompletedAt).toBe(NOW + 2);
     expect(again.cycleStatus).toBe("ready");
 
     const snap = buildV3CareCycle({
       v3_care_cycle_started_at: new Date(NOW),
-      v3_care_cycle_completed_at: new Date(NOW + 3),
+      v3_care_cycle_completed_at: new Date(NOW + 2),
       v3_care_cycle_status: "ready",
-      v3_care_cycle_water_completed: true,
-      v3_care_cycle_water_preset_seconds: 7,
-      v3_care_cycle_water_skill: 0.2,
       v3_care_cycle_sun_completed: true,
       v3_care_cycle_sun_preset_seconds: 5,
       v3_care_cycle_sun_skill: 0.5,
-      v3_care_cycle_fertilizer_completed: true,
-      v3_care_cycle_fertilizer_preset_seconds: 6,
-      v3_care_cycle_fertilizer_skill: 0.9,
     });
     expect(snap.allCompleted).toBe(true);
     expect(snap.status).toBe("ready");
     expect(snap.readyToFinish).toBe(true);
-    expect(snap.completedAt).toBe(new Date(NOW + 3).toISOString());
+    expect(snap.completedAt).toBe(new Date(NOW + 2).toISOString());
   });
 
   it("10 / 12. repeat finish recording is idempotent and does not touch reserves", () => {
@@ -1780,7 +1930,7 @@ describe("finishEconomyV3CareCyclePure", () => {
         ...completeTrio,
         careSessionStatus: null,
         cycleStatus: "in_progress",
-        fertilizerCompleted: false,
+        sunCompleted: false,
       }),
     ).toMatchObject({ ok: false, code: "care_cycle_not_complete" });
 
@@ -1819,8 +1969,8 @@ describe("finishEconomyV3CareCyclePure", () => {
     expect(first.alreadyFinished).toBe(false);
     expect(first.cycleStatus).toBe("finished");
     expect(first.finishedAt).toBe(NOW + 10);
-    expect(first.totalPresetSeconds).toBe(18);
-    expect(first.averageSkill).toBeCloseTo((0.2 + 0.5 + 0.9) / 3, 10);
+    expect(first.totalPresetSeconds).toBe(5);
+    expect(first.averageSkill).toBeCloseTo(0.5, 10);
 
     const second = finishEconomyV3CareCyclePure({
       ...completeTrio,
@@ -1835,7 +1985,7 @@ describe("finishEconomyV3CareCyclePure", () => {
     if (!second.ok) return;
     expect(second.alreadyFinished).toBe(true);
     expect(second.finishedAt).toBe(first.finishedAt);
-    expect(second.totalPresetSeconds).toBe(18);
+    expect(second.totalPresetSeconds).toBe(5);
     expect(second.averageSkill).toBe(first.averageSkill);
 
     expect(clampAverageSkill(1.5)).toBe(1);
@@ -1846,7 +1996,7 @@ describe("finishEconomyV3CareCyclePure", () => {
       v3_care_cycle_status: "finished",
       v3_care_cycle_finished_at: new Date(first.finishedAt),
       v3_care_cycle_completed_at: new Date(NOW + 3),
-      v3_care_cycle_total_preset_seconds: 18,
+      v3_care_cycle_total_preset_seconds: 5,
       v3_care_cycle_average_skill: first.averageSkill,
       v3_care_cycle_water_completed: true,
       v3_care_cycle_water_preset_seconds: 7,
@@ -1860,7 +2010,7 @@ describe("finishEconomyV3CareCyclePure", () => {
     });
     expect(finishedSnap.careCycle.status).toBe("finished");
     expect(finishedSnap.careCycle.readyToFinish).toBe(false);
-    expect(finishedSnap.careCycle.totalPresetSeconds).toBe(18);
+    expect(finishedSnap.careCycle.totalPresetSeconds).toBe(5);
     expect(finishedSnap.careCycle.activities.water.presetSeconds).toBe(7);
     expect(finishedSnap.reserves.water.seconds).toBe(1);
   });
@@ -1932,6 +2082,7 @@ describe("acknowledgeEconomyV3CareCyclePure", () => {
       completedAt: null,
       finishedAt: null,
       status: null,
+      holdExcess: false,
       allCompleted: false,
       readyToFinish: false,
       totalPresetSeconds: null,
@@ -1945,6 +2096,8 @@ describe("acknowledgeEconomyV3CareCyclePure", () => {
         available: false,
         xp: 0,
         apples: 0,
+        appleProgressAfter: 0,
+        treeStage: 1,
         treeGrowth: 0,
         income: { base: 0, bonus: 0, total: 0 },
       },

@@ -1,15 +1,21 @@
 /**
  * Economy v3 Care activity start — debit one activity reserve and open a session.
- * Opens Care cycle journal on first start; rejects already-completed cycle activities.
+ * Opens Care cycle journal on sun start; only sun is locked until shovel ack.
  */
 
 import { pool } from "@workspace/db";
-import { loadCapitalForUser } from "./economy-v2-energy-settle";
+import {
+  isEconomyV2TutorialActive,
+  loadCapitalForUser,
+} from "./economy-v2-energy-settle";
+import { canStartFactoryWater } from "./economy-v3-juice-production";
 import {
   isExcessAvailable,
   normalizeExcessSeconds,
 } from "./economy-v2-excess";
+import { resolvePersistedTreeStage } from "./economy-v3-apple-production";
 import { V3_CARE_SESSION_AND_CYCLE_SELECT_COLUMNS } from "./economy-v3-care-columns";
+import { mergeCycleEnergySnapshot } from "./economy-v3-energy-origin";
 import {
   computeV3OrdinaryFullState,
   isV3SharedPoolEnergyAtMaximum,
@@ -22,8 +28,8 @@ import {
   clampReserveSeconds,
   clampRootSeconds,
   normalizeDailyCap,
-  normalizeTransferredRoots,
   isCareCycleActivityCompleted,
+  isV3CareCycleShovelActivity,
   parseNullableTimestampMs,
   parseV3CareActivityStatus,
   startEconomyV3CareActivityPure,
@@ -60,6 +66,10 @@ export type StartEconomyV3CareActivityResponse = {
 const V3_CARE_START_SELECT = `
   tutorial_done,
   streak_days,
+  tree_stage,
+  tree_growth_mm,
+  apple_progress,
+  v3_care_sun_session_stage,
   v3_root_water_seconds,
   v3_root_sun_seconds,
   v3_root_fertilizer_seconds,
@@ -79,6 +89,9 @@ const V3_CARE_START_SELECT = `
   v3_metelka_completed_for_cycle,
   v2_excess_seconds,
   v2_excess_session_active,
+  factory_loaded_apples,
+  factory_lifetime_juice,
+  total_apples,
   ${V3_CARE_SESSION_AND_CYCLE_SELECT_COLUMNS.trim()}
 `;
 
@@ -95,6 +108,7 @@ function httpStatusForStartCode(code: string): number {
     case "activity_already_completed":
     case "metelka_required_before_care":
     case "roots_collection_incomplete":
+    case "factory_apples_required":
       return 409;
     default:
       return 400;
@@ -102,7 +116,7 @@ function httpStatusForStartCode(code: string): number {
 }
 
 /**
- * Settle (incl. auto-transfer) then start one Care activity under FOR UPDATE.
+ * Settle then start one Care activity under FOR UPDATE.
  */
 export async function startEconomyV3CareActivity(
   userId: string | number,
@@ -178,33 +192,16 @@ export async function startEconomyV3CareActivity(
       );
     }
 
-    // Same gate as client/tutorial: finish the transfer trio before Care.
-    // Post-trio server clears freeze + list; length 3 must not keep Care locked.
-    const transferredRoots = normalizeTransferredRoots(
-      locked.v3_transferred_roots,
-    );
-    const collectionFrozen =
-      parseNullableTimestampMs(locked.v3_generation_frozen_at) != null;
-    const midTransferTrio =
-      collectionFrozen ||
-      transferredRoots.length === 1 ||
-      transferredRoots.length === 2;
-    if (midTransferTrio) {
-      await client.query("COMMIT");
-      throw new EconomyV3CareStartError(
-        409,
-        "roots_collection_incomplete",
-        "Collect energy from all roots before starting Care",
-      );
-    }
-
     const basePresetSeconds = normalizeDailyCap(locked.v3_daily_cap_seconds);
     const effectivePresetSeconds = computeV3EffectivePresetSeconds({
       basePresetSeconds,
       streakDays: locked.streak_days,
     });
-    // Latch BEFORE spending the first activity — capacity path must see max pool.
-    const openingCareCycle = locked.v3_care_cycle_status == null;
+    const activityKind =
+      validateRootKind(activityRaw) ? activityRaw : null;
+    // Latch BEFORE spending the first sun activity — capacity path must see max pool.
+    const openingCareCycle =
+      activityKind === "sun" && locked.v3_care_cycle_status == null;
     const careHoldExcess = openingCareCycle
       ? computeV3OrdinaryFullState({
           reserveWaterSeconds: locked.v3_reserve_water_seconds,
@@ -231,8 +228,22 @@ export async function startEconomyV3CareActivity(
           rootCapacitySeconds: effectivePresetSeconds,
         })
       : locked.v3_care_hold_excess === true;
-    const activityKind =
-      validateRootKind(activityRaw) ? activityRaw : null;
+    if (
+      activityKind === "water" &&
+      !canStartFactoryWater({
+        tutorialActive: isEconomyV2TutorialActive(locked.tutorial_done),
+        warehouseApples: locked.total_apples,
+        lifetimeJuice: locked.factory_lifetime_juice,
+      })
+    ) {
+      await client.query("COMMIT");
+      throw new EconomyV3CareStartError(
+        409,
+        "factory_apples_required",
+        "Need at least 3 warehouse apples to start factory watering",
+      );
+    }
+
     const started = startEconomyV3CareActivityPure({
       activity: activityRaw,
       presetSeconds: presetSecondsRaw,
@@ -254,8 +265,10 @@ export async function startEconomyV3CareActivity(
       ),
       careCycleActivityCompleted:
         activityKind != null &&
+        isV3CareCycleShovelActivity(activityKind) &&
         isCareCycleActivityCompleted(locked, activityKind),
       nowMs,
+      energyLedger: locked.v3_energy_ledger,
     });
 
     if (!started.ok) {
@@ -267,6 +280,7 @@ export async function startEconomyV3CareActivity(
       );
     }
 
+    const bindCareCycle = started.activity === "sun";
     const cycleStartedAtExisting = parseNullableTimestampMs(
       locked.v3_care_cycle_started_at,
     );
@@ -274,6 +288,18 @@ export async function startEconomyV3CareActivity(
       cycleStartedAtExisting == null
         ? started.careActivityStartedAt
         : cycleStartedAtExisting;
+
+    const cycleEnergySnapshots = mergeCycleEnergySnapshot(
+      locked.v3_care_cycle_energy_snapshots,
+      started.activity,
+      started.energySnapshot,
+    );
+
+    const persistedStage = resolvePersistedTreeStage({
+      treeStage: locked.tree_stage,
+      treeGrowthMm: locked.tree_growth_mm,
+    });
+    const snapshotSunStage = started.activity === "sun";
 
     await client.query(
       `UPDATE game_state
@@ -286,15 +312,27 @@ export async function startEconomyV3CareActivity(
            v3_care_activity_status = $8,
            v3_care_activity_skill = NULL,
            v3_care_activity_finished_at = NULL,
-           v3_care_cycle_started_at = COALESCE(v3_care_cycle_started_at, $9),
+           v3_care_cycle_started_at = CASE
+             WHEN $11::boolean THEN COALESCE(v3_care_cycle_started_at, $9)
+             ELSE v3_care_cycle_started_at
+           END,
            v3_care_cycle_status = CASE
+             WHEN NOT $11::boolean THEN v3_care_cycle_status
              WHEN v3_care_cycle_status IS NULL THEN 'in_progress'
              WHEN v3_care_cycle_status = 'finished' THEN v3_care_cycle_status
              ELSE COALESCE(v3_care_cycle_status, 'in_progress')
            END,
            v3_care_hold_excess = CASE
-             WHEN v3_care_cycle_status IS NULL THEN $10
+             WHEN $11::boolean AND v3_care_cycle_status IS NULL THEN $10
              ELSE v3_care_hold_excess
+           END,
+           v3_energy_ledger = $12::jsonb,
+           v3_care_activity_energy_snapshot = $13::jsonb,
+           v3_care_cycle_energy_snapshots = $14::jsonb,
+           tree_stage = COALESCE(tree_stage, $15),
+           v3_care_sun_session_stage = CASE
+             WHEN $16::boolean THEN $15
+             ELSE v3_care_sun_session_stage
            END,
            updated_at = NOW()
        WHERE user_id = $1`,
@@ -309,6 +347,12 @@ export async function startEconomyV3CareActivity(
         started.careActivityStatus,
         new Date(cycleStartedAt),
         careHoldExcess,
+        bindCareCycle,
+        started.energyLedger,
+        started.energySnapshot,
+        cycleEnergySnapshots,
+        persistedStage,
+        snapshotSunStage,
       ],
     );
 
@@ -321,15 +365,24 @@ export async function startEconomyV3CareActivity(
     locked.v3_care_activity_status = started.careActivityStatus;
     locked.v3_care_activity_skill = null;
     locked.v3_care_activity_finished_at = null;
-    locked.v3_care_cycle_started_at = new Date(cycleStartedAt);
-    if (locked.v3_care_cycle_status !== "finished") {
-      if (locked.v3_care_cycle_status == null) {
-        locked.v3_care_hold_excess = careHoldExcess;
+    locked.v3_energy_ledger = started.energyLedger;
+    locked.v3_care_activity_energy_snapshot = started.energySnapshot;
+    locked.v3_care_cycle_energy_snapshots = cycleEnergySnapshots;
+    locked.tree_stage = persistedStage;
+    if (snapshotSunStage) {
+      locked.v3_care_sun_session_stage = persistedStage;
+    }
+    if (bindCareCycle) {
+      locked.v3_care_cycle_started_at = new Date(cycleStartedAt);
+      if (locked.v3_care_cycle_status !== "finished") {
+        if (locked.v3_care_cycle_status == null) {
+          locked.v3_care_hold_excess = careHoldExcess;
+        }
+        locked.v3_care_cycle_status =
+          locked.v3_care_cycle_status == null
+            ? "in_progress"
+            : locked.v3_care_cycle_status;
       }
-      locked.v3_care_cycle_status =
-        locked.v3_care_cycle_status == null
-          ? "in_progress"
-          : locked.v3_care_cycle_status;
     }
 
     await client.query("COMMIT");

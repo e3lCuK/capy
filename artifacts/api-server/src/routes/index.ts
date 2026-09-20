@@ -7,6 +7,9 @@ import gameV2ExcessRouter from "./game-v2-excess";
 import gameV3RootsRouter from "./game-v3-roots";
 import gameV3CareRouter from "./game-v3-care";
 import gameV3TutorialRouter from "./game-v3-tutorial";
+import gameV3FarmCapitalRouter from "./game-v3-farm-capital";
+import gameV3WarehouseRouter from "./game-v3-warehouse";
+import gameV3FactoryRouter from "./game-v3-factory";
 import authRouter from "./auth";
 import { areDebugRoutesEnabled } from "./debug-enabled";
 import { registerDebugSessionsRoute } from "./debug-sessions";
@@ -20,6 +23,7 @@ import { registerDebugEconomyV2EnergyRoute } from "./debug-economy-v2-energy";
 import { registerDebugEconomyV2RootsRoute } from "./debug-economy-v2-roots";
 import { registerDebugEconomyV2ExcessRoute } from "./debug-economy-v2-excess";
 import { registerDebugEconomyV3RootsRoute } from "./debug-economy-v3-roots";
+import { registerDebugEconomyV3EnergyOriginRoute } from "./debug-economy-v3-energy-origin";
 
 const router: IRouter = Router();
 
@@ -32,6 +36,9 @@ router.use(gameV2ExcessRouter);
 router.use(gameV3RootsRouter);
 router.use(gameV3CareRouter);
 router.use(gameV3TutorialRouter);
+router.use(gameV3FarmCapitalRouter);
+router.use(gameV3WarehouseRouter);
+router.use(gameV3FactoryRouter);
 
 if (areDebugRoutesEnabled()) {
   router.use((req: any, _res, next) => {
@@ -61,6 +68,7 @@ if (areDebugRoutesEnabled()) {
   registerDebugEconomyV2RootsRoute(router);
   registerDebugEconomyV2ExcessRoute(router);
   registerDebugEconomyV3RootsRoute(router);
+  registerDebugEconomyV3EnergyOriginRoute(router);
 }
 
 export default router;

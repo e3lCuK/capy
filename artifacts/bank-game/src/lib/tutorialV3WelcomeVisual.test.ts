@@ -192,16 +192,16 @@ describe("tutorial v3 welcome + root pulse visuals", () => {
     );
   });
 
-  it("11. activities stay locked during root steps", () => {
+  it("11. root steps do not lock the activity row (play after any collect)", () => {
     expect(isV3TutorialActivitiesInteractionLocked("v3-root-water", false)).toBe(
-      true,
+      false,
     );
     expect(isV3TutorialActivitiesInteractionLocked("v3-root-sun", false)).toBe(
-      true,
+      false,
     );
     expect(
       isV3TutorialActivitiesInteractionLocked("v3-root-fertilizer", false),
-    ).toBe(true);
+    ).toBe(false);
     expect(
       isV3TutorialActivitiesInteractionLocked("v3-activities-intro", false),
     ).toBe(false);
@@ -230,10 +230,8 @@ describe("tutorial v3 welcome + root pulse visuals", () => {
   });
 
   it("14. capital + tree info are locked until tutorialDone", () => {
-    expect(pageSrc).toContain("onCapitalClick=");
-    expect(pageSrc).toMatch(
-      /onCapitalClick=\{\s*\n?\s*tutorialDone\s*&&[\s\S]*?setShowDepositInfo\(true\)[\s\S]*?:\s*undefined/,
-    );
+    expect(pageSrc).toContain("showSkyChest");
+    expect(pageSrc).toContain("const showSkyChest = !tutorialDone");
     expect(pageSrc).toContain("tree-wrapper--tutorial-locked");
     expect(pageSrc).toContain("if (!tutorialDone) return;");
     expect(pageSrc).toContain("setShowTreeInfo(true)");

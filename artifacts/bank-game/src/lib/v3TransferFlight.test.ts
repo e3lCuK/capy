@@ -8,10 +8,16 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   activityCardTopAnchor,
+  fallbackV3TransferFlightPoints,
   formatV3TransferSecondsLabel,
+  measureDvorishcheExcessTransferFlight,
   measureV3TransferFlight,
+  pulseMetelkaReceive,
   pulseV3ActivityReceive,
   toFlightHostPoint,
+  DVORISHCHE_EXCESS_STEM_SELECTOR,
+  METELKA_CARD_SELECTOR,
+  V3_EXCESS_TRANSFER_FLIGHT_COLOR,
   V3_ACTIVITY_CARD_SELECTOR,
   V3_ACTIVITY_RESERVE_SELECTOR,
   V3_ROOT_SELECTOR,
@@ -205,6 +211,63 @@ describe("v3TransferFlight mapping", () => {
     expect(points.toY).toBeLessThan(points.fromY);
   });
 
+  it("measures excess stem → Metelka card", () => {
+    const stem = {
+      getBoundingClientRect: () =>
+        ({
+          left: 100,
+          top: 200,
+          width: 40,
+          height: 80,
+          right: 140,
+          bottom: 280,
+          x: 100,
+          y: 200,
+          toJSON: () => ({}),
+        }) as DOMRect,
+    };
+    const card = {
+      getBoundingClientRect: () =>
+        ({
+          left: 20,
+          top: 40,
+          width: 58,
+          height: 72,
+          right: 78,
+          bottom: 112,
+          x: 20,
+          y: 40,
+          toJSON: () => ({}),
+        }) as DOMRect,
+    };
+    const doc = {
+      querySelector: (sel: string) => {
+        if (sel === DVORISHCHE_EXCESS_STEM_SELECTOR) return stem;
+        if (sel === METELKA_CARD_SELECTOR) return card;
+        return null;
+      },
+    } as unknown as Document;
+    const points = measureDvorishcheExcessTransferFlight(doc);
+    expect(points).not.toBeNull();
+    if (!points) return;
+    expect(points.kind).toBe("excess");
+    expect(points.fromX).toBe(120);
+    expect(points.fromY).toBe(240);
+    expect(points.toY).toBe(40);
+    expect(points.color).toBe(V3_EXCESS_TRANSFER_FLIGHT_COLOR);
+  });
+
+  it("fallbackV3TransferFlightPoints still yields an excess path", () => {
+    const points = fallbackV3TransferFlightPoints("excess", {
+      width: 430,
+      height: 800,
+    });
+    expect(points.kind).toBe("excess");
+    expect(points.fromX).toBe(215);
+    expect(points.toY).toBe(800 * 0.74);
+    expect(points.color).toBe(V3_EXCESS_TRANSFER_FLIGHT_COLOR);
+  });
+
   it("pulseV3ActivityReceive toggles receive class briefly and clears prior timer", () => {
     vi.useFakeTimers();
     const el = {
@@ -223,6 +286,27 @@ describe("v3TransferFlight mapping", () => {
     vi.runAllTimers();
     // Prior timeout cleared — remove runs once for the latest pulse.
     expect(el.classList.remove).toHaveBeenCalledTimes(1);
+    expect(el.classList.remove).toHaveBeenCalledWith(
+      "v3-activity-card--receive",
+    );
+    vi.useRealTimers();
+  });
+
+  it("pulseMetelkaReceive toggles receive class on the Metelka button", () => {
+    vi.useFakeTimers();
+    const el = {
+      classList: {
+        add: vi.fn(),
+        remove: vi.fn(),
+      },
+    };
+    const doc = {
+      querySelector: (sel: string) =>
+        sel === METELKA_CARD_SELECTOR ? el : null,
+    } as unknown as Document;
+    pulseMetelkaReceive(doc, 100);
+    expect(el.classList.add).toHaveBeenCalledWith("v3-activity-card--receive");
+    vi.runAllTimers();
     expect(el.classList.remove).toHaveBeenCalledWith(
       "v3-activity-card--receive",
     );
@@ -287,6 +371,7 @@ describe("transfer flight wiring in root system / CSS", () => {
     expect(flightSrc).toContain("Clock");
     expect(flightSrc).toContain("seconds");
     expect(flightSrc).toContain("resolveV3TransferFlightHost");
+    expect(flightSrc).toContain("fallbackV3TransferFlightPoints");
     expect(flightSrc).toContain("visualViewport");
     expect(flightSrc).not.toContain("document.body");
     expect(flightSrc).not.toContain("v3-transfer-flight-blob");

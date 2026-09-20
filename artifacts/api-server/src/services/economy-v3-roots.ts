@@ -5,6 +5,7 @@
  */
 
 import {
+  excessLedgerSecondsFromElapsedMs,
   generateEnergyFromElapsed,
   secondsPerGameSecondForCapital,
 } from "./economy-v2";
@@ -13,6 +14,7 @@ import {
 } from "./economy-v2-excess";
 import {
   normalizeExcessElapsedMs,
+  reconcileExcessSecondsWithElapsedMs,
 } from "./economy-v2-excess-income";
 import {
   buildV3EffectiveCapacityBreakdown,
@@ -20,6 +22,7 @@ import {
   computeV3EffectivePresetSeconds,
   normalizeV3BasePresetSeconds,
   normalizeV3StorageToEffectiveCapacity,
+  v3SharedPoolRootFreeRoom,
   V3_BASE_PRESET_DEFAULT,
   V3_BASE_PRESET_MAX,
   V3_BASE_PRESET_MIN,
@@ -27,11 +30,14 @@ import {
 } from "./economy-v3-effective-capacity";
 import {
   areAllV3RootsTransferred,
+  areV3EnergyColumnsFull,
   buildV3ExcessGatePublic,
   canAcceptV3OrdinaryRootUnit,
+  computeV3CapitalBackedExcessGate,
   computeV3OrdinaryFullState,
   isV3RootOrdinaryEligible,
   isV3SharedPoolEnergyAtMaximum,
+  v3CapitalBackedFillKinds,
   shouldRouteV3GeneratedToExcess,
   shouldSuppressV3ExcessForCarePhase,
   splitV3ElapsedOrdinaryAndExcess,
@@ -44,10 +50,31 @@ import {
   readV3MetelkaRequired,
 } from "./economy-v3-metelka-cycle";
 import {
+  resolvePersistedTreeStage,
+  clampAppleProgressRemainder,
+  clampTreeStage,
+} from "./economy-v3-apple-production";
+import {
   buildEconomyV3CareRewardPreview,
   type EconomyV3CareRewardEconomyContext,
   type EconomyV3CareRewardPreview,
 } from "./economy-v3-care-reward-preview";
+
+import {
+  applyEnergyOriginSettle,
+  alignEnergyOriginLocation,
+  consumeEnergyOriginReserveFifo,
+  energyOriginCountsFromSeconds,
+  hydrateEnergyOriginLedger,
+  parseCycleEnergySnapshots,
+  parseEnergyOriginLedger,
+  parseEnergySpendSnapshot,
+  summarizeEnergyOriginEntries,
+  transferEnergyOriginRootToReserve,
+  type EnergyOriginLedger,
+  type EnergyOriginPublic,
+  type EnergySpendSnapshot,
+} from "./economy-v3-energy-origin";
 
 export type {
   EconomyV3CareRewardEconomyContext,
@@ -64,6 +91,67 @@ export {
 
 export const V3_ROOT_KINDS = ["water", "sun", "fertilizer"] as const;
 export type RootKind = (typeof V3_ROOT_KINDS)[number];
+
+/** Ordinary T(K) per root: water ← juice, sun ← tree, fertilizer ← storage. */
+export type EconomyV3RootCapitals = {
+  water: number;
+  sun: number;
+  fertilizer: number;
+};
+
+export function generationCapitalForRootKind(
+  capital: number,
+  kind: RootKind,
+  rootCapitals?: EconomyV3RootCapitals,
+): number {
+  if (!rootCapitals) return capital;
+  const n = Number(rootCapitals[kind]);
+  return Number.isFinite(n) && n >= 0 ? n : capital;
+}
+
+/**
+ * T(K) for this settle window: prefer a capital-backed object that still has
+ * ordinary room so offline catch-up uses working capital, not a K=0 cursor.
+ */
+export function pickV3OrdinaryGenerationCapital(input: {
+  capital: number;
+  cursorKind: RootKind;
+  rootCapitals?: EconomyV3RootCapitals;
+  backedKinds: readonly RootKind[];
+  ordinaryFreeGameSeconds: number;
+}): number {
+  const { capital, cursorKind, rootCapitals, backedKinds } = input;
+  if (backedKinds.length === 0 || input.ordinaryFreeGameSeconds <= 0) {
+    return generationCapitalForRootKind(capital, cursorKind, rootCapitals);
+  }
+  if (backedKinds.includes(cursorKind)) {
+    return generationCapitalForRootKind(capital, cursorKind, rootCapitals);
+  }
+  return generationCapitalForRootKind(capital, backedKinds[0]!, rootCapitals);
+}
+
+/**
+ * Energy objects with K = 0. They stay in RR as free T(0) streams and never
+ * participate in the Excess gate. Empty when per-object capitals are omitted
+ * (legacy single-bucket settle).
+ */
+export function v3ZeroCapitalKinds(
+  rootCapitals?: EconomyV3RootCapitals | null,
+): RootKind[] {
+  if (!rootCapitals) return [];
+  const zero: RootKind[] = [];
+  const backed: RootKind[] = [];
+  for (const kind of V3_ROOT_KINDS) {
+    if (generationCapitalForRootKind(0, kind, rootCapitals) > 0) {
+      backed.push(kind);
+    } else {
+      zero.push(kind);
+    }
+  }
+  // All-free farm: the ordinary T(0) RR stream already covers every slot.
+  if (backed.length === 0) return [];
+  return zero;
+}
 
 /** Absolute max game-seconds on one root / reserve (base 25 + visit bonus 5).
  * Not a daily capacity SoT — use effectivePresetSeconds for ledger writes. */
@@ -83,7 +171,8 @@ export const V3_DAILY_CAP_DEFAULT = V3_BASE_PRESET_DEFAULT;
 
 /**
  * Insurance window after first transfer (wall-clock ms).
- * Deadline is stored on first transfer; settle applies auto-transfer when due.
+ * Deadline is stored on first transfer; settle thaws freeze when due.
+ * Cell energy is never auto-collected onto activity buttons.
  */
 export const V3_TRANSFER_INSURANCE_MS = 60_000;
 /** Same window in seconds — kept for docs / snapshot helpers. */
@@ -105,6 +194,8 @@ export type V3RootState = {
   playableFromRoot: boolean;
   transferred: boolean;
   frozen: boolean;
+  /** Origin of stored seconds; omitted on sparse client fixtures. */
+  origin?: EnergyOriginPublic;
 };
 
 export type V3ActivityReserve = {
@@ -112,6 +203,7 @@ export type V3ActivityReserve = {
   capacitySeconds: number;
   /** True when reserve has enough seconds to start the activity (≥ 5). */
   playable: boolean;
+  origin?: EnergyOriginPublic;
 };
 
 /** Preview of Care launch options from a reserve — no spend. */
@@ -133,6 +225,8 @@ export type V3CareSessionState = {
   status: V3CareActivityStatus | null;
   /** Mini-game skill in [0, 1]; set on finish. */
   skill: number | null;
+  /** Origin of energy spent into this session (fixed at start). */
+  energySnapshot?: EnergySpendSnapshot | null;
 };
 
 /** Persisted per-activity result inside the current Care cycle. */
@@ -181,6 +275,11 @@ export type V3GenerationState = {
   anchorAt: string | null;
   /** Fractional progress toward next whole game-second [0, 1). */
   progress: number;
+  /**
+   * Fractional T(0) progress for K = 0 objects. Independent of `progress`
+   * (gold / capital-backed). Missing on legacy snapshots → 0.
+   */
+  freeProgress?: number;
   /** Round-robin cursor: 0=water, 1=sun, 2=fertilizer — next whole second target. */
   rrCursor: number;
   nextRoot: RootKind;
@@ -269,6 +368,7 @@ export type EconomyV3RootsRow = {
   v3_generation_frozen_at?: unknown;
   v3_insurance_deadline_at?: unknown;
   v3_generation_progress?: unknown;
+  v3_free_generation_progress?: unknown;
   v3_generation_rr_cursor?: unknown;
   v3_first_transferred_root?: unknown;
   v3_transferred_roots?: unknown;
@@ -280,6 +380,9 @@ export type EconomyV3RootsRow = {
   v3_care_activity_status?: unknown;
   v3_care_activity_skill?: unknown;
   v3_care_activity_finished_at?: unknown;
+  v3_care_activity_energy_snapshot?: unknown;
+  v3_energy_ledger?: unknown;
+  v3_care_cycle_energy_snapshots?: unknown;
   v3_care_cycle_water_completed?: unknown;
   v3_care_cycle_water_preset_seconds?: unknown;
   v3_care_cycle_water_skill?: unknown;
@@ -314,8 +417,18 @@ export type EconomyV3RootsRow = {
   pending_base_reward?: unknown;
   pending_bonus_reward?: unknown;
   total_apples?: unknown;
+  warehouse_capacity?: unknown;
+  warehouse_gear_count?: unknown;
+  warehouse_gear_progress?: unknown;
+  warehouse_juice?: unknown;
+  factory_loaded_apples?: unknown;
+  factory_juice_progress?: unknown;
+  factory_lifetime_juice?: unknown;
   tree_growth_mm?: unknown;
   tree_growth_remainder?: unknown;
+  tree_stage?: unknown;
+  apple_progress?: unknown;
+  v3_care_sun_session_stage?: unknown;
   /** Lifetime successful Care claims (LongCare N). */
   v3_long_care_cycles?: unknown;
   /** Visit streak — drives daily preset bonus (0…5). */
@@ -324,6 +437,8 @@ export type EconomyV3RootsRow = {
 
 export type BuildEconomyV3RootsPublicStateOptions = {
   capital?: number;
+  /** Per-root T(K). Public cycle follows a capital-backed object with room. */
+  rootCapitals?: EconomyV3RootCapitals;
   nowMs?: number;
   incomeAnchorAt?: number | null;
   freshness?: number;
@@ -356,10 +471,25 @@ export type SettleEconomyV3RootsInput = {
   rootSunSeconds: number;
   rootFertilizerSeconds: number;
   generationProgress: number;
+  /**
+   * Fractional T(0) progress for K = 0 objects. Independent of gold / Excess.
+   * Omitted → 0 (legacy callers).
+   */
+  freeGenerationProgress?: number;
   generationAnchorAt: number | null;
   generationFrozenAt: number | null;
   dayKey: string | null;
   capital: number;
+  /**
+   * Excess financial K — defaults to `capital` (legacy single-bucket).
+   * Farm v0.4 passes K_total so object energy and excess stay unmixed.
+   */
+  excessCapital?: number;
+  /**
+   * Per-root ordinary T(K): water ← juice, sun ← tree, fertilizer ← storage.
+   * When omitted, every RR tick uses `capital` (legacy single-bucket).
+   */
+  rootCapitals?: EconomyV3RootCapitals;
   nowMs: number;
   /** Round-robin cursor before this settle (0=water, 1=sun, 2=fertilizer). */
   generationRrCursor?: number;
@@ -400,6 +530,8 @@ export type SettleEconomyV3RootsInput = {
   careCycleStatus?: unknown;
   /** Transfer trio just completed — pause until Care / reserves clear. */
   postCollectPause?: boolean;
+  /** FIFO origin ledger; hydrated as free when omitted. */
+  energyLedger?: unknown;
 };
 
 export type SettleEconomyV3RootsResult = {
@@ -415,6 +547,8 @@ export type SettleEconomyV3RootsResult = {
   /** Overflow moved from roots/reserves into excess before generation. */
   capacityNormalizeOverflowSeconds: number;
   generationProgress: number;
+  /** Fractional T(0) progress for K = 0 objects after this settle. */
+  freeGenerationProgress: number;
   generationAnchorAt: number;
   dayKey: string;
   elapsedMs: number;
@@ -423,6 +557,8 @@ export type SettleEconomyV3RootsResult = {
   generatedRaw: number;
   /** Whole game-second units to distribute this settle (round-robin), not per root. */
   wholeSeconds: number;
+  /** Whole T(0) seconds credited to K = 0 objects this settle. */
+  freeWholeSeconds: number;
   /** Round-robin cursor after this settle (always present). */
   generationRrCursor: number;
   /** True when generation math ran (not tutorial / frozen / null-anchor init). */
@@ -438,6 +574,8 @@ export type SettleEconomyV3RootsResult = {
   ordinaryFull: boolean;
   reservesFull: Record<RootKind, boolean>;
   generatingExcess: boolean;
+  /** Origin ledger matching the integer counters after this settle. */
+  energyLedger: EnergyOriginLedger;
 };
 
 /** Clamp root storage to whole seconds in [0, capacity] (default absolute max 30). */
@@ -513,6 +651,11 @@ export function distributeV3WholeSecondsRoundRobin(input: {
   reserveWaterSeconds?: number;
   reserveSunSeconds?: number;
   reserveFertilizerSeconds?: number;
+  /**
+   * When non-empty, only these kinds receive ordinary units (Kapitsa: objects
+   * with K > 0). Empty / omitted keeps even-fill across every eligible root.
+   */
+  capitalBackedKinds?: readonly RootKind[];
 }): DistributeV3WholeSecondsRoundRobinResult {
   const rootCap = Math.min(
     V3_EFFECTIVE_CAPACITY_MAX,
@@ -564,9 +707,27 @@ export function distributeV3WholeSecondsRoundRobin(input: {
   const loadOf = (kind: RootKind): number => secondsOf(kind) + reserveOf(kind);
   const indexOf = (kind: RootKind): 0 | 1 | 2 =>
     kind === "sun" ? 1 : kind === "fertilizer" ? 2 : 0;
+  const backedOnly =
+    Array.isArray(input.capitalBackedKinds) &&
+    input.capitalBackedKinds.length > 0
+      ? new Set(input.capitalBackedKinds)
+      : null;
+  const fillBacked =
+    backedOnly == null
+      ? null
+      : new Set(
+          v3CapitalBackedFillKinds({
+            backedKinds: [...backedOnly],
+            reservesFull: input.reservesFull,
+            transferredRoots: transferred,
+            roomOf: (kind) => Math.max(0, rootCap - loadOf(kind)),
+          }),
+        );
   const canTake = (kind: RootKind): boolean => {
     const kindRootCap = Math.max(0, rootCap - reserveOf(kind));
     if (secondsOf(kind) >= kindRootCap) return false;
+    if (fillBacked) return fillBacked.has(kind);
+    if (backedOnly && !backedOnly.has(kind)) return false;
     return isV3RootOrdinaryEligible({
       kind,
       reservesFull: input.reservesFull,
@@ -737,6 +898,7 @@ export function buildV3RootState(input: {
   transferred: boolean;
   frozen: boolean;
   capacitySeconds?: unknown;
+  origin?: EnergyOriginPublic;
 }): V3RootState {
   const capacitySeconds = Math.min(
     V3_EFFECTIVE_CAPACITY_MAX,
@@ -754,8 +916,10 @@ export function buildV3RootState(input: {
     capacitySeconds,
     fillFraction: capacitySeconds > 0 ? seconds / capacitySeconds : 0,
     playableFromRoot: seconds >= V3_ROOT_PLAYABLE_MIN_SECONDS,
-    transferred: input.transferred,
+    // Empty collected cell stays locked; a refill is a new collect.
+    transferred: input.transferred && seconds < V3_ROOT_PLAYABLE_MIN_SECONDS,
     frozen: input.frozen,
+    origin: input.origin,
   };
 }
 
@@ -764,6 +928,7 @@ export function buildV3ActivityReserve(input: {
   /** Effective capacity (preferred) or legacy dailyCap field. */
   capacitySeconds?: unknown;
   dailyCapSeconds?: unknown;
+  origin?: EnergyOriginPublic;
 }): V3ActivityReserve {
   const capacitySeconds = Math.min(
     V3_EFFECTIVE_CAPACITY_MAX,
@@ -783,6 +948,7 @@ export function buildV3ActivityReserve(input: {
     seconds,
     capacitySeconds,
     playable: seconds >= V3_PLAYABLE_MIN_SECONDS,
+    origin: input.origin,
   };
 }
 
@@ -910,6 +1076,10 @@ export function buildV3CareSession(
     };
   }
 
+  const energySnapshot = parseEnergySpendSnapshot(
+    row?.v3_care_activity_energy_snapshot,
+  );
+
   return {
     active: status === "active",
     activity,
@@ -918,6 +1088,7 @@ export function buildV3CareSession(
     finishedAt: status === "completed" ? finishedAt : null,
     status,
     skill: status === "completed" ? skill : null,
+    ...(energySnapshot ? { energySnapshot } : {}),
   };
 }
 
@@ -978,26 +1149,20 @@ export function clampAverageSkill(raw: number): number {
   return raw;
 }
 
+export function isV3CareCycleShovelActivity(activity: RootKind): boolean {
+  return activity === "sun";
+}
+
 export function computeCareCycleTotals(activities: {
   water: V3CareCycleActivityResult;
   sun: V3CareCycleActivityResult;
   fertilizer: V3CareCycleActivityResult;
 }): { totalPresetSeconds: number; averageSkill: number } {
-  const presets = [
-    activities.water.presetSeconds ?? 0,
-    activities.sun.presetSeconds ?? 0,
-    activities.fertilizer.presetSeconds ?? 0,
-  ];
-  const skills = [
-    activities.water.skill ?? 0,
-    activities.sun.skill ?? 0,
-    activities.fertilizer.skill ?? 0,
-  ];
+  const sunPreset = activities.sun.presetSeconds ?? 0;
+  const sunSkill = activities.sun.skill ?? 0;
   return {
-    totalPresetSeconds: presets[0]! + presets[1]! + presets[2]!,
-    averageSkill: clampAverageSkill(
-      (skills[0]! + skills[1]! + skills[2]!) / 3,
-    ),
+    totalPresetSeconds: sunPreset,
+    averageSkill: clampAverageSkill(sunSkill),
   };
 }
 
@@ -1050,6 +1215,17 @@ export function resolveEconomyV3CareRewardEconomyContext(
           const n = typeof raw === "number" ? raw : Number(raw);
           return Number.isFinite(n) && n > 0 ? Math.trunc(n) : 0;
         })();
+  const persistedStage = resolvePersistedTreeStage({
+    treeStage: row?.tree_stage,
+    treeGrowthMm: row?.tree_growth_mm,
+  });
+  const sessionStageRaw = row?.v3_care_sun_session_stage;
+  const sessionStageValid =
+    sessionStageRaw != null &&
+    sessionStageRaw !== "" &&
+    Number.isFinite(Number(sessionStageRaw)) &&
+    Number(sessionStageRaw) >= 1 &&
+    Number(sessionStageRaw) <= 5;
   return {
     capital,
     incomeAnchorAt,
@@ -1057,6 +1233,13 @@ export function resolveEconomyV3CareRewardEconomyContext(
     freshness,
     ordinaryIncomeElapsedMs,
     longCareCycles,
+    sunEnergySnapshot:
+      parseCycleEnergySnapshots(row?.v3_care_cycle_energy_snapshots).sun ??
+      parseEnergySpendSnapshot(row?.v3_care_activity_energy_snapshot),
+    treeStage: sessionStageValid
+      ? clampTreeStage(sessionStageRaw)
+      : persistedStage,
+    appleProgress: clampAppleProgressRemainder(row?.apple_progress),
   };
 }
 
@@ -1121,10 +1304,7 @@ export function buildV3CareCycle(
     }),
   } satisfies Record<RootKind, V3CareCycleActivityResult>;
 
-  const allCompleted =
-    activities.water.completed &&
-    activities.sun.completed &&
-    activities.fertilizer.completed;
+  const sunReady = activities.sun.completed === true;
 
   const status = parseV3CareCycleStatus(row?.v3_care_cycle_status);
   const session = buildV3CareSession(row);
@@ -1135,7 +1315,7 @@ export function buildV3CareCycle(
 
   let totalPresetSeconds: number | null = null;
   let averageSkill: number | null = null;
-  if (status === "finished" || allCompleted) {
+  if (status === "finished" || sunReady) {
     const storedTotal = row?.v3_care_cycle_total_preset_seconds;
     const storedAvg = row?.v3_care_cycle_average_skill;
     if (status === "finished") {
@@ -1152,15 +1332,15 @@ export function buildV3CareCycle(
 
   const cycleWithoutPreview = {
     startedAt: parseNullableTimestampIso(row?.v3_care_cycle_started_at),
-    completedAt: allCompleted
+    completedAt: sunReady
       ? parseNullableTimestampIso(row?.v3_care_cycle_completed_at)
       : null,
     finishedAt: status === "finished" ? finishedAt : null,
     status,
     holdExcess,
-    allCompleted,
+    allCompleted: sunReady,
     readyToFinish:
-      allCompleted && !sessionPending && status !== "finished",
+      sunReady && !sessionPending && status !== "finished",
     totalPresetSeconds,
     averageSkill,
     activities,
@@ -1220,8 +1400,8 @@ export type RecordCareCycleFinishResult = {
 
 /**
  * Persist one activity result into the Care cycle journal.
- * Idempotent: already-completed activities keep their stored values.
- * When all three are done, status becomes `ready` (unless already finished).
+ * Water / fertilizer do not write the shovel journal (sun-only «Уход»).
+ * When sun is recorded, status becomes `ready`.
  */
 export function recordCareCycleFinishPure(
   input: RecordCareCycleFinishInput,
@@ -1241,30 +1421,34 @@ export function recordCareCycleFinishPure(
   let fertilizerSkill = input.fertilizerSkill;
   let recorded = false;
 
-  const already = {
-    water: waterCompleted,
-    sun: sunCompleted,
-    fertilizer: fertilizerCompleted,
-  }[input.activity];
-
-  if (!already) {
-    recorded = true;
-    if (input.activity === "water") {
-      waterCompleted = true;
-      waterPresetSeconds = input.presetSeconds;
-      waterSkill = input.skill;
-    } else if (input.activity === "sun") {
-      sunCompleted = true;
-      sunPresetSeconds = input.presetSeconds;
-      sunSkill = input.skill;
-    } else {
-      fertilizerCompleted = true;
-      fertilizerPresetSeconds = input.presetSeconds;
-      fertilizerSkill = input.skill;
-    }
+  if (input.activity !== "sun") {
+    const allCompleted = sunCompleted;
+    return {
+      waterCompleted,
+      waterPresetSeconds,
+      waterSkill,
+      sunCompleted,
+      sunPresetSeconds,
+      sunSkill,
+      fertilizerCompleted,
+      fertilizerPresetSeconds,
+      fertilizerSkill,
+      cycleCompletedAt: input.cycleCompletedAt,
+      cycleStatus: input.cycleStatus === "finished" ? "finished" : input.cycleStatus ?? "in_progress",
+      allCompleted,
+      recorded: false,
+    };
   }
 
-  const allCompleted = waterCompleted && sunCompleted && fertilizerCompleted;
+  const already = sunCompleted;
+  if (!already) {
+    recorded = true;
+    sunCompleted = true;
+    sunPresetSeconds = input.presetSeconds;
+    sunSkill = input.skill;
+  }
+
+  const allCompleted = sunCompleted;
   let cycleCompletedAt = input.cycleCompletedAt;
   if (allCompleted && cycleCompletedAt == null) {
     cycleCompletedAt = nowMs;
@@ -1273,7 +1457,7 @@ export function recordCareCycleFinishPure(
   const cycleStatus: V3CareCycleStatus =
     input.cycleStatus === "finished"
       ? "finished"
-      : allCompleted
+      : sunCompleted
         ? "ready"
         : "in_progress";
 
@@ -1324,7 +1508,7 @@ export type FinishEconomyV3CareCycleResult =
     };
 
 /**
- * Explicit Care cycle finish after all three activities are completed and
+ * Explicit Care cycle finish after sun is completed and
  * the transient session is cleared. No rewards.
  */
 export function finishEconomyV3CareCyclePure(
@@ -1339,15 +1523,11 @@ export function finishEconomyV3CareCyclePure(
     };
   }
 
-  const allCompleted =
-    input.waterCompleted &&
-    input.sunCompleted &&
-    input.fertilizerCompleted;
-  if (!allCompleted) {
+  if (!input.sunCompleted) {
     return {
       ok: false,
       code: "care_cycle_not_complete",
-      message: "All three Care activities must be completed first",
+      message: "Sun Care activity must be completed first",
     };
   }
 
@@ -1357,7 +1537,7 @@ export function finishEconomyV3CareCyclePure(
 
   const totals = computeCareCycleTotals({
     water: {
-      completed: true,
+      completed: input.waterCompleted,
       presetSeconds: input.waterPresetSeconds,
       skill: input.waterSkill,
     },
@@ -1367,7 +1547,7 @@ export function finishEconomyV3CareCyclePure(
       skill: input.sunSkill,
     },
     fertilizer: {
-      completed: true,
+      completed: input.fertilizerCompleted,
       presetSeconds: input.fertilizerPresetSeconds,
       skill: input.fertilizerSkill,
     },
@@ -1739,6 +1919,7 @@ export type StartEconomyV3CareActivityInput = {
   /** True when this activity is already recorded in the current Care cycle. */
   careCycleActivityCompleted?: boolean;
   nowMs: number;
+  energyLedger?: unknown;
 };
 
 export type StartEconomyV3CareActivityResult =
@@ -1755,6 +1936,8 @@ export type StartEconomyV3CareActivityResult =
       careActivityPresetSeconds: number;
       careActivityStartedAt: number;
       careActivityStatus: "active";
+      energyLedger: EnergyOriginLedger;
+      energySnapshot: EnergySpendSnapshot;
     };
 
 /**
@@ -1854,6 +2037,25 @@ export function startEconomyV3CareActivityPure(
     ? Math.trunc(input.nowMs)
     : Date.now();
 
+  const originReserve = consumeEnergyOriginReserveFifo(
+    alignEnergyOriginLocation(
+      parseEnergyOriginLedger(input.energyLedger),
+      activity,
+      "reserve",
+      clampReserveSeconds(
+        activity === "water"
+          ? input.reserveWaterSeconds
+          : activity === "sun"
+            ? input.reserveSunSeconds
+            : input.reserveFertilizerSeconds,
+        dailyCapSeconds,
+      ),
+      0,
+    ),
+    activity,
+    presetSeconds,
+  );
+
   return {
     ok: true,
     activity,
@@ -1866,6 +2068,8 @@ export function startEconomyV3CareActivityPure(
     careActivityPresetSeconds: presetSeconds,
     careActivityStartedAt: nowMs,
     careActivityStatus: "active",
+    energyLedger: originReserve.ledger,
+    energySnapshot: originReserve.snapshot,
   };
 }
 
@@ -1907,6 +2111,9 @@ export function buildEconomyV3RootsPublicState(
   const frozenAt = parseNullableTimestampIso(row?.v3_generation_frozen_at);
   const frozen = frozenAt != null;
   const progress = normalizeGenerationProgress(row?.v3_generation_progress);
+  const freeProgress = normalizeGenerationProgress(
+    row?.v3_free_generation_progress,
+  );
   const rrCursor = normalizeGenerationRrCursor(row?.v3_generation_rr_cursor);
   const capital =
     options?.capital != null && Number.isFinite(options.capital)
@@ -1921,24 +2128,39 @@ export function buildEconomyV3RootsPublicState(
       capital,
     }) && !allTransferred;
 
+  const originLedger = hydrateEnergyOriginLedger(
+    row?.v3_energy_ledger,
+    energyOriginCountsFromSeconds({
+      rootWaterSeconds: Number(row?.v3_root_water_seconds) || 0,
+      rootSunSeconds: Number(row?.v3_root_sun_seconds) || 0,
+      rootFertilizerSeconds: Number(row?.v3_root_fertilizer_seconds) || 0,
+      reserveWaterSeconds: Number(row?.v3_reserve_water_seconds) || 0,
+      reserveSunSeconds: Number(row?.v3_reserve_sun_seconds) || 0,
+      reserveFertilizerSeconds: Number(row?.v3_reserve_fertilizer_seconds) || 0,
+    }),
+  );
+
   const roots = {
     water: buildV3RootState({
       seconds: row?.v3_root_water_seconds,
       transferred: transferredSet.has("water"),
       frozen,
       capacitySeconds: effectivePresetSeconds,
+      origin: summarizeEnergyOriginEntries(originLedger.water.root),
     }),
     sun: buildV3RootState({
       seconds: row?.v3_root_sun_seconds,
       transferred: transferredSet.has("sun"),
       frozen,
       capacitySeconds: effectivePresetSeconds,
+      origin: summarizeEnergyOriginEntries(originLedger.sun.root),
     }),
     fertilizer: buildV3RootState({
       seconds: row?.v3_root_fertilizer_seconds,
       transferred: transferredSet.has("fertilizer"),
       frozen,
       capacitySeconds: effectivePresetSeconds,
+      origin: summarizeEnergyOriginEntries(originLedger.fertilizer.root),
     }),
   } satisfies Record<RootKind, V3RootState>;
 
@@ -1946,14 +2168,17 @@ export function buildEconomyV3RootsPublicState(
     water: buildV3ActivityReserve({
       seconds: row?.v3_reserve_water_seconds,
       capacitySeconds: effectivePresetSeconds,
+      origin: summarizeEnergyOriginEntries(originLedger.water.reserve),
     }),
     sun: buildV3ActivityReserve({
       seconds: row?.v3_reserve_sun_seconds,
       capacitySeconds: effectivePresetSeconds,
+      origin: summarizeEnergyOriginEntries(originLedger.sun.reserve),
     }),
     fertilizer: buildV3ActivityReserve({
       seconds: row?.v3_reserve_fertilizer_seconds,
       capacitySeconds: effectivePresetSeconds,
+      origin: summarizeEnergyOriginEntries(originLedger.fertilizer.reserve),
     }),
   } satisfies Record<RootKind, V3ActivityReserve>;
 
@@ -2017,14 +2242,44 @@ export function buildEconomyV3RootsPublicState(
     options?.nowMs != null && Number.isFinite(options.nowMs)
       ? Math.trunc(options.nowMs)
       : Date.now();
-  const secondsUntilNextWholeSecond = computeSecondsUntilNextWholeSecond({
-    progress,
+  const capitalsKnown = options?.rootCapitals != null;
+  const freeKinds = capitalsKnown
+    ? v3ZeroCapitalKinds(options?.rootCapitals)
+    : [];
+  const capitalBackedGate = computeV3CapitalBackedExcessGate({
     capital,
+    rootCapitals: options?.rootCapitals,
+    rootWaterSeconds: roots.water.seconds,
+    rootSunSeconds: roots.sun.seconds,
+    rootFertilizerSeconds: roots.fertilizer.seconds,
+    reserveWaterSeconds: reserves.water.seconds,
+    reserveSunSeconds: reserves.sun.seconds,
+    reserveFertilizerSeconds: reserves.fertilizer.seconds,
+    rootCapacitySeconds: effectivePresetSeconds,
+    reservesFull: ordinaryGate.reservesFull,
+    transferredRoots: transferredSet,
+  });
+  const cycleCapital = pickV3OrdinaryGenerationCapital({
+    capital,
+    cursorKind: V3_ROOT_KINDS[rrCursor],
+    rootCapitals: options?.rootCapitals,
+    backedKinds: capitalBackedGate.backedKinds,
+    ordinaryFreeGameSeconds: capitalBackedGate.ordinaryFreeGameSeconds,
+  });
+  // Independent T(0) stream when some object has K > 0. All-free farm
+  // (money in the vault) uses ordinary gold progress at T(0). When farm
+  // capitals were omitted, keep the dedicated clock — do not publish
+  // Excess-zeroed gold as a fresh 60:00 T(0).
+  const publishedFreeProgress =
+    !capitalsKnown || freeKinds.length > 0 ? freeProgress : progress;
+  const secondsUntilNextWholeSecond = computeSecondsUntilNextWholeSecond({
+    progress: cycleCapital > 0 ? progress : publishedFreeProgress,
+    capital: cycleCapital,
     accumulating,
   });
   const cycleDurationSeconds =
-    accumulating && Number.isFinite(capital) && capital >= 0
-      ? secondsPerGameSecondForCapital(capital)
+    accumulating && Number.isFinite(cycleCapital) && cycleCapital >= 0
+      ? secondsPerGameSecondForCapital(cycleCapital)
       : null;
   const nextWholeSecondAt =
     secondsUntilNextWholeSecond != null &&
@@ -2050,6 +2305,7 @@ export function buildEconomyV3RootsPublicState(
     generation: {
       anchorAt: parseNullableTimestampIso(row?.v3_generation_anchor_at),
       progress,
+      freeProgress: publishedFreeProgress,
       rrCursor,
       nextRoot: V3_ROOT_KINDS[rrCursor],
       frozenAt,
@@ -2073,24 +2329,184 @@ export function buildEconomyV3RootsPublicState(
   };
 }
 
+function attachEnergyOriginToSettle(
+  input: SettleEconomyV3RootsInput,
+  result: Omit<SettleEconomyV3RootsResult, "energyLedger">,
+): SettleEconomyV3RootsResult {
+  const energyLedger = applyEnergyOriginSettle({
+    ledger: input.energyLedger,
+    before: energyOriginCountsFromSeconds({
+      rootWaterSeconds: input.rootWaterSeconds,
+      rootSunSeconds: input.rootSunSeconds,
+      rootFertilizerSeconds: input.rootFertilizerSeconds,
+      reserveWaterSeconds: input.reserveWaterSeconds ?? 0,
+      reserveSunSeconds: input.reserveSunSeconds ?? 0,
+      reserveFertilizerSeconds: input.reserveFertilizerSeconds ?? 0,
+    }),
+    after: energyOriginCountsFromSeconds({
+      rootWaterSeconds: result.rootWaterSeconds,
+      rootSunSeconds: result.rootSunSeconds,
+      rootFertilizerSeconds: result.rootFertilizerSeconds,
+      reserveWaterSeconds: result.reserveWaterSeconds,
+      reserveSunSeconds: result.reserveSunSeconds,
+      reserveFertilizerSeconds: result.reserveFertilizerSeconds,
+    }),
+    sourceKByKind: {
+      water: generationCapitalForRootKind(
+        input.capital,
+        "water",
+        input.rootCapitals,
+      ),
+      sun: generationCapitalForRootKind(
+        input.capital,
+        "sun",
+        input.rootCapitals,
+      ),
+      fertilizer: generationCapitalForRootKind(
+        input.capital,
+        "fertilizer",
+        input.rootCapitals,
+      ),
+    },
+  });
+  return {
+    ...result,
+    energyLedger,
+    excessSeconds: reconcileExcessSecondsWithElapsedMs(
+      result.excessSeconds,
+      result.excessElapsedMs,
+    ),
+  };
+}
+
+function applyV3ZeroCapitalFreeEnergy(input: {
+  elapsedSeconds: number;
+  freeGenerationProgress: number;
+  generationRrCursor: number;
+  rootWaterSeconds: number;
+  rootSunSeconds: number;
+  rootFertilizerSeconds: number;
+  reserveWaterSeconds: number;
+  reserveSunSeconds: number;
+  reserveFertilizerSeconds: number;
+  reservesFull: V3ReservesFullMap;
+  transferredRoots: ReadonlySet<RootKind> | readonly RootKind[];
+  rootCapacitySeconds: number;
+  freeKinds: readonly RootKind[];
+}): {
+  rootWaterSeconds: number;
+  rootSunSeconds: number;
+  rootFertilizerSeconds: number;
+  generationRrCursor: number;
+  freeGenerationProgress: number;
+  freeWholeSeconds: number;
+} {
+  const freeProgress = normalizeGenerationProgress(input.freeGenerationProgress);
+  const secondsOf = (kind: RootKind): { root: number; reserve: number } =>
+    kind === "water"
+      ? { root: input.rootWaterSeconds, reserve: input.reserveWaterSeconds }
+      : kind === "sun"
+        ? { root: input.rootSunSeconds, reserve: input.reserveSunSeconds }
+        : {
+            root: input.rootFertilizerSeconds,
+            reserve: input.reserveFertilizerSeconds,
+          };
+  const freeKindsHaveRoom = input.freeKinds.some((kind) => {
+    const { root, reserve } = secondsOf(kind);
+    return (
+      v3SharedPoolRootFreeRoom({
+        rootSeconds: root,
+        reserveSeconds: reserve,
+        capacitySeconds: input.rootCapacitySeconds,
+      }) > 0
+    );
+  });
+  if (
+    input.freeKinds.length === 0 ||
+    !(input.elapsedSeconds > 0) ||
+    !freeKindsHaveRoom
+  ) {
+    return {
+      rootWaterSeconds: input.rootWaterSeconds,
+      rootSunSeconds: input.rootSunSeconds,
+      rootFertilizerSeconds: input.rootFertilizerSeconds,
+      generationRrCursor: normalizeGenerationRrCursor(input.generationRrCursor),
+      freeGenerationProgress: freeProgress,
+      freeWholeSeconds: 0,
+    };
+  }
+  const freeRaw = generateEnergyFromElapsed(0, input.elapsedSeconds);
+  const totalFree = freeProgress + freeRaw;
+  const freeWholeSeconds = Math.max(0, Math.floor(totalFree));
+  const nextFreeProgress = normalizeGenerationProgress(
+    totalFree - freeWholeSeconds,
+  );
+  if (freeWholeSeconds <= 0) {
+    return {
+      rootWaterSeconds: input.rootWaterSeconds,
+      rootSunSeconds: input.rootSunSeconds,
+      rootFertilizerSeconds: input.rootFertilizerSeconds,
+      generationRrCursor: normalizeGenerationRrCursor(input.generationRrCursor),
+      freeGenerationProgress: nextFreeProgress,
+      freeWholeSeconds: 0,
+    };
+  }
+  // Gold transfer-trio must not freeze T(0). Factory/storage keep filling
+  // while Care waits — otherwise a multi-day absence leaves K=0 columns empty
+  // and only the on-tab hourglass appears to accumulate.
+  const transferredList =
+    input.transferredRoots instanceof Set
+      ? [...input.transferredRoots]
+      : [...input.transferredRoots];
+  const freeKindSet = new Set(input.freeKinds);
+  const transferredExceptFree = transferredList.filter(
+    (kind) => !freeKindSet.has(kind),
+  );
+  const distributed = distributeV3WholeSecondsRoundRobin({
+    wholeSeconds: freeWholeSeconds,
+    generationRrCursor: input.generationRrCursor,
+    rootWaterSeconds: input.rootWaterSeconds,
+    rootSunSeconds: input.rootSunSeconds,
+    rootFertilizerSeconds: input.rootFertilizerSeconds,
+    reserveWaterSeconds: input.reserveWaterSeconds,
+    reserveSunSeconds: input.reserveSunSeconds,
+    reserveFertilizerSeconds: input.reserveFertilizerSeconds,
+    reservesFull: input.reservesFull,
+    transferredRoots: transferredExceptFree,
+    rootCapacitySeconds: input.rootCapacitySeconds,
+    capitalBackedKinds: input.freeKinds,
+  });
+  return {
+    rootWaterSeconds: distributed.rootWaterSeconds,
+    rootSunSeconds: distributed.rootSunSeconds,
+    rootFertilizerSeconds: distributed.rootFertilizerSeconds,
+    generationRrCursor: distributed.generationRrCursor,
+    freeGenerationProgress: nextFreeProgress,
+    freeWholeSeconds: distributed.acceptedUnits,
+  };
+}
+
 /**
  * Pure even-fill root settle. One wall-clock window → shared generation;
  * each whole second is assigned sequentially Water → Sun → Fertilizer → …
+
  *
- * Excess gate (reserves + shared pool):
- * - while any eligible root has shared-pool room → ordinary seconds into the RR queue
- *   (RR reroutes past transferred/full slots so energy is not voided);
- * - when all three reserves ≥ effectivePreset → ordinary stops, elapsed → excess;
- * - when shared pool is full on every activity (root and/or button) → excess;
- * - when shared pool is full on every non-transferred root → excess
- *   (does not set ordinaryFull / Metelka reserve gate);
- * - after all three roots are transferred and reserves are not full → pause
+ * Excess gate (Kapitsa v0.4 capital-backed):
+ * - while any object with K > 0 has shared-pool room → ordinary seconds fill
+ *   those capital-backed streams;
+ * - leftover elapsed after capital-backed capacity is full → global Excess;
+ * - when every energy object with K > 0 is full → Excess;
+ * - objects with K = 0 keep forming free energy at T(0) in parallel with Excess
+ *   and stay in RR — they do not participate in the Excess gate;
+ * - K_total = 0 → Excess does not grow;
+ * - after all three roots are transferred and capital-backed room remains → pause
  *   (no excess mint; matches generation.accumulating=false);
  *
  * Before generation: roots/reserves above effective capacity are clamped and
  * overflow is added to the excess ledger (does not clear prior excess).
  *
- * When routing to excess, generated game-seconds skip root growth (cursor unchanged).
+ * When routing to excess, generated capital-backed game-seconds skip root growth.
+ * Free T(0) seconds still distribute to K = 0 objects.
  */
 export function settleEconomyV3Roots(
   input: SettleEconomyV3RootsInput,
@@ -2128,6 +2544,9 @@ export function settleEconomyV3Roots(
   const capacityNormalizeOverflowSeconds = normalized.overflowSeconds;
 
   const progress = normalizeGenerationProgress(input.generationProgress);
+  const freeProgressIn = normalizeGenerationProgress(
+    input.freeGenerationProgress,
+  );
   const inputCursor = normalizeGenerationRrCursor(input.generationRrCursor);
   const transferred = new Set(normalizeTransferredRoots(input.transferredRoots));
   const ordinaryGate = computeV3OrdinaryFullState({
@@ -2142,7 +2561,7 @@ export function settleEconomyV3Roots(
   );
   const excessElapsedBefore = normalizeExcessElapsedMs(input.excessElapsedMs);
 
-  const base: SettleEconomyV3RootsResult = {
+  const base: Omit<SettleEconomyV3RootsResult, "energyLedger"> = {
     rootWaterSeconds: rootWater,
     rootSunSeconds: rootSun,
     rootFertilizerSeconds: rootFertilizer,
@@ -2152,12 +2571,14 @@ export function settleEconomyV3Roots(
     effectivePresetSeconds,
     capacityNormalizeOverflowSeconds,
     generationProgress: progress,
+    freeGenerationProgress: freeProgressIn,
     generationAnchorAt: nowMs,
     dayKey,
     elapsedMs: 0,
     elapsedSeconds: 0,
     generatedRaw: 0,
     wholeSeconds: 0,
+    freeWholeSeconds: 0,
     generationRrCursor: inputCursor,
     generated: false,
     excessSeconds: excessBefore,
@@ -2177,31 +2598,53 @@ export function settleEconomyV3Roots(
       Number.isFinite(Number(input.generationAnchorAt))
         ? Math.trunc(Number(input.generationAnchorAt))
         : nowMs;
-    return {
+    return attachEnergyOriginToSettle(input, {
       ...base,
       generationAnchorAt: preserveAnchor,
       generationProgress: progress,
-    };
+    });
   }
 
   const anchorRaw = input.generationAnchorAt;
   if (anchorRaw == null || !Number.isFinite(anchorRaw)) {
     // First settle: set anchor to now without backfill.
-    return base;
+    return attachEnergyOriginToSettle(input, base);
   }
 
   const anchorMs = Math.trunc(Number(anchorRaw));
   if (!Number.isFinite(anchorMs) || anchorMs > nowMs) {
-    return base;
+    return attachEnergyOriginToSettle(input, base);
   }
 
   const elapsedMs = Math.max(0, nowMs - anchorMs);
   const elapsedSeconds = elapsedMs / 1000;
-  const generatedRaw = generateEnergyFromElapsed(input.capital, elapsedSeconds);
 
-  // Reserves-full OR shared-pool full (roots and/or buttons) → excess ledger.
-  // After the transfer trio (all transferred) and reserves not full → pause
-  // (no excess mint) so financial time does not jump during Care / between cycles.
+  const capitalBackedGate = computeV3CapitalBackedExcessGate({
+    capital: input.capital,
+    excessCapital: input.excessCapital,
+    rootCapitals: input.rootCapitals,
+    rootWaterSeconds: rootWater,
+    rootSunSeconds: rootSun,
+    rootFertilizerSeconds: rootFertilizer,
+    reserveWaterSeconds,
+    reserveSunSeconds,
+    reserveFertilizerSeconds,
+    rootCapacitySeconds: effectivePresetSeconds,
+    reservesFull: ordinaryGate.reservesFull,
+    transferredRoots: transferred,
+  });
+  const generationCapital = pickV3OrdinaryGenerationCapital({
+    capital: input.capital,
+    cursorKind: V3_ROOT_KINDS[inputCursor],
+    rootCapitals: input.rootCapitals,
+    backedKinds: capitalBackedGate.backedKinds,
+    ordinaryFreeGameSeconds: capitalBackedGate.ordinaryFreeGameSeconds,
+  });
+  const generatedRaw = generateEnergyFromElapsed(
+    generationCapital,
+    elapsedSeconds,
+  );
+
   const allRootsTransferred = areAllV3RootsTransferred(transferred);
   const sharedPoolEnergyAtMaximum = isV3SharedPoolEnergyAtMaximum({
     rootWaterSeconds: rootWater,
@@ -2211,6 +2654,16 @@ export function settleEconomyV3Roots(
     reserveSunSeconds,
     reserveFertilizerSeconds,
     rootCapacitySeconds: effectivePresetSeconds,
+  });
+  const energyColumnsFull = areV3EnergyColumnsFull({
+    rootWaterSeconds: rootWater,
+    rootSunSeconds: rootSun,
+    rootFertilizerSeconds: rootFertilizer,
+    reserveWaterSeconds,
+    reserveSunSeconds,
+    reserveFertilizerSeconds,
+    rootCapacitySeconds: effectivePresetSeconds,
+    kinds: capitalBackedGate.backedKinds,
   });
   const ordinaryAcceptBlocked = !canAcceptV3OrdinaryRootUnit({
     rootWaterSeconds: rootWater,
@@ -2231,37 +2684,67 @@ export function settleEconomyV3Roots(
           ordinaryFull: ordinaryGate.ordinaryFull,
           ordinaryAcceptBlocked,
           allRootsTransferred,
+          energyColumnsFull,
           sharedPoolEnergyAtMaximum,
+          capitalBackedExcessReady: capitalBackedGate.ready,
           careCycleHoldingExcess,
         });
 
   // Soft Care / post-collect: keep gold accruing; block false excess when roots
-  // refill on top of button energy. Capacity hold / ordinaryFull still mint.
+  // refill on top of button energy. Capacity hold / ordinaryFull / full columns
+  // (K>0 objects only) still mint so a long absence after auto-collect cannot
+  // burn Excess while the tree sits full on the button.
   const suppressExcessForCarePhase = shouldSuppressV3ExcessForCarePhase({
     careCycleStatus: input.careCycleStatus,
     careHoldExcess: careCycleHoldingExcess,
     postCollectPause: input.postCollectPause === true,
     ordinaryFull: ordinaryGate.ordinaryFull,
+    energyColumnsFull,
   });
   const mintExcess =
     routeGeneratedToExcess && !suppressExcessForCarePhase;
 
-  // Mid-trio only: all roots transferred and not yet cleared — wait for Care
-  // path without minting excess (soft phase after trio uses suppress instead).
+  // Mid-trio only: all roots transferred and capital-backed streams still have
+  // room — wait for Care without minting excess.
   if (
     allRootsTransferred &&
+    !capitalBackedGate.ready &&
     !ordinaryGate.ordinaryFull &&
+    !energyColumnsFull &&
     !careCycleHoldingExcess &&
     !suppressExcessForCarePhase
   ) {
-    return {
+    // Gold / Excess pause until Care, but K=0 objects keep T(0). Burning
+    // the offline window here left factory/storage flasks frozen after a
+    // server-off absence.
+    const free = applyV3ZeroCapitalFreeEnergy({
+      elapsedSeconds,
+      freeGenerationProgress: freeProgressIn,
+      generationRrCursor: inputCursor,
+      rootWaterSeconds: rootWater,
+      rootSunSeconds: rootSun,
+      rootFertilizerSeconds: rootFertilizer,
+      reserveWaterSeconds,
+      reserveSunSeconds,
+      reserveFertilizerSeconds,
+      reservesFull: ordinaryGate.reservesFull,
+      transferredRoots: transferred,
+      rootCapacitySeconds: effectivePresetSeconds,
+      freeKinds: v3ZeroCapitalKinds(input.rootCapitals),
+    });
+    return attachEnergyOriginToSettle(input, {
       ...base,
+      rootWaterSeconds: free.rootWaterSeconds,
+      rootSunSeconds: free.rootSunSeconds,
+      rootFertilizerSeconds: free.rootFertilizerSeconds,
+      freeGenerationProgress: free.freeGenerationProgress,
+      freeWholeSeconds: free.freeWholeSeconds,
       generationAnchorAt: nowMs,
       elapsedMs,
       elapsedSeconds,
       generatedRaw,
       wholeSeconds: 0,
-      generationRrCursor: inputCursor,
+      generationRrCursor: free.generationRrCursor,
       generated: false,
       excessSeconds: excessBefore,
       excessGenerated: 0,
@@ -2270,55 +2753,87 @@ export function settleEconomyV3Roots(
       ordinaryFull: false,
       reservesFull: ordinaryGate.reservesFull,
       generatingExcess: false,
-    };
+    });
   }
+
+  const kTotal = Number(input.excessCapital ?? input.capital);
+  // Leftover after filling K>0 objects is real Excess even during Care /
+  // post-collect suppress — that suppress only blocks minting *while* room
+  // remains (leftover button + refill). A days-long window must still
+  // overflow into the ledger once the gate opens mid-settle.
+  const canSplitLeftoverToExcess =
+    input.suppressExcessMinting !== true &&
+    Number.isFinite(kTotal) &&
+    kTotal > 0 &&
+    capitalBackedGate.backedKinds.length > 0 &&
+    capitalBackedGate.ordinaryFreeGameSeconds > 0;
 
   const split = splitV3ElapsedOrdinaryAndExcess({
     elapsedMs,
     generatedGameSeconds: generatedRaw,
     ordinaryFull: mintExcess,
+    ordinaryFreeGameSeconds:
+      mintExcess || !canSplitLeftoverToExcess
+        ? null
+        : capitalBackedGate.ordinaryFreeGameSeconds,
   });
-
-  const generatingExcess = mintExcess;
 
   // When ordinary is full or roots cannot accept: do not grow roots.
   // Gold ~12:00 cycle progress must NOT advance during excess — the grey flask
   // uses financial elapsed. Advancing here left a mid-cycle save so after Care
   // «Уход» the gold timer resumed at e.g. 11:39 instead of a fresh 12:00.
   //
-  // - Capacity / shared-pool excess → reset progress to 0 (next gold starts 12:00).
+  // - Capacity / capital-backed excess → reset progress to 0 (next gold starts 12:00).
   // - Care-hold-only (partial fill → activities) → freeze prior ordinary progress
   //   so gold can resume from that save after the shovel.
   if (mintExcess) {
     const capacityBasedExcess =
+      capitalBackedGate.ready === true ||
       ordinaryGate.ordinaryFull === true ||
       sharedPoolEnergyAtMaximum === true ||
       (ordinaryAcceptBlocked && !careCycleHoldingExcess);
     const nextProgress = capacityBasedExcess
       ? 0
       : progress; /* care-hold-only: keep pre-Care ordinary save */
-    const wholeSeconds = 0;
-    return {
+    const excessGenerated = excessLedgerSecondsFromElapsedMs(elapsedMs);
+    const free = applyV3ZeroCapitalFreeEnergy({
+      elapsedSeconds,
+      freeGenerationProgress: freeProgressIn,
+      generationRrCursor: inputCursor,
+      rootWaterSeconds: rootWater,
+      rootSunSeconds: rootSun,
+      rootFertilizerSeconds: rootFertilizer,
+      reserveWaterSeconds,
+      reserveSunSeconds,
+      reserveFertilizerSeconds,
+      reservesFull: ordinaryGate.reservesFull,
+      transferredRoots: transferred,
+      rootCapacitySeconds: effectivePresetSeconds,
+      freeKinds: v3ZeroCapitalKinds(input.rootCapitals),
+    });
+    return attachEnergyOriginToSettle(input, {
       ...base,
+      rootWaterSeconds: free.rootWaterSeconds,
+      rootSunSeconds: free.rootSunSeconds,
+      rootFertilizerSeconds: free.rootFertilizerSeconds,
       generationProgress: nextProgress,
+      freeGenerationProgress: free.freeGenerationProgress,
+      freeWholeSeconds: free.freeWholeSeconds,
       generationAnchorAt: nowMs,
       elapsedMs,
       elapsedSeconds,
       generatedRaw,
-      // Wholes completed into the excess ledger this settle (roots unchanged).
-      wholeSeconds,
-      generationRrCursor: inputCursor,
+      wholeSeconds: 0,
+      generationRrCursor: free.generationRrCursor,
       generated: true,
-      excessSeconds: normalizeExcessSeconds(
-        excessBefore + split.excessGenerated,
-      ),
-      excessGenerated: split.excessGenerated,
+      excessSeconds: normalizeExcessSeconds(excessBefore + excessGenerated),
+      excessGenerated,
       excessElapsedMs: normalizeExcessElapsedMs(
-        excessElapsedBefore + split.excessElapsedMs,
+        excessElapsedBefore + elapsedMs,
       ),
-      excessElapsedMsGenerated: split.excessElapsedMs,
-      generatingExcess,
-    };
+      excessElapsedMsGenerated: elapsedMs,
+      generatingExcess: true,
+    });
   }
 
   const totalGenerated = progress + split.ordinaryAccepted;
@@ -2337,34 +2852,93 @@ export function settleEconomyV3Roots(
     reservesFull: ordinaryGate.reservesFull,
     transferredRoots: transferred,
     rootCapacitySeconds: effectivePresetSeconds,
+    capitalBackedKinds:
+      capitalBackedGate.backedKinds.length > 0
+        ? capitalBackedGate.backedKinds
+        : undefined,
   });
 
-  return {
+  const leftoverExcessElapsedMs = canSplitLeftoverToExcess
+    ? split.excessElapsedMs
+    : 0;
+  const leftoverExcessGenerated =
+    leftoverExcessElapsedMs > 0
+      ? excessLedgerSecondsFromElapsedMs(leftoverExcessElapsedMs)
+      : 0;
+
+  const capitalBackedAfter = computeV3CapitalBackedExcessGate({
+    capital: input.capital,
+    excessCapital: input.excessCapital,
+    rootCapitals: input.rootCapitals,
     rootWaterSeconds: distributed.rootWaterSeconds,
     rootSunSeconds: distributed.rootSunSeconds,
     rootFertilizerSeconds: distributed.rootFertilizerSeconds,
     reserveWaterSeconds,
     reserveSunSeconds,
     reserveFertilizerSeconds,
+    rootCapacitySeconds: effectivePresetSeconds,
+    reservesFull: ordinaryGate.reservesFull,
+    transferredRoots: transferred,
+  });
+  const generatingExcess =
+    leftoverExcessGenerated > 0 ||
+    (capitalBackedAfter.ready &&
+      !suppressExcessForCarePhase &&
+      input.suppressExcessMinting !== true);
+  const nextProgress =
+    leftoverExcessGenerated > 0 ||
+    (capitalBackedAfter.ready && !suppressExcessForCarePhase)
+      ? 0
+      : newProgress;
+
+  const free = applyV3ZeroCapitalFreeEnergy({
+    elapsedSeconds,
+    freeGenerationProgress: freeProgressIn,
+    generationRrCursor: distributed.generationRrCursor,
+    rootWaterSeconds: distributed.rootWaterSeconds,
+    rootSunSeconds: distributed.rootSunSeconds,
+    rootFertilizerSeconds: distributed.rootFertilizerSeconds,
+    reserveWaterSeconds,
+    reserveSunSeconds,
+    reserveFertilizerSeconds,
+    reservesFull: ordinaryGate.reservesFull,
+    transferredRoots: transferred,
+    rootCapacitySeconds: effectivePresetSeconds,
+    freeKinds: v3ZeroCapitalKinds(input.rootCapitals),
+  });
+
+  return attachEnergyOriginToSettle(input, {
+    rootWaterSeconds: free.rootWaterSeconds,
+    rootSunSeconds: free.rootSunSeconds,
+    rootFertilizerSeconds: free.rootFertilizerSeconds,
+    reserveWaterSeconds,
+    reserveSunSeconds,
+    reserveFertilizerSeconds,
     effectivePresetSeconds,
     capacityNormalizeOverflowSeconds,
-    generationProgress: newProgress,
+    generationProgress: nextProgress,
+    freeGenerationProgress: free.freeGenerationProgress,
     generationAnchorAt: nowMs,
     dayKey,
     elapsedMs,
     elapsedSeconds,
     generatedRaw,
     wholeSeconds,
-    generationRrCursor: distributed.generationRrCursor,
+    freeWholeSeconds: free.freeWholeSeconds,
+    generationRrCursor: free.generationRrCursor,
     generated: true,
-    excessSeconds: excessBefore,
-    excessGenerated: 0,
-    excessElapsedMs: excessElapsedBefore,
-    excessElapsedMsGenerated: 0,
-    ordinaryFull: false,
+    excessSeconds: normalizeExcessSeconds(
+      excessBefore + leftoverExcessGenerated,
+    ),
+    excessGenerated: leftoverExcessGenerated,
+    excessElapsedMs: normalizeExcessElapsedMs(
+      excessElapsedBefore + leftoverExcessElapsedMs,
+    ),
+    excessElapsedMsGenerated: leftoverExcessElapsedMs,
+    ordinaryFull: ordinaryGate.ordinaryFull,
     reservesFull: ordinaryGate.reservesFull,
-    generatingExcess: false,
-  };
+    generatingExcess,
+  });
 }
 
 export type TransferEconomyV3RootInput = {
@@ -2393,6 +2967,8 @@ export type TransferEconomyV3RootInput = {
   generationProgress: number;
   /** Generation anchor before this transfer (epoch ms). */
   generationAnchorAt: number | null;
+  /** FIFO origin ledger; hydrated as free when omitted. */
+  energyLedger?: unknown;
 };
 
 export type TransferEconomyV3RootSuccess = {
@@ -2424,6 +3000,7 @@ export type TransferEconomyV3RootSuccess = {
   startedFreeze: boolean;
   /** True when all three roots transferred and a new cycle was opened. */
   cycleCompleted: boolean;
+  energyLedger: EnergyOriginLedger;
 };
 
 export type TransferEconomyV3RootFailure = {
@@ -2436,7 +3013,7 @@ export type TransferEconomyV3RootFailure = {
  * Pure manual transfer of one root into its matching activity reserve.
  *
  * First transfer of a cycle sets transfer-freeze + insurance for the trio
- * (waiting UI / auto-transfer). Generation clock keeps running.
+ * (waiting UI). Cell energy is never auto-collected. Generation clock keeps running.
  * Completing the trio clears freeze/transferred markers only — progress and
  * anchor are preserved.
  *
@@ -2469,14 +3046,6 @@ export function transferEconomyV3RootPure(
   );
   const dailyCapSeconds = capacitySeconds;
   const transferredRoots = normalizeTransferredRoots(input.transferredRoots);
-  if (transferredRoots.includes(root)) {
-    return {
-      ok: false,
-      code: "already_transferred",
-      message: `Root ${root} was already transferred`,
-    };
-  }
-
   const roots = {
     water: clampRootSeconds(input.rootWaterSeconds, capacitySeconds),
     sun: clampRootSeconds(input.rootSunSeconds, capacitySeconds),
@@ -2493,6 +3062,13 @@ export function transferEconomyV3RootPure(
 
   const transferredSeconds = roots[root];
   if (transferredSeconds < V3_ROOT_PLAYABLE_MIN_SECONDS) {
+    if (transferredRoots.includes(root)) {
+      return {
+        ok: false,
+        code: "already_transferred",
+        message: `Root ${root} was already transferred`,
+      };
+    }
     return {
       ok: false,
       code: "empty_root",
@@ -2598,6 +3174,21 @@ export function transferEconomyV3RootPure(
     generationAnchorAt,
     startedFreeze,
     cycleCompleted,
+    energyLedger: transferEnergyOriginRootToReserve(
+      hydrateEnergyOriginLedger(
+        input.energyLedger,
+        energyOriginCountsFromSeconds({
+          rootWaterSeconds: input.rootWaterSeconds,
+          rootSunSeconds: input.rootSunSeconds,
+          rootFertilizerSeconds: input.rootFertilizerSeconds,
+          reserveWaterSeconds: input.reserveWaterSeconds,
+          reserveSunSeconds: input.reserveSunSeconds,
+          reserveFertilizerSeconds: input.reserveFertilizerSeconds,
+        }),
+      ),
+      root,
+      acceptedSeconds,
+    ),
   };
 }
 
@@ -2626,6 +3217,7 @@ export type AutoTransferEconomyV3Input = {
   insuranceDeadlineAt: number | null;
   generationProgress: number;
   generationAnchorAt: number | null;
+  energyLedger?: unknown;
 };
 
 export type AutoTransferEconomyV3Result =
@@ -2644,24 +3236,18 @@ export type AutoTransferEconomyV3Result =
       reserveFertilizerSeconds: number;
       dailyCapSeconds: number;
       transferredRoots: RootKind[];
-      firstTransferredRoot: null;
+      firstTransferredRoot: RootKind | null;
       generationFrozenAt: null;
       insuranceDeadlineAt: null;
       generationProgress: number;
       generationAnchorAt: number;
-      cycleCompleted: true;
+      cycleCompleted: false;
+      energyLedger: EnergyOriginLedger;
     };
 
 /**
- * After insurance deadline, automatically finish remaining roots of a frozen
- * cycle and open a new accumulation cycle (no backfill).
- *
- * Empty remaining roots (0 s) are completed without adding to reserves so the
- * system cannot stay frozen forever.
- *
- * Transferred roots are cleared to 0. Overflow past effective capacity is
- * recorded in discardedByRoot for the caller to ADD to excess (prior excess
- * is never cleared).
+ * After insurance deadline, thaw transfer-freeze without collecting cell energy.
+ * Remaining roots stay on the cells until the player transfers them.
  */
 export function autoTransferEconomyV3RemainingPure(
   input: AutoTransferEconomyV3Input,
@@ -2694,6 +3280,11 @@ export function autoTransferEconomyV3RemainingPure(
   );
   const dailyCapSeconds = capacitySeconds;
   const transferredRoots = normalizeTransferredRoots(input.transferredRoots);
+  const firstTransferredRoot =
+    input.firstTransferredRoot != null &&
+    validateRootKind(input.firstTransferredRoot)
+      ? input.firstTransferredRoot
+      : null;
   const roots = {
     water: clampRootSeconds(input.rootWaterSeconds, capacitySeconds),
     sun: clampRootSeconds(input.rootSunSeconds, capacitySeconds),
@@ -2708,70 +3299,29 @@ export function autoTransferEconomyV3RemainingPure(
     ),
   };
 
-  const remaining = V3_ROOT_KINDS.filter((k) => !transferredRoots.includes(k));
   const progress = normalizeGenerationProgress(input.generationProgress);
   const anchorAt =
     input.generationAnchorAt != null && Number.isFinite(input.generationAnchorAt)
       ? Math.trunc(input.generationAnchorAt)
       : nowMs;
-
-  // Frozen with no remaining roots (inconsistent) — still thaw; keep clock.
-  if (remaining.length === 0) {
-    return {
-      applied: true,
-      atMs: nowMs,
-      roots: [],
-      acceptedByRoot: {},
-      discardedByRoot: {},
-      rootWaterSeconds: roots.water,
-      rootSunSeconds: roots.sun,
-      rootFertilizerSeconds: roots.fertilizer,
-      reserveWaterSeconds: reserves.water,
-      reserveSunSeconds: reserves.sun,
-      reserveFertilizerSeconds: reserves.fertilizer,
-      dailyCapSeconds,
-      transferredRoots: [],
-      firstTransferredRoot: null,
-      generationFrozenAt: null,
-      insuranceDeadlineAt: null,
-      generationProgress: progress,
-      generationAnchorAt: anchorAt,
-      cycleCompleted: true,
-    };
-  }
-
-  const acceptedByRoot: Partial<Record<RootKind, number>> = {};
-  const discardedByRoot: Partial<Record<RootKind, number>> = {};
-  const autoRoots: RootKind[] = [];
-
-  for (const kind of remaining) {
-    autoRoots.push(kind);
-    const seconds = roots[kind];
-    if (seconds <= 0) {
-      acceptedByRoot[kind] = 0;
-      discardedByRoot[kind] = 0;
-      roots[kind] = 0;
-      continue;
-    }
-    const freeRoom = Math.max(0, capacitySeconds - reserves[kind]);
-    const accepted = Math.min(seconds, freeRoom);
-    const overflow = seconds - accepted;
-    reserves[kind] = clampReserveSeconds(
-      reserves[kind] + accepted,
-      capacitySeconds,
-    );
-    // Clear root; overflow → discardedByRoot → excess at persist.
-    roots[kind] = 0;
-    acceptedByRoot[kind] = accepted;
-    discardedByRoot[kind] = overflow;
-  }
+  const energyLedger = hydrateEnergyOriginLedger(
+    input.energyLedger,
+    energyOriginCountsFromSeconds({
+      rootWaterSeconds: input.rootWaterSeconds,
+      rootSunSeconds: input.rootSunSeconds,
+      rootFertilizerSeconds: input.rootFertilizerSeconds,
+      reserveWaterSeconds: input.reserveWaterSeconds,
+      reserveSunSeconds: input.reserveSunSeconds,
+      reserveFertilizerSeconds: input.reserveFertilizerSeconds,
+    }),
+  );
 
   return {
     applied: true,
     atMs: nowMs,
-    roots: autoRoots,
-    acceptedByRoot,
-    discardedByRoot,
+    roots: [],
+    acceptedByRoot: {},
+    discardedByRoot: {},
     rootWaterSeconds: roots.water,
     rootSunSeconds: roots.sun,
     rootFertilizerSeconds: roots.fertilizer,
@@ -2779,14 +3329,14 @@ export function autoTransferEconomyV3RemainingPure(
     reserveSunSeconds: reserves.sun,
     reserveFertilizerSeconds: reserves.fertilizer,
     dailyCapSeconds,
-    transferredRoots: [],
-    firstTransferredRoot: null,
+    transferredRoots,
+    firstTransferredRoot,
     generationFrozenAt: null,
     insuranceDeadlineAt: null,
-    // Keep generation clock — do not open a fresh 12:00 cycle.
     generationProgress: progress,
     generationAnchorAt: anchorAt,
-    cycleCompleted: true,
+    cycleCompleted: false,
+    energyLedger,
   };
 }
 

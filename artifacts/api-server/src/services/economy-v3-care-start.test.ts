@@ -86,6 +86,8 @@ describe("startEconomyV3CareActivity", () => {
       v3_care_cycle_status: null as string | null,
       v2_excess_seconds: 0,
       v2_excess_session_active: false,
+      factory_lifetime_juice: 0,
+      total_apples: 3,
     };
 
     clientQueryMock.mockImplementation(async (text: string, params?: unknown[]) => {
@@ -107,11 +109,13 @@ describe("startEconomyV3CareActivity", () => {
           state.v3_care_activity_preset_seconds = Number(params?.[5]);
           state.v3_care_activity_started_at = params?.[6] as Date;
           state.v3_care_activity_status = String(params?.[7]);
-          if (params?.[8] != null) {
-            state.v3_care_cycle_started_at = params[8] as Date;
-          }
-          if (state.v3_care_cycle_status == null) {
-            state.v3_care_cycle_status = "in_progress";
+          if (params?.[10] === true) {
+            if (params?.[8] != null) {
+              state.v3_care_cycle_started_at = params[8] as Date;
+            }
+            if (state.v3_care_cycle_status == null) {
+              state.v3_care_cycle_status = "in_progress";
+            }
           }
         } else if (String(text).includes("v3_root_water_seconds")) {
           // settle update — ignore for this test
@@ -125,11 +129,11 @@ describe("startEconomyV3CareActivity", () => {
     expect(first.started).toBe(true);
     expect(first.v3Roots.reserves.water.seconds).toBe(7);
     expect(first.v3Roots.careSession.active).toBe(true);
-    expect(first.v3Roots.careCycle.startedAt).toBe(new Date(NOW).toISOString());
-    expect(first.v3Roots.careCycle.status).toBe("in_progress");
+    expect(first.v3Roots.careCycle.startedAt).toBeNull();
+    expect(first.v3Roots.careCycle.status).toBeNull();
     expect(state.v3_reserve_water_seconds).toBe(7);
-    expect(state.v3_care_cycle_started_at).toEqual(new Date(NOW));
-    expect(state.v3_care_cycle_status).toBe("in_progress");
+    expect(state.v3_care_cycle_started_at).toBeNull();
+    expect(state.v3_care_cycle_status).toBeNull();
 
     await expect(
       startEconomyV3CareActivity("42", "sun", 5, NOW + 1),
@@ -140,7 +144,7 @@ describe("startEconomyV3CareActivity", () => {
     expect(state.v3_care_activity_status).toBe("active");
   });
 
-  it("roots_collection_incomplete: mid transfer-trio rejects without debit", async () => {
+  it("mid transfer: water Care starts from that root's reserve", async () => {
     process.env.ENABLE_ECONOMY_V3_ROOTS = "true";
 
     const state = {
@@ -177,9 +181,11 @@ describe("startEconomyV3CareActivity", () => {
       v2_excess_elapsed_ms: 0,
       v2_excess_base_income: 0,
       v2_excess_session_active: false,
+      factory_lifetime_juice: 0,
+      total_apples: 3,
     };
 
-    clientQueryMock.mockImplementation(async (text: string) => {
+    clientQueryMock.mockImplementation(async (text: string, params?: unknown[]) => {
       if (text === "BEGIN" || text === "COMMIT" || text === "ROLLBACK") {
         return { rows: [] };
       }
@@ -190,23 +196,27 @@ describe("startEconomyV3CareActivity", () => {
         return { rows: [{ ...state }] };
       }
       if (String(text).includes("UPDATE game_state")) {
+        if (String(text).includes("v3_care_activity_status")) {
+          state.v3_reserve_water_seconds = Number(params?.[1]);
+          state.v3_care_activity_kind = String(params?.[4]);
+          state.v3_care_activity_preset_seconds = Number(params?.[5]);
+          state.v3_care_activity_started_at = params?.[6] as Date;
+          state.v3_care_activity_status = String(params?.[7]);
+        }
         return { rows: [] };
       }
       return { rows: [] };
     });
 
-    await expect(
-      startEconomyV3CareActivity("42", "water", 5, NOW),
-    ).rejects.toMatchObject({
-      code: "roots_collection_incomplete",
-      status: 409,
-    });
-
-    expect(state.v3_reserve_water_seconds).toBe(5);
-    expect(state.v3_care_activity_status).toBeNull();
+    const first = await startEconomyV3CareActivity("42", "water", 5, NOW);
+    expect(first.started).toBe(true);
+    expect(first.activity).toBe("water");
+    expect(first.v3Roots.careSession.active).toBe(true);
+    expect(first.v3Roots.reserves.water.seconds).toBe(0);
+    expect(state.v3_care_activity_status).toBe("active");
   });
 
-  it("metelka_required_before_care: excess available rejects without debit", async () => {
+  it("metelka_required_before_care: active Metelka session rejects without debit", async () => {
     process.env.ENABLE_ECONOMY_V3_ROOTS = "true";
 
     const state = {
@@ -242,7 +252,7 @@ describe("startEconomyV3CareActivity", () => {
       v2_excess_seconds: 12,
       v2_excess_elapsed_ms: 0,
       v2_excess_base_income: 0,
-      v2_excess_session_active: false,
+      v2_excess_session_active: true,
     };
 
     clientQueryMock.mockImplementation(async (text: string) => {
@@ -270,5 +280,85 @@ describe("startEconomyV3CareActivity", () => {
 
     expect(state.v3_reserve_water_seconds).toBe(12);
     expect(state.v3_care_activity_status).toBeNull();
+  });
+
+  it("post-tutorial factory water requires 3 warehouse apples", async () => {
+    process.env.ENABLE_ECONOMY_V3_ROOTS = "true";
+    const state = {
+      tutorial_done: true,
+      v3_reserve_water_seconds: 12,
+      v3_reserve_sun_seconds: 10,
+      v3_reserve_fertilizer_seconds: 8,
+      v3_daily_cap_seconds: 20,
+      v3_care_activity_status: null as string | null,
+      v2_excess_seconds: 0,
+      v2_excess_session_active: false,
+      factory_lifetime_juice: 0,
+      total_apples: 2,
+    };
+    clientQueryMock.mockImplementation(async (text: string) => {
+      if (text === "BEGIN" || text === "COMMIT" || text === "ROLLBACK") {
+        return { rows: [] };
+      }
+      if (String(text).includes("SELECT active_balance")) {
+        return { rows: [{ active_balance: "100000" }] };
+      }
+      if (String(text).includes("FOR UPDATE")) {
+        return { rows: [{ ...state }] };
+      }
+      return { rows: [] };
+    });
+    await expect(
+      startEconomyV3CareActivity("42", "water", 5, NOW),
+    ).rejects.toMatchObject({
+      code: "factory_apples_required",
+      status: 409,
+    });
+    expect(state.v3_care_activity_status).toBeNull();
+  });
+
+  it("tutorial water still starts without warehouse apples", async () => {
+    process.env.ENABLE_ECONOMY_V3_ROOTS = "true";
+    const state = {
+      tutorial_done: false,
+      v3_root_water_seconds: 0,
+      v3_root_sun_seconds: 0,
+      v3_root_fertilizer_seconds: 0,
+      v3_reserve_water_seconds: 12,
+      v3_reserve_sun_seconds: 10,
+      v3_reserve_fertilizer_seconds: 8,
+      v3_daily_cap_seconds: 20,
+      v3_care_activity_kind: null as string | null,
+      v3_care_activity_status: null as string | null,
+      v3_care_cycle_status: null as string | null,
+      v2_excess_seconds: 0,
+      v2_excess_session_active: false,
+      factory_lifetime_juice: 0,
+      total_apples: 0,
+    };
+    clientQueryMock.mockImplementation(async (text: string, params?: unknown[]) => {
+      if (text === "BEGIN" || text === "COMMIT" || text === "ROLLBACK") {
+        return { rows: [] };
+      }
+      if (String(text).includes("SELECT active_balance")) {
+        return { rows: [{ active_balance: "100000" }] };
+      }
+      if (String(text).includes("FOR UPDATE")) {
+        return { rows: [{ ...state }] };
+      }
+      if (String(text).includes("UPDATE game_state")) {
+        if (String(text).includes("v3_care_activity_status")) {
+          state.v3_reserve_water_seconds = Number(params?.[1]);
+          state.v3_care_activity_kind = String(params?.[4]);
+          state.v3_care_activity_status = String(params?.[7]);
+        }
+        return { rows: [] };
+      }
+      return { rows: [] };
+    });
+    const first = await startEconomyV3CareActivity("42", "water", 5, NOW);
+    expect(first.started).toBe(true);
+    expect(first.activity).toBe("water");
+    expect(state.v3_care_activity_status).toBe("active");
   });
 });

@@ -68,7 +68,7 @@ describe("incomeChestFeedback helpers", () => {
   it("5. capital update is from response balances — not local add", () => {
     const ack = page.slice(
       page.indexOf("async function handleAcknowledgeExcessResult"),
-      page.indexOf("const apples = totalApples"),
+      page.indexOf("useEffect(() => {\n    const cur = game.playerLevel"),
     );
     expect(ack).toContain("balance: res.balances.balance");
     expect(ack).toContain("earned: res.balances.earned");
@@ -93,7 +93,7 @@ describe("incomeChestFeedback helpers", () => {
   it("9. double-click guarded by excessAckBusy", () => {
     const ack = page.slice(
       page.indexOf("async function handleAcknowledgeExcessResult"),
-      page.indexOf("const apples = totalApples"),
+      page.indexOf("useEffect(() => {\n    const cur = game.playerLevel"),
     );
     expect(ack).toContain("if (excessAckBusy) return");
     expect(page).toContain("playCoinIncomeFeedback");
@@ -102,7 +102,7 @@ describe("incomeChestFeedback helpers", () => {
   it("10. error path does not trigger income popup", () => {
     const ack = page.slice(
       page.indexOf("async function handleAcknowledgeExcessResult"),
-      page.indexOf("const apples = totalApples"),
+      page.indexOf("useEffect(() => {\n    const cur = game.playerLevel"),
     );
     const catchIdx = ack.indexOf("} catch");
     expect(catchIdx).toBeGreaterThan(0);

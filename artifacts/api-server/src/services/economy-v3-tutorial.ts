@@ -369,6 +369,9 @@ export const V3_TUTORIAL_COMPLETE_CLEAR_SQL = `
   v3_care_activity_status = NULL,
   v3_care_activity_skill = NULL,
   v3_care_activity_finished_at = NULL,
+  v3_care_activity_energy_snapshot = NULL,
+  v3_care_cycle_energy_snapshots = '{}'::jsonb,
+  v3_energy_ledger = '{}'::jsonb,
   v3_care_cycle_water_completed = FALSE,
   v3_care_cycle_water_preset_seconds = NULL,
   v3_care_cycle_water_skill = NULL,
@@ -392,6 +395,7 @@ export const V3_TUTORIAL_COMPLETE_CLEAR_SQL = `
   v3_care_cycle_claimed_total_income = NULL,
   pending_base_reward = 0,
   pending_bonus_reward = 0,
+  pending_income_object = NULL,
   /* Tutorial must not leave silent excess financial time for live play. */
   v2_excess_seconds = 0,
   v2_excess_elapsed_ms = 0,

@@ -1,6 +1,8 @@
 /**
- * Economy v3 Care cycle claim — apply XP + tree growth once under FOR UPDATE.
- * Money stays in pending until coin / claimAll. Apples stay 0.
+ * Economy v3 Care cycle claim — apply XP + apples + tree mm once under FOR UPDATE.
+ * Money stays in pending until coin / claimAll.
+ * Apples credit to total_apples immediately; leftover stays in apple_progress.
+ * tree_growth_mm accumulates; tree_stage follows mm thresholds.
  */
 
 import { pool } from "@workspace/db";
@@ -24,9 +26,22 @@ import {
 } from "./economy-v3-roots";
 import type { EconomyV3DbClient } from "./economy-v3-roots-settle";
 import {
+  clampTreeStage,
+  computeSessionAppleAward,
+  resolvePersistedTreeStage,
+  resolveTreeStageFromGrowthMm,
+} from "./economy-v3-apple-production";
+import {
   applyTreeGrowthAward,
   computeEconomyV3TreeGrowth,
 } from "./economy-v3-tree-growth";
+import {
+  parseWarehouseCapacity,
+  parseWarehouseInt,
+  storeWarehouseApples,
+  warehousePublicFromRow,
+  type WarehousePublicState,
+} from "./economy-v3-warehouse";
 
 export class EconomyV3CareClaimCycleError extends Error {
   readonly status: number;
@@ -51,8 +66,12 @@ export type ClaimEconomyV3CareCycleResponse = {
   pendingBaseReward: number;
   pendingBonusReward: number;
   totalApples: number;
+  apples: number;
+  appleProgress: number;
+  treeStage: number;
   treeGrowthMm: number;
   treeGrowthRemainder: number;
+  warehouse: WarehousePublicState;
   v3Roots: EconomyV3RootsPublicState;
 };
 
@@ -65,6 +84,13 @@ const V3_CARE_CLAIM_CYCLE_SELECT = `
   total_apples,
   tree_growth_mm,
   tree_growth_remainder,
+  tree_stage,
+  apple_progress,
+  warehouse_capacity,
+  warehouse_gear_count,
+  warehouse_gear_progress,
+  warehouse_juice,
+  v3_care_sun_session_stage,
   v3_long_care_cycles,
   v3_root_water_seconds,
   v3_root_sun_seconds,
@@ -125,7 +151,7 @@ function readStoredClaim(
 
 /**
  * Claim finished Care cycle rewards under FOR UPDATE.
- * Applies XP + tree mm (Growth formula) once; money stays pending; no apples.
+ * Applies XP + apple production once; money stays pending.
  */
 export async function claimEconomyV3CareCycle(
   userId: string | number,
@@ -195,9 +221,15 @@ export async function claimEconomyV3CareCycle(
     let playerLevel = asInt(locked.player_level) || 1;
     let pendingBase = asFloat(locked.pending_base_reward);
     let pendingBonus = asFloat(locked.pending_bonus_reward);
-    const totalApples = asInt(locked.total_apples);
+    let totalApples = asInt(locked.total_apples);
     let treeGrowthMm = asInt(locked.tree_growth_mm);
     let treeGrowthRemainder = asFloat(locked.tree_growth_remainder);
+    let appleProgress = asFloat(locked.apple_progress);
+    let treeStage = resolvePersistedTreeStage({
+      treeStage: locked.tree_stage,
+      treeGrowthMm,
+    });
+    let applesAwarded = 0;
     let longCareCycles = asInt(locked.v3_long_care_cycles);
     const snapshot = decided.snapshot;
     let responseTreeGrowth = snapshot.treeGrowth;
@@ -246,41 +278,53 @@ export async function claimEconomyV3CareCycle(
         playerLevel = calcPlayerLevel(playerXp);
 
         const cycle = buildV3CareCycle(locked, { capital, nowMs: now });
-        const avgSkill = cycle.averageSkill;
-        const growthInput = {
-          water: {
-            presetSeconds: cycle.activities.water.presetSeconds ?? 5,
-            skill: cycle.activities.water.skill ?? avgSkill ?? 0,
-          },
+        const sessionStage = clampTreeStage(
+          locked.v3_care_sun_session_stage != null &&
+            locked.v3_care_sun_session_stage !== ""
+            ? locked.v3_care_sun_session_stage
+            : treeStage,
+        );
+        const appleAward = computeSessionAppleAward({
+          T: cycle.activities.sun.presetSeconds ?? 5,
+          skill: cycle.activities.sun.skill ?? 0,
+          stage: sessionStage,
+          currentProgress: appleProgress,
+        });
+        const stored = storeWarehouseApples({
+          capacity: parseWarehouseCapacity(locked.warehouse_capacity),
+          apples: totalApples,
+          juice: parseWarehouseInt(locked.warehouse_juice),
+          addApples: appleAward.wholeApples,
+        });
+        applesAwarded = stored.stored;
+        appleProgress = appleAward.nextProgress;
+        totalApples = stored.apples;
+        locked.total_apples = totalApples;
+        locked.warehouse_juice = stored.juice;
+        const growth = computeEconomyV3TreeGrowth({
+          water: { presetSeconds: 5, skill: 0 },
           sun: {
             presetSeconds: cycle.activities.sun.presetSeconds ?? 5,
-            skill: cycle.activities.sun.skill ?? avgSkill ?? 0,
+            skill: cycle.activities.sun.skill ?? 0,
           },
-          fertilizer: {
-            presetSeconds: cycle.activities.fertilizer.presetSeconds ?? 5,
-            skill: cycle.activities.fertilizer.skill ?? avgSkill ?? 0,
-          },
+          fertilizer: { presetSeconds: 5, skill: 0 },
           longCareCycles,
-        };
-        const growth = computeEconomyV3TreeGrowth(growthInput);
-        // Integer SoT award (includes 1 mm floor at Skill 0); max with preview.
-        const previewMm = Math.max(
-          0,
-          Math.floor(Number(snapshot.treeGrowth) || 0),
-        );
-        const growthMmForApply = Math.max(growth.awardedMm, previewMm);
-        const applied = applyTreeGrowthAward({
+        });
+        const appliedGrowth = applyTreeGrowthAward({
           currentMm: treeGrowthMm,
           currentRemainder: treeGrowthRemainder,
-          growthMm: growthMmForApply,
+          growthMm:
+            growth.growthMm > 0 ? growth.growthMm : growth.awardedMm,
         });
-        treeGrowthMm = applied.treeGrowthMm;
-        treeGrowthRemainder = applied.treeGrowthRemainder;
-        const awardedTreeGrowth = applied.awardedMm;
+        treeGrowthMm = appliedGrowth.treeGrowthMm;
+        treeGrowthRemainder = appliedGrowth.treeGrowthRemainder;
+        const awardedTreeGrowth = appliedGrowth.awardedMm;
         responseTreeGrowth = awardedTreeGrowth;
+        treeStage = resolveTreeStageFromGrowthMm(treeGrowthMm);
         longCareCycles = longCareCycles + 1;
 
-        // Money stays pending until coin / claimAll. Claim grants XP + mm.
+        // Money stays pending until coin / claimAll.
+        // Claim grants XP + apples + mm; stage follows accumulated mm.
         await client.query(
           `UPDATE game_state
            SET player_xp = $2,
@@ -293,9 +337,12 @@ export async function claimEconomyV3CareCycle(
                v3_care_cycle_claimed_total_income = $9,
                v2_income_anchor_at = $10,
                v2_ordinary_income_elapsed_ms = 0,
-               tree_growth_mm = $11,
-               tree_growth_remainder = $12,
-               v3_long_care_cycles = $13,
+               total_apples = $11,
+               apple_progress = $12,
+               tree_stage = $13,
+               v3_long_care_cycles = $14,
+               tree_growth_mm = $15,
+               tree_growth_remainder = $16,
                updated_at = NOW()
            WHERE user_id = $1`,
           [
@@ -309,9 +356,12 @@ export async function claimEconomyV3CareCycle(
             snapshot.income.bonus,
             snapshot.income.total,
             claimedAtMs,
+            totalApples,
+            appleProgress,
+            treeStage,
+            longCareCycles,
             treeGrowthMm,
             treeGrowthRemainder,
-            longCareCycles,
           ],
         );
 
@@ -325,6 +375,9 @@ export async function claimEconomyV3CareCycle(
         locked.v3_care_cycle_claimed_total_income = snapshot.income.total;
         locked.v2_income_anchor_at = claimedAtMs;
         locked.v2_ordinary_income_elapsed_ms = 0;
+        locked.total_apples = totalApples;
+        locked.apple_progress = appleProgress;
+        locked.tree_stage = treeStage;
         locked.tree_growth_mm = treeGrowthMm;
         locked.tree_growth_remainder = treeGrowthRemainder;
         locked.v3_long_care_cycles = longCareCycles;
@@ -353,8 +406,12 @@ export async function claimEconomyV3CareCycle(
       pendingBaseReward: pendingBase,
       pendingBonusReward: pendingBonus,
       totalApples,
+      apples: tutorialActive && decided.applyAwards ? 0 : applesAwarded,
+      appleProgress,
+      treeStage,
       treeGrowthMm,
       treeGrowthRemainder,
+      warehouse: warehousePublicFromRow(locked),
       v3Roots: buildEconomyV3RootsPublicState(locked, {
         capital,
         nowMs: now,

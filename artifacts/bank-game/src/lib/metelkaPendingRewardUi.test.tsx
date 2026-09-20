@@ -9,11 +9,14 @@ import {
   clearMetelkaXpAnimationShownForTests,
   formatMetelkaCoinAmountLabel,
   hasMetelkaXpAnimationShown,
+  isMetelkaPendingClaimable,
   isMetelkaPendingRewardActive,
+  markMetelkaShovelConfirmed,
   markMetelkaXpAnimationShown,
   metelkaPendingClaimToken,
   metelkaXpShownStorageKey,
   normalizeMetelkaPendingReward,
+  shouldRenderMetelkaAsShovel,
   shouldShowMetelkaFinishXpAnimation,
   unmarkMetelkaXpAnimationShown,
 } from "@/lib/metelkaPendingRewardUi";
@@ -56,20 +59,36 @@ describe("metelkaPendingRewardUi", () => {
     expect(
       isMetelkaPendingRewardActive(activePending({ totalAmount: 0 })),
     ).toBe(false);
+    expect(isMetelkaPendingClaimable(activePending({ totalAmount: 0 }))).toBe(
+      true,
+    );
     expect(
       isMetelkaPendingRewardActive(activePending({ totalAmount: 0.01 })),
     ).toBe(true);
     expect(metelkaPendingClaimToken(activePending())).toBe("tok-finish-1");
   });
 
+  it("«Уход» after Metelka gates XP / coin until pressed", () => {
+    const p = activePending();
+    expect(shouldRenderMetelkaAsShovel(p)).toBe(true);
+    expect(shouldShowMetelkaFinishXpAnimation(p)).toBe(false);
+    markMetelkaShovelConfirmed("tok-finish-1");
+    expect(shouldRenderMetelkaAsShovel(p)).toBe(false);
+    expect(shouldShowMetelkaFinishXpAnimation(p)).toBe(true);
+  });
+
   it("XP animation still works when money is zero", () => {
     const p = activePending({ totalAmount: 0, xpAmount: 5 });
     expect(isMetelkaPendingRewardActive(p)).toBe(false);
+    expect(shouldRenderMetelkaAsShovel(p)).toBe(true);
+    expect(shouldShowMetelkaFinishXpAnimation(p)).toBe(false);
+    markMetelkaShovelConfirmed("tok-finish-1");
     expect(shouldShowMetelkaFinishXpAnimation(p)).toBe(true);
   });
 
   it("XP animation guard: one claimToken once per UI session", () => {
     const p = activePending({ xpAmount: 7 });
+    markMetelkaShovelConfirmed("tok-finish-1");
     expect(shouldShowMetelkaFinishXpAnimation(p)).toBe(true);
     markMetelkaXpAnimationShown("tok-finish-1");
     expect(hasMetelkaXpAnimationShown("tok-finish-1")).toBe(true);
@@ -81,6 +100,7 @@ describe("metelkaPendingRewardUi", () => {
 
   it("new claimToken is not blocked by previous marker", () => {
     markMetelkaXpAnimationShown("tok-old");
+    markMetelkaShovelConfirmed("tok-new");
     expect(
       shouldShowMetelkaFinishXpAnimation(
         activePending({ claimToken: "tok-new", xpAmount: 4 }),
@@ -164,11 +184,28 @@ describe("Metelka clear / finish / claim wiring (source)", () => {
 
   it("GamePage: auto-claims Metelka coin after METELKA_COIN_AUTO_CLAIM_MS if untouched", () => {
     const uiSrc = readFileSync(join(here, "metelkaPendingRewardUi.ts"), "utf8");
-    expect(uiSrc).toContain("METELKA_COIN_AUTO_CLAIM_MS = 60_000");
+    expect(uiSrc).toContain("METELKA_COIN_AUTO_CLAIM_MS = 800");
+    expect(uiSrc).toContain("isMetelkaPendingClaimable");
     expect(page).toContain("metelkaCoinAutoClaimTimerRef");
     expect(page).toContain("claimMetelkaCoinRef");
     expect(page).toContain("METELKA_COIN_AUTO_CLAIM_MS");
     expect(page).toContain("metelkaPendingActive");
+    expect(page).toContain("metelkaAsShovel");
+    expect(page).toContain("metelkaCoinVisible");
+    expect(page).toContain("metelkaAwaitingClaim");
+    expect(page).toContain("confirmMetelkaShovel");
+    expect(page).toContain("handleClaimMetelkaPendingReward()");
+    expect(page).toContain("flashMetelkaFinishXp");
+  });
+
+  it("«Уход» claims Metelka pending even when money is 0 (XP still pending)", () => {
+    const fn = page.match(
+      /function confirmMetelkaShovel\(\) \{[\s\S]*?\n  \}/,
+    )?.[0];
+    expect(fn).toBeTruthy();
+    expect(fn).toContain("flashMetelkaFinishXp(pending)");
+    expect(fn).toContain("handleClaimMetelkaPendingReward()");
+    expect(fn).not.toContain("if (total > 0)");
   });
 
   it("progress clear creates no money/XP floats", () => {
@@ -307,15 +344,15 @@ describe("applyMetelkaClaimToGameState", () => {
 });
 
 describe("GamePage Metelka root thaw timing", () => {
-  it("keeps roots grey while Metelka coin is pending; unlocks on claim helper", () => {
+  it("pending Metelka coin does not grey Care roots; claim still syncs", () => {
     const page = readFileSync(
       join(here, "../pages/GamePage.tsx"),
       "utf8",
     );
-    expect(page).toContain("metelkaPendingActive ||");
-    expect(page).toContain("!metelkaPendingActive &&");
     expect(page).toContain("applyMetelkaClaimToGameState(cur.game, res)");
+    expect(page).toContain("applyVaultIncomeToFarmCapital");
     expect(page).toContain("void syncRootsFromServer()");
+    expect(page).not.toContain("!metelkaPendingActive &&");
   });
 });
 

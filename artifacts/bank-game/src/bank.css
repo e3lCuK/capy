@@ -25,12 +25,16 @@
   --gold: #d97706;
   /* Shared cream fill: apple / growth / capital badges, empty roots, activity buttons */
   --field-caption-bg: rgba(255, 248, 236, 0.92);
+  /* Unfilled activity button + empty energy cells (not activity --ac). */
+  --v3-activity-idle-rim: rgba(70, 55, 40, 0.18);
+  --v3-activity-idle-ink: rgba(70, 55, 40, 0.38);
   /*
    * Shared counter type — capital sum is the sample
    * (apples / growth / activity seconds / reward flash labels).
+   * Fallback when not inside `.game-area` (cqi lives there).
    */
   --v3-flask-font: "Segoe UI", system-ui, sans-serif;
-  --v3-flask-font-size: 11px;
+  --v3-flask-font-size: 9px;
   --v3-flask-font-weight: 700;
   /* Activity / care button rim — same thin outline as the capital flask. */
   --v3-care-rim-width: 1.05px;
@@ -55,6 +59,9 @@ body {
   background: #fafff5;
   color: var(--text);
 }
+body:has(.game-page) {
+  background: #a0c250;
+}
 
 /* ============================
    APP SHELL
@@ -71,9 +78,33 @@ body {
   border-left: 1px solid rgba(100, 160, 40, 0.55);
   border-right: 1px solid rgba(100, 160, 40, 0.55);
 }
+/* Play field — no shell hairline on any viewport. Auth / landing keep 430 rims. */
+.bank-app:has(.game-page),
+.bank-app:has(.game-page) .bank-nav,
+.bank-app:has(.game-page) .game-page {
+  border: none;
+  outline: none;
+  box-shadow: none;
+  background: #a0c250;
+}
+.bank-app:has(.game-page) .status-bar {
+  display: none;
+  height: 0;
+  border: none;
+}
+@media (min-width: 720px) {
+  /* Play field fills the window. Auth / landing stay 430. */
+  .bank-app:has(.game-page),
+  .bank-app:has(.game-page) .bank-nav {
+    max-width: none;
+    width: 100%;
+    background: #a0c250;
+  }
+}
 
 .status-bar {
   height: env(safe-area-inset-top, 0px);
+  border: none;
 }
 
 .bank-header {
@@ -470,7 +501,17 @@ body {
 /* ============================
    GAME PAGE
 ==============================*/
-.game-page { display: flex; flex-direction: column; flex: 1; min-height: 0; overflow: hidden; background: var(--bg); }
+.game-page {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  background: #a0c250;
+  border: none;
+  outline: none;
+  box-shadow: none;
+}
 
 /* Session counter */
 .session-counter-card {
@@ -506,8 +547,9 @@ body {
 .game-top-bar {
   flex-shrink: 0;
   height: 52px;
-  background: var(--bg);
-  border-bottom: 2px solid rgba(100, 160, 40, 0.55);
+  background: #a0c250;
+  border: none;
+  border-bottom: none;
   position: relative;
   display: flex;
   align-items: stretch;
@@ -546,23 +588,64 @@ body {
 }
 
 
-/* Game area — full-bleed play field (no top/bottom nav; earth fills the floor) */
+/* Game area — viewport onto the fixed 1920×1080 world (no sky, water, or horizon). */
 .game-area {
-  background: linear-gradient(180deg, #b7dff5 0%, #cfe9c0 16%, #d4edaa 32%, #b8de74 55%, #f5e87c 100%);
+  background: #a0c250;
+  border: none;
+  outline: none;
+  box-shadow: none;
   padding: 0 20px calc(env(safe-area-inset-bottom, 0px) + 8px);
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 10px;
-  flex: 1;
+  flex: 1 1 auto;
+  width: 100%;
+  max-width: 1920px;
+  max-height: 1080px;
   min-height: 0;
+  margin-inline: auto;
+  margin-block: auto;
   position: relative;
   overflow: hidden;
   container-type: inline-size;
-  /* Left bush box; basket left = inset + width + --field-prop-gap (set on the host). */
-  --field-bush-inset: 4px;
-  --field-bush-width: 58px;
-  --field-bush-height: 44px;
+  touch-action: none;
+  /* HUD type (capital / flask timer / Zap / activity seconds) vs field width. */
+  --v3-flask-font-size: clamp(7.5px, 2.2cqi, 9px);
+  /* Field props inset from the left/right edges. */
+  --field-prop-inset: 28px;
+  /* Fixed world (px). Camera only crops — same coords on desktop and mobile. */
+  --field-world-width: 1920px;
+  --field-world-height: 1080px;
+  --field-camera-x: 0px;
+  --field-camera-y: 0px;
+  --field-world-y-shift: calc(100% - var(--field-world-height) + var(--field-camera-y));
+  --field-world-tree-x: 864px;
+  --field-world-vault-x: 960px;
+  --field-world-warehouse-x: 936px;
+  --field-world-factory-x: 1032px;
+  --field-world-dvorishche-x: 1104px;
+  --field-world-mountain-x: 1920px;
+  --field-world-pier-x: 0px;
+  --field-iso-tree-bottom: 552px;
+  --field-iso-vault-bottom: 504px;
+  --field-iso-warehouse-bottom: 588px;
+  --field-iso-factory-bottom: 564px;
+  --field-iso-dvorishche-bottom: 552px;
+  --field-iso-mountain-bottom: 1080px;
+  --field-iso-pier-bottom: 0px;
+  --iso-ground-oval-width: 48px;
+  --iso-ground-oval-height: 12px;
+  --field-iso-tree-scale: 1.5;
+  --field-iso-warehouse-scale: 1.68;
+  --field-iso-factory-scale: 1.44;
+  --field-iso-vault-scale: 1.5;
+  --field-iso-dvorishche-scale: 1.5;
+  --field-iso-mountain-scale: 0.6;
+  --field-iso-pier-scale: 0.6;
+}
+.game-area[data-field-layout="mobile"] {
+  touch-action: none;
 }
 .game-area::before,
 .game-area::after { content: none; }
@@ -572,8 +655,9 @@ body {
   top: 8px;
   right: 8px;
   display: flex;
-  align-items: center;
-  gap: 5px;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
   z-index: 22;
 }
 
@@ -667,11 +751,15 @@ body {
 
 .game-gear-wrap {
   position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
 }
 .game-settings-dropdown {
-  position: absolute;
-  top: calc(100% + 4px);
-  right: 0;
+  position: relative;
+  top: auto;
+  right: auto;
   z-index: 100;
 }
 
@@ -717,6 +805,7 @@ body {
   width: 100%;
   height: 100%;
   display: block;
+  background: #a0c250;
 }
 
 .game-area-bg-ground {
@@ -724,33 +813,72 @@ body {
   bottom: 0;
   left: 0;
   right: 0;
-  height: 90px;
+  height: var(--v3-ground-height, 220px);
   display: block;
   z-index: 4;
   pointer-events: none;
   overflow: visible;
 }
 
-/* Unstretched bush sprites — grass band stretches, circles must not.
- * Sit on the green, slightly above the grass↔soil join stroke. */
-.game-area-bg-bush {
+/* Debug isometric grid — world-space overlay, camera-cropped with the field. */
+.iso-grid-overlay {
   position: absolute;
-  bottom: 7px;
-  width: var(--field-bush-width, 58px);
-  height: var(--field-bush-height, 44px);
-  display: block;
-  z-index: 4;
+  top: calc(0px - var(--field-camera-y));
+  left: calc(0px - var(--field-camera-x));
+  width: var(--field-world-width);
+  height: var(--field-world-height);
+  z-index: 28;
   pointer-events: none;
-  overflow: visible;
+  overflow: hidden;
 }
-.game-area-bg-bush--left {
-  left: var(--field-bush-inset, 4px);
+.iso-grid-overlay-svg {
+  display: block;
+  width: var(--field-world-width);
+  height: var(--field-world-height);
 }
-.game-area-bg-bush--right {
-  right: var(--field-bush-inset, 4px);
+.iso-grid-overlay-path {
+  fill: none;
+  stroke: rgba(255, 255, 255, 0.42);
+  stroke-width: 1;
+  stroke-linejoin: miter;
+  vector-effect: non-scaling-stroke;
 }
 
-/* Level diamond — top-left of play field (above apple basket) */
+.iso-anchor-marker {
+  position: absolute;
+  left: 50%;
+  bottom: 0;
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  transform: translate(-50%, 50%) scale(calc(1 / var(--iso-object-scale, 1)));
+  transform-origin: 50% 50%;
+  pointer-events: none;
+}
+.iso-anchor-marker-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #ff4d6d;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.9);
+}
+.iso-anchor-marker-label {
+  color: #1e1e2e;
+  background: rgba(255, 255, 255, 0.88);
+  border: 1px solid rgba(30, 30, 46, 0.35);
+  border-radius: 3px;
+  padding: 0 3px;
+  font-family: ui-monospace, monospace;
+  font-size: 9px;
+  font-weight: 700;
+  line-height: 1.3;
+  white-space: nowrap;
+  transform: translateY(2px);
+}
+
+/* Level diamond — top-left of play field */
 .field-level-host {
   position: absolute;
   top: 6px;
@@ -759,8 +887,7 @@ body {
   display: flex;
   flex-direction: column;
   align-items: center;
-  /* Room so XP cream pill under «УРОВЕНЬ» clears the vault lid. */
-  gap: 18px;
+  gap: 4px;
   pointer-events: none;
 }
 .field-level-badge-stack {
@@ -773,14 +900,35 @@ body {
 .field-level-host .lvl-badge-wrap {
   pointer-events: auto;
 }
-.field-level-host .vault-badge-wrap {
+.field-level-host .field-level-stages-btn,
+.field-level-host .field-level-rating-btn,
+.field-level-host .field-level-vault-btn,
+.field-level-host .field-level-history-btn {
+  pointer-events: auto;
+}
+.field-level-host .field-level-history-btn {
+  position: relative;
+}
+.field-level-history-notif {
+  position: absolute;
+  top: -2px;
+  right: -2px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #16a34a;
+  animation: notif-pulse 1.2s ease-in-out infinite;
+  pointer-events: none;
+}
+.vault-field-host .vault-badge-wrap--draggable,
+.vault-field-host .vault-badge-wrap--open {
   pointer-events: auto;
 }
 .field-level-host .lvl-badge svg {
   width: 64px;
   height: 68px;
 }
-/* Invisible seat for LevelWidget so the vault stays under the level slot. */
+/* Invisible seat for LevelWidget when the diamond is hidden. */
 .field-level-host .lvl-badge-slot {
   width: 64px;
   height: 68px;
@@ -808,40 +956,66 @@ body {
   white-space: nowrap;
 }
 
-/* Vault under level — same footprint as lvl-badge (64×68). */
+/* Vault — same footprint as factory / basket (52×44). */
 .vault-badge-wrap {
   position: relative;
-  width: 64px;
-  height: 68px;
+  width: 52px;
+  height: 44px;
   display: flex;
   align-items: center;
   justify-content: center;
   user-select: none;
   margin-top: 0;
-}
-.field-level-host .vault-badge-svg,
-.vault-badge .vault-badge-svg {
-  /*
-   * Flush-cropped safe (viewBox 41×33.3) at matching aspect — no letterbox.
-   * Bottom of paint ≈ y=52 in the 68px host, same as the diamond tip →
-   * caption at bottom:5px sits against the visible shell like «УРОВЕНЬ».
-   */
-  position: absolute;
-  left: 50%;
-  top: 7px;
-  transform: translateX(-50%);
-  width: 56px;
-  height: 45px;
-  display: block;
   overflow: visible;
+}
+
+/* Field vault — in front of the tree (closer to the camera than the mill / basket). */
+.vault-field-host {
+  position: absolute;
+  left: calc(var(--field-world-vault-x) - var(--field-camera-x));
+  right: auto;
+  margin-left: 0;
+  bottom: calc(var(--field-iso-vault-bottom) + var(--field-world-y-shift));
+  --iso-object-scale: var(--field-iso-vault-scale, 1);
+  transform: translateX(-50%) scale(var(--iso-object-scale));
+  transform-origin: 50% 100%;
+  --iso-art-back: var(--field-iso-vault-art-bottom, 0px);
+  z-index: 9;
+  display: block;
+  width: max-content;
+  pointer-events: none;
+}
+.game-area--v2-mocks .vault-field-host {
+  bottom: calc(var(--field-iso-vault-bottom) + var(--field-world-y-shift));
+}
+.game-area--v3-roots .vault-field-host {
+  bottom: calc(var(--field-iso-vault-bottom) + var(--field-world-y-shift));
+}
+.vault-field-host .vault-badge-wrap {
+  position: relative;
+  z-index: 1;
+}
+.vault-field-host::after {
+  content: none;
 }
 .vault-badge {
   position: relative;
-  width: 64px;
-  height: 68px;
+  width: 52px;
+  height: 44px;
   display: block;
   padding: 0;
   box-sizing: border-box;
+  border: none;
+  background: transparent;
+  overflow: visible;
+}
+.vault-field-art {
+  display: block;
+  position: absolute;
+  max-width: none !important;
+  max-height: none !important;
+  pointer-events: none;
+  user-select: none;
 }
 .vault-badge-amount {
   position: absolute;
@@ -860,7 +1034,7 @@ body {
   z-index: 14;
 }
 
-.vault-badge-wrap--help .vault-badge--help {
+.vault-badge-wrap--open .vault-badge--open {
   margin: 0;
   padding: 0;
   border: none;
@@ -872,10 +1046,199 @@ body {
   font: inherit;
 }
 
-.vault-badge-wrap--help .vault-badge--help:focus-visible {
+.vault-badge-wrap--open .vault-badge--open:focus-visible {
   outline: 2px solid #c9920a;
   outline-offset: 2px;
   border-radius: 12px;
+}
+
+.farm-capital-host {
+  width: 100%;
+  pointer-events: auto;
+}
+.farm-capital-board {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: max-content;
+  max-width: 100%;
+  padding: 6px 4px 2px;
+  box-sizing: border-box;
+}
+.farm-capital-total,
+.farm-capital-slider {
+  width: 0;
+  min-width: 100%;
+  box-sizing: border-box;
+}
+.farm-capital-total {
+  margin: 0;
+  text-align: center;
+  font-size: 11px;
+  font-weight: 700;
+  color: #5c3a1a;
+}
+.farm-capital-row {
+  display: grid;
+  grid-template-columns: repeat(4, 62px);
+  gap: 4px;
+  margin-top: -6px;
+}
+.farm-capital-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 2px;
+  margin: 0;
+  padding: 6px 2px 5px;
+  border: none;
+  border-radius: 8px;
+  background: var(--field-caption-bg);
+  color: #5c3a1a;
+  cursor: pointer;
+  width: 62px;
+  height: 54px;
+  min-height: 54px;
+  box-sizing: border-box;
+  min-width: 0;
+}
+.farm-capital-cell--active {
+  box-shadow: 0 0 0 1.5px #5c3a1a;
+}
+.farm-capital-cell:disabled {
+  cursor: default;
+  opacity: 1;
+}
+.farm-capital-cell-icon {
+  display: flex;
+  color: #5c3a1a;
+}
+.farm-capital-cell-name {
+  font-size: 8px;
+  font-weight: 700;
+  line-height: 1.15;
+  text-align: center;
+}
+.farm-capital-cell-amount {
+  font-size: 8px;
+  font-weight: 600;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  min-width: 9ch;
+  text-align: center;
+}
+.farm-capital-slider {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  margin-top: -6px;
+  padding: 0 2px;
+}
+.farm-capital-slider-label {
+  margin: 0;
+  min-height: 13px;
+  line-height: 13px;
+  text-align: center;
+  font-size: 11px;
+  font-weight: 700;
+  color: #5c3a1a;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.farm-capital-slider[data-farm-capital-slider="idle"] .farm-capital-slider-row {
+  visibility: hidden;
+}
+.farm-capital-slider-row {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 6px;
+  margin-top: -4px;
+  padding: 0;
+  font-size: 9px;
+  color: #5c3a1a;
+}
+.farm-capital-slider-track {
+  display: flex;
+  flex-direction: column;
+  flex: 0 0 158px;
+  width: 158px;
+  gap: 2px;
+  min-width: 0;
+  margin: 0;
+}
+.farm-capital-slider-row input[type="range"] {
+  width: 100%;
+  height: 16px;
+  margin: 0;
+  background: transparent;
+  accent-color: var(--field-caption-bg);
+  appearance: none;
+  -webkit-appearance: none;
+}
+.farm-capital-slider-row input[type="range"]::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: 999px;
+  background: linear-gradient(
+    to right,
+    var(--field-caption-bg) 0,
+    var(--field-caption-bg) var(--farm-capital-slider-pct, 0%),
+    rgba(92, 58, 26, 0.22) var(--farm-capital-slider-pct, 0%),
+    rgba(92, 58, 26, 0.22) 100%
+  );
+}
+.farm-capital-slider-row input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 14px;
+  height: 14px;
+  margin-top: -5px;
+  border: 1px solid #5c3a1a;
+  border-radius: 50%;
+  background: var(--field-caption-bg);
+}
+.farm-capital-slider-row input[type="range"]::-moz-range-track {
+  height: 4px;
+  border: none;
+  border-radius: 999px;
+  background: rgba(92, 58, 26, 0.22);
+}
+.farm-capital-slider-row input[type="range"]::-moz-range-progress {
+  height: 4px;
+  border: none;
+  border-radius: 999px;
+  background: var(--field-caption-bg);
+}
+.farm-capital-slider-row input[type="range"]::-moz-range-thumb {
+  width: 14px;
+  height: 14px;
+  border: 1px solid #5c3a1a;
+  border-radius: 50%;
+  background: var(--field-caption-bg);
+}
+.farm-capital-slider-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 22px;
+  height: 22px;
+  margin: 0;
+  padding: 0;
+  border: none;
+  border-radius: 6px;
+  background: var(--field-caption-bg);
+  color: #5c3a1a;
+  cursor: pointer;
+}
+.farm-capital-slider-btn--ok {
+  color: #4d7c0f;
+}
+.farm-capital-slider-btn:disabled {
+  opacity: 0.4;
+  cursor: default;
 }
 
 .vault-capital-help-tabs {
@@ -929,6 +1292,54 @@ body {
   pointer-events: none;
 }
 
+.farm-stages-help-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr;
+  gap: 6px;
+  margin: 0 0 14px;
+}
+
+.farm-stages-help-tab {
+  margin: 0;
+  padding: 8px 10px;
+  border: 1.5px solid #d9f99d;
+  border-radius: 14px;
+  background: var(--bg);
+  color: #4d7c0f;
+  font-size: 0.85rem;
+  font-weight: 700;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.farm-stages-help-tab--active {
+  background: #d9f99d;
+  color: #365314;
+  border-color: #a3e635;
+}
+
+.farm-stages-help-tab:focus-visible {
+  outline: 2px solid #65a30d;
+  outline-offset: 2px;
+}
+
+.farm-stages-help-panels {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+}
+
+.farm-stages-help-panel {
+  grid-area: 1 / 1;
+  width: 100%;
+  min-height: 0;
+}
+
+.farm-stages-help-panel--inactive {
+  visibility: hidden;
+  pointer-events: none;
+}
+
 .vault-capital-help-art {
   flex-shrink: 0;
   width: 48px;
@@ -949,6 +1360,7 @@ body {
  * Idle vault stays under the overlay; the card is padded below the safe.
  */
 .field-level-host:has(.vault-badge-wrap--dragging),
+.vault-field-host:has(.vault-badge-wrap--dragging),
 .vault-badge-wrap--dragging {
   z-index: 40;
 }
@@ -973,17 +1385,15 @@ body {
 }
 .vault-drag-token {
   position: absolute;
-  /* Match safe SVG seat (padding-top 4 + 56×50) so wallet centers on the dial. */
-  top: 4px;
-  left: 50%;
-  width: 56px;
-  height: 50px;
-  margin-left: -28px;
+  top: 0;
+  left: 0;
+  width: 52px;
+  height: 44px;
+  margin-left: 0;
   display: flex;
   align-items: center;
   justify-content: center;
-  /* Glyph viewBox is slightly top-heavy — nudge down into the safe center. */
-  padding-top: 3px;
+  padding-top: 0;
   box-sizing: border-box;
   cursor: grab;
   touch-action: none;
@@ -998,15 +1408,15 @@ body {
 }
 .vault-drag-ghost {
   position: absolute;
-  top: 4px;
-  left: 50%;
-  width: 56px;
-  height: 50px;
-  margin-left: -28px;
+  top: 0;
+  left: 0;
+  width: 52px;
+  height: 44px;
+  margin-left: 0;
   display: flex;
   align-items: center;
   justify-content: center;
-  padding-top: 3px;
+  padding-top: 0;
   box-sizing: border-box;
   pointer-events: none;
   opacity: 0.28;
@@ -1065,17 +1475,18 @@ body {
   font-size: 0;
 }
 
-/* Apple basket — right of left bush; replaces topbar apple row */
+/* Apple basket — left field edge; replaces topbar apple row */
 .apple-basket-host {
   position: absolute;
   /* cqi is vs .game-area (container-type); min 10px so leaves never cover the basket. */
   --field-prop-gap: clamp(10px, 3.2cqi, 22px);
-  left: calc(
-    var(--field-bush-inset, 4px) + var(--field-bush-width, 58px) +
-      var(--field-prop-gap)
-  );
+  --iso-art-back: var(--field-iso-warehouse-art-bottom, 0px);
+  left: calc(var(--field-world-warehouse-x) - var(--field-camera-x));
   right: auto;
-  bottom: 18px;
+  bottom: calc(var(--field-iso-warehouse-bottom) + var(--field-world-y-shift));
+  --iso-object-scale: var(--field-iso-warehouse-scale, 1);
+  transform: translateX(-50%) scale(var(--iso-object-scale));
+  transform-origin: 50% 100%;
   z-index: 8;
   /* Sized only by the basket button — popup is absolute and must not shift it */
   display: block;
@@ -1084,27 +1495,479 @@ body {
   transition: opacity 0.45s ease;
 }
 .game-area--v2-mocks .apple-basket-host {
-  bottom: calc(var(--v2-scene-lift) + 16px);
-  left: calc(
-    var(--field-bush-inset, 4px) + var(--field-bush-width, 58px) +
-      var(--field-prop-gap)
-  );
+  bottom: calc(var(--field-iso-warehouse-bottom) + var(--field-world-y-shift));
+  left: calc(var(--field-world-warehouse-x) - var(--field-camera-x));
   right: auto;
 }
 .game-area--v3-roots .apple-basket-host {
-  bottom: calc(var(--v2-scene-lift) - var(--v3-root-crown-bury) + 14px);
-  left: calc(
-    var(--field-bush-inset, 4px) + var(--field-bush-width, 58px) +
-      var(--field-prop-gap)
-  );
+  bottom: calc(var(--field-iso-warehouse-bottom) + var(--field-world-y-shift));
+  left: calc(var(--field-world-warehouse-x) - var(--field-camera-x));
   right: auto;
 }
 
-/* Field visibility — right edge; cream pill, no rim, short height. */
-.field-visibility-btn {
+/* Fertilizer fall sits on the warehouse, not the tree canopy. */
+.field-object-anim-layer--warehouse {
   position: absolute;
-  right: 10px;
-  bottom: calc(var(--v2-scene-lift, 120px) - 44px);
+  left: 50%;
+  bottom: 6px;
+  width: 72px;
+  height: 92px;
+  transform: translateX(-50%);
+  pointer-events: none;
+  overflow: visible;
+  z-index: 9;
+}
+.field-object-anim-layer--warehouse .fertilizer-particle {
+  bottom: auto;
+  top: 0;
+  animation-name: fertilizerDropOntoWarehouse;
+}
+@keyframes fertilizerDropOntoWarehouse {
+  0%   { transform: translateY(-8px); opacity: 0; }
+  15%  { opacity: 1; }
+  80%  { opacity: 0.75; }
+  100% { transform: translateY(78px); opacity: 0; }
+}
+
+.apple-basket-coin-slot {
+  /* Roof peak of the warehouse hall — not the tree canopy. */
+  position: absolute;
+  top: 2px;
+  left: 50%;
+  z-index: 10;
+  width: 10px;
+  height: 10px;
+  transform: translateX(-50%);
+  pointer-events: none;
+  overflow: visible;
+}
+.apple-basket-coin-slot .tree-apples-overlay {
+  position: relative;
+  left: auto;
+  bottom: auto;
+  transform: none;
+  pointer-events: none;
+}
+.apple-basket-coin-slot .tree-apple {
+  pointer-events: all;
+}
+.tree-reward-coin-slot {
+  position: absolute;
+  width: 10px;
+  height: 10px;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  overflow: visible;
+  z-index: 10;
+}
+.tree-reward-coin-slot .tree-apple {
+  pointer-events: all;
+}
+
+.field-object-anim-layer--factory {
+  position: absolute;
+  left: 50%;
+  bottom: 6px;
+  width: 72px;
+  height: 92px;
+  transform: translateX(-50%);
+  pointer-events: none;
+  overflow: visible;
+  z-index: 9;
+}
+.field-object-anim-layer--factory .water-drop {
+  animation-name: waterDropOntoFactory;
+}
+.field-object-anim-layer--factory .water-ripple {
+  bottom: 4px;
+}
+@keyframes waterDropOntoFactory {
+  0%   { transform: translateY(-8px); opacity: 0; }
+  15%  { opacity: 1; }
+  85%  { opacity: 0.7; }
+  100% { transform: translateY(78px); opacity: 0; }
+}
+
+/* Factory — right of the tree, left of the yard. Click opens watering. */
+.factory-host {
+  position: absolute;
+  --field-prop-gap: clamp(10px, 3.2cqi, 22px);
+  --field-dvorishche-width: 52px;
+  --iso-art-back: var(--field-iso-factory-art-bottom, 0px);
+  left: calc(var(--field-world-factory-x) - var(--field-camera-x));
+  right: auto;
+  bottom: calc(var(--field-iso-factory-bottom) + var(--field-world-y-shift));
+  --iso-object-scale: var(--field-iso-factory-scale, 1);
+  transform: translateX(-50%) scale(var(--iso-object-scale));
+  transform-origin: 50% 100%;
+  z-index: 8;
+  display: block;
+  width: max-content;
+  pointer-events: none;
+}
+.game-area--v2-mocks .factory-host {
+  bottom: calc(var(--field-iso-factory-bottom) + var(--field-world-y-shift));
+  left: calc(var(--field-world-factory-x) - var(--field-camera-x));
+  right: auto;
+}
+.game-area--v3-roots .factory-host {
+  bottom: calc(var(--field-iso-factory-bottom) + var(--field-world-y-shift));
+  left: calc(var(--field-world-factory-x) - var(--field-camera-x));
+  right: auto;
+}
+.factory {
+  pointer-events: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  margin: 0;
+  padding: 0;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+}
+.factory:disabled {
+  cursor: default;
+}
+.factory:active:not(:disabled) .factory-art-wrap {
+  filter: brightness(0.97);
+}
+.factory-art-wrap {
+  position: relative;
+  display: block;
+  width: 52px;
+  height: 44px;
+  line-height: 0;
+  overflow: visible;
+}
+.factory-art-wrap::after {
+  content: none;
+}
+.factory-art {
+  position: relative;
+  z-index: 1;
+  display: block;
+  width: 52px;
+  height: 44px;
+  translate: 0 calc(-1 * var(--iso-art-back, 0px));
+}
+.factory-field-art {
+  display: block;
+  position: absolute;
+  z-index: 1;
+  max-width: none !important;
+  max-height: none !important;
+  pointer-events: none;
+  user-select: none;
+}
+
+/* Dvorishche — right field edge; mirror of the apple basket. Picture only. */
+.dvorishche-host {
+  position: absolute;
+  --field-prop-gap: clamp(10px, 3.2cqi, 22px);
+  --iso-art-back: var(--field-iso-dvorishche-art-bottom, 0px);
+  left: calc(var(--field-world-dvorishche-x) - var(--field-camera-x));
+  right: auto;
+  bottom: calc(var(--field-iso-dvorishche-bottom) + var(--field-world-y-shift));
+  --iso-object-scale: var(--field-iso-dvorishche-scale, 1);
+  transform: translateX(-50%) scale(var(--iso-object-scale));
+  transform-origin: 50% 100%;
+  z-index: 8;
+  display: block;
+  width: max-content;
+  pointer-events: none;
+}
+.game-area--v2-mocks .dvorishche-host {
+  bottom: calc(var(--field-iso-dvorishche-bottom) + var(--field-world-y-shift));
+  left: calc(var(--field-world-dvorishche-x) - var(--field-camera-x));
+  right: auto;
+}
+.game-area--v3-roots .dvorishche-host {
+  bottom: calc(var(--field-iso-dvorishche-bottom) + var(--field-world-y-shift));
+  left: calc(var(--field-world-dvorishche-x) - var(--field-camera-x));
+  right: auto;
+}
+.dvorishche-art-wrap {
+  position: relative;
+  display: block;
+  width: 52px;
+  height: 44px;
+  line-height: 0;
+  overflow: visible;
+}
+.dvorishche-art-wrap::after {
+  content: none;
+}
+.dvorishche-art {
+  position: relative;
+  z-index: 1;
+  display: block;
+  width: 52px;
+  height: 44px;
+  translate: 0 calc(-1 * var(--iso-art-back, 0px));
+}
+.dvorishche-field-art {
+  display: block;
+  position: absolute;
+  z-index: 1;
+  max-width: none !important;
+  max-height: none !important;
+  pointer-events: none;
+  user-select: none;
+}
+
+/* Mountain — WORLD top-right (1920, bottom 1080). Camera crops; not viewport-pinned. */
+.mountain-host {
+  position: absolute;
+  --iso-art-back: var(--field-iso-mountain-art-bottom, 0px);
+  left: calc(var(--field-world-mountain-x) - var(--field-camera-x));
+  right: auto;
+  bottom: calc(var(--field-iso-mountain-bottom) + var(--field-world-y-shift));
+  --iso-object-scale: var(--field-iso-mountain-scale, 1);
+  --field-mountain-visual-x: -192px;
+  --field-mountain-visual-y: 330px;
+  transform: translateX(-50%) scale(var(--iso-object-scale));
+  transform-origin: 50% 100%;
+  z-index: 3;
+  display: block;
+  width: max-content;
+  pointer-events: none;
+}
+.mountain-art-wrap {
+  position: relative;
+  display: block;
+  width: 384px;
+  height: 330px;
+  line-height: 0;
+  overflow: visible;
+  transform: translate(
+    var(--field-mountain-visual-x, -192px),
+    var(--field-mountain-visual-y, 330px)
+  );
+}
+.mountain-art-wrap::after {
+  content: none;
+}
+.mountain-field-art {
+  display: block;
+  position: absolute;
+  z-index: 1;
+  max-width: none !important;
+  max-height: none !important;
+  pointer-events: none;
+  user-select: none;
+}
+
+/* Pier — WORLD bottom-left (0, bottom 0). Camera crops; not viewport-pinned. */
+.pier-host {
+  position: absolute;
+  --iso-art-back: var(--field-iso-pier-art-bottom, 0px);
+  left: calc(var(--field-world-pier-x) - var(--field-camera-x));
+  right: auto;
+  bottom: calc(var(--field-iso-pier-bottom) + var(--field-world-y-shift));
+  --iso-object-scale: var(--field-iso-pier-scale, 1);
+  --field-pier-visual-x: 192px;
+  --field-pier-visual-y: 0px;
+  transform: translateX(-50%) scale(var(--iso-object-scale));
+  transform-origin: 50% 100%;
+  z-index: 3;
+  display: block;
+  width: max-content;
+  pointer-events: none;
+}
+.pier-art-wrap {
+  position: relative;
+  display: block;
+  width: 384px;
+  height: 330px;
+  line-height: 0;
+  overflow: visible;
+  transform: translate(
+    var(--field-pier-visual-x, 192px),
+    var(--field-pier-visual-y, 0px)
+  );
+}
+.pier-art-wrap::after {
+  content: none;
+}
+.pier-field-art {
+  display: block;
+  position: absolute;
+  z-index: 1;
+  max-width: none !important;
+  max-height: none !important;
+  pointer-events: none;
+  user-select: none;
+}
+
+/* Temporary mountain diagnosis — debug panel «Диагностика горы». */
+.mountain-host:has([data-mountain-debug-anchor="true"]) {
+  outline: 2px solid #ff2d55;
+  outline-offset: 2px;
+}
+.mountain-debug-anchor {
+  position: absolute;
+  left: 50%;
+  bottom: 0;
+  z-index: 50;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  transform: translate(-50%, 50%) scale(calc(1 / var(--iso-object-scale, 1)));
+  transform-origin: 50% 50%;
+  pointer-events: none;
+}
+.mountain-debug-anchor-dot {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #ff2d55;
+  box-shadow: 0 0 0 3px #fff, 0 0 0 6px #ff2d55;
+}
+.mountain-debug-anchor-label {
+  color: #fff;
+  background: #ff2d55;
+  border: 2px solid #fff;
+  border-radius: 4px;
+  padding: 2px 6px;
+  font-family: ui-monospace, monospace;
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+.mountain-debug-world {
+  position: absolute;
+  top: calc(0px - var(--field-camera-y));
+  left: calc(0px - var(--field-camera-x));
+  width: var(--field-world-width);
+  height: var(--field-world-height);
+  z-index: 55;
+  pointer-events: none;
+  overflow: visible;
+}
+.mountain-debug-world-svg {
+  display: block;
+  overflow: visible;
+  width: var(--field-world-width);
+  height: var(--field-world-height);
+}
+.mountain-debug-world-rect {
+  fill: none;
+  stroke: #39ff14;
+  stroke-width: 4;
+}
+.mountain-debug-view-rect {
+  fill: rgba(0, 180, 255, 0.08);
+  stroke: #7df9ff;
+  stroke-width: 3;
+}
+.mountain-debug-wrap-rect {
+  fill: rgba(255, 45, 85, 0.12);
+  stroke: #ff2d55;
+  stroke-width: 3;
+  stroke-dasharray: 10 6;
+}
+.mountain-debug-img-rect {
+  fill: none;
+  stroke: #ffd60a;
+  stroke-width: 2;
+}
+.mountain-debug-visible-rect {
+  fill: rgba(0, 180, 255, 0.18);
+  stroke: #00b4ff;
+  stroke-width: 2;
+}
+.mountain-debug-corner-dot {
+  fill: #39ff14;
+  stroke: #111;
+  stroke-width: 2;
+}
+.mountain-debug-anchor-dot {
+  fill: #ff2d55;
+  stroke: #fff;
+  stroke-width: 2;
+}
+.mountain-debug-world-label {
+  position: absolute;
+  transform: translate(-100%, 8px);
+  color: #fff;
+  background: rgba(255, 45, 85, 0.92);
+  border: 2px solid #fff;
+  border-radius: 6px;
+  padding: 6px 8px;
+  font-family: ui-monospace, monospace;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.35;
+  white-space: nowrap;
+}
+.mountain-debug-hud {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  z-index: 70;
+  pointer-events: none;
+  color: #f5f5f5;
+  background: rgba(18, 18, 28, 0.88);
+  border: 2px solid #ff2d55;
+  border-radius: 8px;
+  padding: 8px 10px;
+  font-family: ui-monospace, monospace;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.4;
+  max-width: min(360px, 92%);
+}
+.mountain-debug-hud-title {
+  color: #ff2d55;
+  font-weight: 800;
+  margin-bottom: 4px;
+}
+
+.dvorishche {
+  pointer-events: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  margin: 0;
+  padding: 0;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+}
+.dvorishche:disabled {
+  cursor: default;
+}
+.dvorishche-coin-slot {
+  /* On the yard art’s top-left (left post / broom), not in the empty sky. */
+  position: absolute;
+  top: 10px;
+  left: 4px;
+  z-index: 9;
+  width: 10px;
+  height: 10px;
+  pointer-events: none;
+}
+.dvorishche-coin-slot .tree-apples-overlay,
+.tree-apples-overlay[data-metelka-reward-placement="dvorishche"] {
+  position: relative;
+  left: auto;
+  bottom: auto;
+  transform: none;
+  pointer-events: none;
+}
+.dvorishche-coin-slot .tree-apple {
+  pointer-events: all;
+}
+
+/* Field visibility — under the settings gear so an open panel does not overlap. */
+.field-visibility-btn {
+  position: relative;
+  right: auto;
+  bottom: auto;
+  top: auto;
   z-index: 12;
   display: flex;
   align-items: center;
@@ -1138,35 +2001,49 @@ body {
 }
 
 .game-area--v2-mocks .field-visibility-btn {
-  bottom: calc(var(--v2-scene-lift) - 40px);
+  bottom: auto;
 }
 
 .game-area--v3-roots .field-visibility-btn {
-  bottom: calc(var(--v2-scene-lift) - var(--v3-root-crown-bury, 8px) - 36px);
+  bottom: auto;
 }
 .apple-basket {
   pointer-events: auto;
   display: flex;
   flex-direction: column;
   align-items: center;
-  /* Slight clearance under the basket shadow (was 2px — pill overlapped) */
-  gap: 4px;
+  gap: 0;
+  margin: 0;
+  padding: 0;
+  border: none;
+  background: transparent;
+}
+.apple-basket-art-btn {
+  position: relative;
+  display: block;
   margin: 0;
   padding: 0;
   border: none;
   background: transparent;
   cursor: pointer;
+  line-height: 0;
+  appearance: none;
+  -webkit-appearance: none;
 }
-.apple-basket:active .apple-basket-art-wrap {
+.apple-basket-art-btn:disabled,
+span.apple-basket-art-btn {
+  cursor: default;
+}
+.apple-basket-art-btn:active:not(:disabled) .apple-basket-art-wrap {
   filter: brightness(0.97);
 }
-/* While receiving a collected apple — block shop open; pulse lives on art only. */
+/* While receiving a collected apple — block warehouse. */
 .apple-basket--receiving {
   pointer-events: none;
 }
 /*
- * Soft glow on the basket graphic only (not the count badge).
- * No scale — keeps the basket planted and the pill still.
+ * Soft glow on the basket graphic only.
+ * No scale — keeps the basket planted.
  */
 .apple-basket-art-wrap--drop-target {
   border-radius: 10px;
@@ -1229,6 +2106,23 @@ body {
 .tree-apple-coin--stone .tree-reward-token {
   animation: coin-collect-idle-pulse-stone 0.9s ease-in-out infinite;
 }
+.tree-apple-gear {
+  cursor: pointer;
+  touch-action: manipulation;
+  animation: none !important;
+}
+.tree-apple-gear .tree-reward-token {
+  transform-origin: center;
+  animation: coin-collect-idle-pulse-steel 0.9s ease-in-out infinite;
+}
+.tree-reward-token--gear {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  color: #7a8490;
+  filter: drop-shadow(0 1px 1px rgba(40, 48, 56, 0.28));
+}
 @keyframes coin-collect-idle-pulse {
   0%,
   100% {
@@ -1249,6 +2143,17 @@ body {
   50% {
     transform: scale(1.22);
     filter: drop-shadow(0 0 8px rgba(138, 132, 124, 0.7));
+  }
+}
+@keyframes coin-collect-idle-pulse-steel {
+  0%,
+  100% {
+    transform: scale(1);
+    filter: drop-shadow(0 1px 1px rgba(40, 48, 56, 0.28));
+  }
+  50% {
+    transform: scale(1.22);
+    filter: drop-shadow(0 0 7px rgba(122, 132, 144, 0.55));
   }
 }
 .tree-apple--dragging {
@@ -1321,31 +2226,130 @@ body {
 .apple-basket-art-wrap {
   position: relative;
   display: block;
-  width: 52px;
-  height: 44px;
+  width: 36px;
+  height: 46px;
   line-height: 0;
+  overflow: visible;
 }
 .apple-basket-art-wrap::after {
-  content: "";
-  position: absolute;
-  left: 50%;
-  /* Soft ground oval under basket — warm wood tone, not grass green */
-  bottom: -1px;
-  z-index: 0;
-  width: 40px;
-  height: 11px;
-  transform: translateX(-50%);
-  border-radius: 50%;
-  background: #b8956a;
-  opacity: 0.72;
-  pointer-events: none;
+  content: none;
 }
 .apple-basket-art {
   position: relative;
   z-index: 1;
   display: block;
-  width: 52px;
-  height: 44px;
+  width: 36px;
+  height: 46px;
+  translate: 0 calc(-1 * var(--iso-art-back, 0px));
+}
+.warehouse-field-art {
+  display: block;
+  position: absolute;
+  z-index: 1;
+  max-width: none !important;
+  max-height: none !important;
+  pointer-events: none;
+  user-select: none;
+}
+.warehouse-board {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  width: max-content;
+  max-width: 100%;
+  margin: 0;
+  padding: 2px 4px;
+  box-sizing: border-box;
+  pointer-events: auto;
+}
+.warehouse-board-items {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.warehouse-board-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  width: var(--action-btn-size, 46px);
+  height: var(--action-btn-size, 46px);
+  min-width: var(--action-btn-size, 46px);
+  min-height: var(--action-btn-size, 46px);
+  max-width: var(--action-btn-size, 46px);
+  max-height: var(--action-btn-size, 46px);
+  aspect-ratio: 1 / 1;
+  box-sizing: border-box;
+  border-radius: 12px;
+  border: var(--v3-care-rim-width, 1.05px) solid var(--ac, #5c3a1a);
+  background: var(--field-caption-bg);
+  color: var(--ac, #5c3a1a);
+  pointer-events: none;
+  margin: 0;
+  padding: 0;
+  appearance: none;
+  -webkit-appearance: none;
+}
+.warehouse-board-item--spend {
+  pointer-events: auto;
+  cursor: pointer;
+}
+.warehouse-board-item--spend:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.warehouse-board-item svg {
+  display: block;
+  filter: drop-shadow(0 1px 0 rgba(255, 255, 255, 0.55));
+}
+.warehouse-board-item-count {
+  font-family: var(--v3-flask-font, "Segoe UI", system-ui, sans-serif);
+  font-size: var(--v3-flask-font-size, 11px);
+  font-weight: var(--v3-flask-font-weight, 700);
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.55);
+}
+
+.game-area--v3-roots .v3-sky-warehouse-stock {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+.game-area--v3-roots .v3-sky-warehouse-stock-page {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  backface-visibility: hidden;
+}
+.game-area--v3-roots
+  .v3-sky-hud-panel[data-v3-sky-warehouse-page="stock"]
+  .v3-underground-stack,
+.game-area--v3-roots
+  .v3-sky-hud-panel[data-v3-sky-warehouse-page="stock"]
+  .v3-sky-actions-slot,
+.game-area--v3-roots
+  .v3-sky-hud-panel[data-v3-sky-warehouse-page="stock"]
+  .v3-sky-gear-progress {
+  opacity: 0;
+  pointer-events: none;
+}
+.game-area--v3-roots
+  .v3-sky-hud-panel[data-v3-sky-warehouse-page="stock"]
+  .v3-root-wait-timer {
+  visibility: hidden;
 }
 /* Shared pill chrome for apple / growth / capital captions */
 .field-caption-badge {
@@ -1366,9 +2370,6 @@ body {
   appearance: none;
   -webkit-appearance: none;
 }
-.apple-basket-badge {
-  color: #c0392b;
-}
 /* Shared caption type — same as capital sum / flask timer. */
 .field-caption-value,
 .field-caption-unit {
@@ -1383,6 +2384,18 @@ body {
 }
 .field-caption-unit {
   opacity: 0.9;
+}
+/* Capital counter on tree / warehouse / factory icons */
+.field-object-capital {
+  position: absolute;
+  left: 50%;
+  bottom: -1px;
+  z-index: 3;
+  transform: translateX(-50%) scale(calc(1 / var(--iso-object-scale, 1)));
+  transform-origin: 50% 100%;
+  pointer-events: none;
+  color: #5c3a1a;
+  min-width: max-content;
 }
 /* Slot stays out of flow; left-aligned so the icon stays inside the play field */
 .apple-basket-popup-slot {
@@ -1497,12 +2510,26 @@ body {
   opacity: 0.6;
 }
 
-.tree-stage-emoji {
-  font-size: 1.6rem;
-  line-height: 1;
+.tree-stage-art {
   flex-shrink: 0;
-  width: 2rem;
-  text-align: center;
+  width: 40px;
+  height: 48px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  line-height: 0;
+}
+
+.tree-stage-art .apple-basket-art-wrap::after,
+.tree-stage-art .factory-art-wrap::after {
+  content: none;
+  display: none;
+}
+
+.tree-stage-art .factory-art-wrap,
+.tree-stage-art .factory-art {
+  width: 40px;
+  height: 34px;
 }
 
 .tree-stage-info {
@@ -1515,6 +2542,14 @@ body {
   font-weight: 700;
   color: #365314;
   margin: 0 0 2px;
+}
+
+.tree-stage-now {
+  margin: 0 0 12px;
+  font-size: 0.92rem;
+  font-weight: 700;
+  line-height: 1.35;
+  color: #365314;
 }
 
 .tree-stage-range {
@@ -1572,6 +2607,84 @@ body {
   color: #4d7c0f;
 }
 
+.flask-help-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr;
+  gap: 6px;
+  margin: 0 0 14px;
+}
+
+.flask-help-tab {
+  margin: 0;
+  padding: 8px 6px;
+  border: 1.5px solid #d9f99d;
+  border-radius: 14px;
+  background: var(--bg);
+  color: #4d7c0f;
+  font-size: 0.78rem;
+  font-weight: 700;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.flask-help-tab--red {
+  border-color: #e8c4b8;
+  color: #9f3d2a;
+}
+
+.flask-help-tab--gold {
+  border-color: #f3d89a;
+  color: #a16207;
+}
+
+.flask-help-tab--grey {
+  border-color: #d6d3d1;
+  color: #57534e;
+}
+
+.flask-help-tab--active.flask-help-tab--red {
+  background: #f3d6cc;
+  color: #9f3d2a;
+  border-color: #e8b4a4;
+}
+
+.flask-help-tab--active.flask-help-tab--gold {
+  background: #fde68a;
+  color: #854d0e;
+  border-color: #f5c453;
+}
+
+.flask-help-tab--active.flask-help-tab--grey {
+  background: #e7e5e4;
+  color: #44403c;
+  border-color: #a8a29e;
+}
+
+.flask-help-tab:focus-visible {
+  outline: 2px solid #65a30d;
+  outline-offset: 2px;
+}
+
+.flask-help-panels {
+  display: block;
+}
+
+.flask-help-panel {
+  width: 100%;
+  min-height: 0;
+}
+
+.flask-help-panel--inactive {
+  display: none;
+}
+
+.flask-help-intervals-title {
+  margin: 12px 0 8px;
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: #365314;
+}
+
 .flask-help-list {
   margin-bottom: 4px;
 }
@@ -1609,6 +2722,11 @@ body {
   background: #fdf6f3;
 }
 
+.flask-help-row--gold {
+  border-color: #f3d89a;
+  background: #fffbeb;
+}
+
 .flask-help-row--grey {
   border-color: #d6d3d1;
   background: #fafaf9;
@@ -1624,6 +2742,11 @@ body {
 .flask-help-badge--red {
   background: #f3d6cc;
   color: #9f3d2a;
+}
+
+.flask-help-badge--gold {
+  background: #fde68a;
+  color: #854d0e;
 }
 
 .flask-help-badge--grey {
@@ -1659,7 +2782,8 @@ body {
 
 @media (max-width: 480px) {
   .flask-help-modal,
-  .vault-capital-help-modal {
+  .vault-capital-help-modal,
+  .farm-stages-help-modal {
     width: calc(100% - 20px);
     max-width: none;
     padding: 16px 12px 20px;
@@ -1668,6 +2792,11 @@ body {
   .flask-help-row {
     gap: 8px;
     padding: 10px 10px;
+  }
+
+  .flask-help-tab {
+    padding: 7px 4px;
+    font-size: 0.72rem;
   }
 
   .flask-help-mini {
@@ -1695,85 +2824,6 @@ body {
   }
 }
 
-/* Drift stays right of the level diamond (~viewBox x < 95).
- * Closest approach: left right-edge 152+22 vs right left-edge 203-12 → ~17u gap. */
-@keyframes bg-cloud-drift-left {
-  0%   { transform: translateX(0px); }
-  45%  { transform: translateX(22px); }
-  75%  { transform: translateX(10px); }
-  100% { transform: translateX(0px); }
-}
-@keyframes bg-cloud-drift-right {
-  0%   { transform: translateX(0px); }
-  40%  { transform: translateX(-12px); }
-  70%  { transform: translateX(8px); }
-  100% { transform: translateX(0px); }
-}
-@keyframes bg-birds-float {
-  0%   { transform: translateY(0px)  translateX(0px); }
-  33%  { transform: translateY(-3px) translateX(2px); }
-  66%  { transform: translateY(-2px) translateX(-2px); }
-  100% { transform: translateY(0px)  translateX(0px); }
-}
-/* Soft scale pulse — keep sun opaque (same language as bushes / basket). */
-@keyframes bg-sun-pulse {
-  0%, 100% { transform: scale(1); }
-  50%       { transform: scale(1.06); }
-}
-@keyframes bg-butterfly-float {
-  0%   { transform: translateY(0px)   translateX(0px); }
-  20%  { transform: translateY(-14px) translateX(7px); }
-  45%  { transform: translateY(-8px)  translateX(14px); }
-  65%  { transform: translateY(-18px) translateX(6px); }
-  85%  { transform: translateY(-6px)  translateX(-5px); }
-  100% { transform: translateY(0px)   translateX(0px); }
-}
-
-.bg-cloud-left  { animation: bg-cloud-drift-left  24s ease-in-out infinite; transform-origin: center; }
-.bg-cloud-right { animation: bg-cloud-drift-right 32s ease-in-out infinite; transform-origin: center; }
-.bg-birds       { animation: bg-birds-float         5s  ease-in-out infinite; transform-origin: center; }
-.bg-sun         {
-  animation: bg-sun-pulse 4s ease-in-out infinite;
-  transform-origin: center;
-  transform-box: fill-box;
-}
-.bg-butterfly   { animation: bg-butterfly-float      5s  ease-in-out infinite; transform-origin: center; }
-
-@keyframes bg-bush-sway {
-  0%, 100% { transform: rotate(0deg); }
-  30%       { transform: rotate(1.8deg); }
-  70%       { transform: rotate(-1.4deg); }
-}
-@keyframes bg-flower-nod {
-  0%, 100% { transform: rotate(0deg) translateY(0px); }
-  40%       { transform: rotate(3deg) translateY(-1.5px); }
-  75%       { transform: rotate(-2.5deg) translateY(-0.5px); }
-}
-
-.bg-bush-left  {
-  animation: bg-bush-sway 5s ease-in-out infinite;
-  transform-box: fill-box;
-  transform-origin: bottom center;
-}
-.bg-bush-right {
-  animation: bg-bush-sway 6.5s ease-in-out infinite;
-  animation-delay: -2.5s;
-  transform-box: fill-box;
-  transform-origin: bottom center;
-}
-.bg-flower-left {
-  animation: bg-flower-nod 4s ease-in-out infinite;
-  transform-box: fill-box;
-  transform-origin: bottom center;
-}
-.bg-flower-right {
-  animation: bg-flower-nod 4s ease-in-out infinite;
-  animation-delay: -1.8s;
-  transform-box: fill-box;
-  transform-origin: bottom center;
-}
-
-
 .game-floater {
   position: absolute;
   font-size: 1.1rem;
@@ -1792,9 +2842,12 @@ body {
 
 .game-tree-wrap {
   position: absolute;
-  left: 50%;
-  bottom: 0;
-  transform: translateX(-50%);
+  left: calc(var(--field-world-tree-x) - var(--field-camera-x));
+  bottom: calc(var(--field-iso-tree-bottom) + var(--field-world-y-shift));
+  --iso-object-scale: var(--field-iso-tree-scale, 1);
+  transform: translateX(-50%) scale(var(--iso-object-scale));
+  transform-origin: 50% 100%;
+  --iso-art-back: var(--field-iso-tree-art-bottom, 0px);
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -1835,42 +2888,10 @@ body {
   animation: tree-growth-above-pulse 1.2s ease-in-out infinite;
 }
 
-/* Permanent growth readout — right of tree; opens rating */
-.tree-growth-badge-host {
-  position: absolute;
-  left: 100%;
-  top: 42%;
-  transform: translateY(-50%);
-  /* Small gap past canopy edge (right of tree). */
-  margin-left: 4px;
-  z-index: 10;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  pointer-events: none;
-  transition: opacity 0.45s ease;
-}
-
-/* Metelka cleaning: hide apple count + growth counters; keep basket art. */
-.game-area--metelka-cleaning .apple-basket-badge,
-.game-area--metelka-cleaning .apple-basket-popup-slot,
-.game-area--metelka-cleaning .tree-growth-badge-host {
+/* Metelka cleaning: hide apple flash; keep basket art. */
+.game-area--metelka-cleaning .apple-basket-popup-slot {
   opacity: 0;
   pointer-events: none;
-}
-.tree-growth-badge {
-  pointer-events: auto;
-  margin: 0;
-  border: none;
-  cursor: pointer;
-  color: #166534;
-  appearance: none;
-  -webkit-appearance: none;
-  transition: transform 0.12s ease, background 0.12s ease;
-}
-.tree-growth-badge:active {
-  transform: scale(0.96);
-  background: rgba(255, 248, 236, 1);
 }
 /*
  * Above-canopy anchor for growth countdown AND +N мм accrual.
@@ -1916,6 +2937,151 @@ body {
 
 .growth-mm-accrual {
   color: #15803d;
+}
+
+/* Apple leftover — same square as an activity button, right of the Care row. */
+.game-area--v3-roots .v3-sky-apple-progress[hidden],
+.game-area--v3-roots .v3-sky-gear-progress-host[hidden] {
+  display: none;
+}
+.game-area--v3-roots .v3-sky-apple-progress {
+  position: relative;
+  z-index: 2;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--action-btn-size, 46px);
+  height: var(--action-btn-size, 46px);
+  min-width: var(--action-btn-size, 46px);
+  min-height: var(--action-btn-size, 46px);
+  max-width: var(--action-btn-size, 46px);
+  max-height: var(--action-btn-size, 46px);
+  box-sizing: border-box;
+  border-radius: 12px;
+  border: var(--v3-care-rim-width, 1.05px) solid #ffc107;
+  background: var(--field-caption-bg);
+  color: #ffc107;
+  overflow: hidden;
+  pointer-events: none;
+}
+.v3-sky-apple-progress-fill {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 100%;
+  height: 0;
+  background: color-mix(in srgb, #ffc107 42%, transparent);
+  pointer-events: none;
+  z-index: 0;
+}
+.v3-sky-apple-progress-fill--animate {
+  transition: height 450ms ease-out;
+}
+.v3-sky-apple-progress-icon {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  line-height: 0;
+  filter: drop-shadow(0 1px 0 rgba(255, 255, 255, 0.55));
+}
+.v3-sky-apple-progress--pulse .v3-sky-apple-progress-fill {
+  animation: v3-sky-apple-progress-pulse 0.8s ease-in-out 2;
+}
+@keyframes v3-sky-apple-progress-pulse {
+  0%,
+  100% {
+    filter: brightness(1);
+  }
+  50% {
+    filter: brightness(1.35);
+  }
+}
+
+/* Gear leftover — same square as the warehouse activity button, to its right. */
+.game-area--v3-roots .v3-sky-gear-progress-host {
+  position: relative;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  width: var(--action-btn-size, 46px);
+  min-width: var(--action-btn-size, 46px);
+  height: var(--action-btn-size, 46px);
+}
+.game-area--v3-roots .v3-sky-warehouse-gear-gain-slot {
+  position: absolute;
+  left: 100%;
+  top: 50%;
+  z-index: 5;
+  margin-left: 6px;
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+.game-area--v3-roots .v3-sky-warehouse-gear-gain {
+  color: #c9920a;
+}
+.game-area--v3-roots .v3-sky-gear-progress {
+  position: relative;
+  z-index: 2;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--action-btn-size, 46px);
+  height: var(--action-btn-size, 46px);
+  min-width: var(--action-btn-size, 46px);
+  min-height: var(--action-btn-size, 46px);
+  max-width: var(--action-btn-size, 46px);
+  max-height: var(--action-btn-size, 46px);
+  box-sizing: border-box;
+  border-radius: 12px;
+  border: var(--v3-care-rim-width, 1.05px) solid #f0a020;
+  background: var(--field-caption-bg);
+  color: #f0a020;
+  overflow: hidden;
+  pointer-events: none;
+}
+.v3-sky-gear-progress-fill {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 100%;
+  height: 0;
+  background: color-mix(in srgb, #f0a020 42%, transparent);
+  pointer-events: none;
+  z-index: 0;
+}
+.v3-sky-gear-progress-fill--animate {
+  transition: height 450ms ease-out;
+}
+.v3-sky-gear-progress-icon {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  line-height: 0;
+  filter: drop-shadow(0 1px 0 rgba(255, 255, 255, 0.55));
+}
+.game-area--v3-roots .v3-sky-gear-progress[data-v3-sky-juice-progress] {
+  border-color: #ef4444;
+  color: #ef4444;
+}
+.game-area--v3-roots .v3-sky-gear-progress[data-v3-sky-juice-progress] .v3-sky-gear-progress-fill {
+  background: color-mix(in srgb, #ef4444 42%, transparent);
+}
+.game-area--v3-roots [data-v3-sky-factory-juice-gain] {
+  color: #ef4444;
+}
+.v3-sky-gear-progress--pulse .v3-sky-gear-progress-fill {
+  animation: v3-sky-gear-progress-pulse 0.8s ease-in-out 2;
+}
+@keyframes v3-sky-gear-progress-pulse {
+  0%,
+  100% {
+    filter: brightness(1);
+  }
+  50% {
+    filter: brightness(1.35);
+  }
 }
 .growth-mm-accrual-label {
   white-space: nowrap;
@@ -2169,8 +3335,8 @@ body {
 .activities-disabled .action-btn-bank {
   /* Same cream shell as empty root segments */
   background: var(--v3-shell-empty, var(--field-caption-bg));
-  border: 2px solid rgba(70, 55, 40, 0.18);
-  color: rgba(70, 55, 40, 0.38);
+  border: 2px solid var(--v3-activity-idle-rim, rgba(70, 55, 40, 0.18));
+  color: var(--v3-activity-idle-ink, rgba(70, 55, 40, 0.38));
   box-shadow: none;
   backdrop-filter: none;
   opacity: 1;
@@ -2198,6 +3364,43 @@ body.modal-open {
   position: relative;
   display: inline-block;
   transition: transform 0.3s ease, opacity 0.3s ease;
+}
+.tree-wrapper::after {
+  content: none;
+}
+.tree-wrapper svg,
+.tree-wrapper .tree-sprout-rise,
+.tree-wrapper .apple-tree-stage1 {
+  position: relative;
+  z-index: 1;
+  pointer-events: auto;
+}
+.apple-tree-stage1 {
+  display: block;
+  overflow: visible;
+  line-height: 0;
+  font-size: 0;
+}
+.apple-tree-stage1-img {
+  display: block;
+  position: absolute;
+  max-width: none !important;
+  max-height: none !important;
+  pointer-events: none;
+  user-select: none;
+}
+.apple-tree-stage1 .tree-trunk {
+  position: absolute;
+  left: 50%;
+  bottom: 0;
+  width: 6px;
+  height: 8px;
+  transform: translateX(-50%);
+  background: transparent;
+  pointer-events: none;
+}
+.game-tree-wrap--no-sprout .tree-wrapper::after {
+  content: none;
 }
 .tree-wrapper--hit {
   margin: 0;
@@ -2232,10 +3435,11 @@ body.modal-open {
 .tree-stage-swap {
   position: relative;
   display: block;
-  width: 110px;
-  height: 110px;
+  width: 52px;
+  height: 62px;
   line-height: 0;
   font-size: 0;
+  overflow: visible;
 }
 .tree-stage-layer {
   position: absolute;
@@ -2247,7 +3451,8 @@ body.modal-open {
   align-items: flex-end;
   justify-content: center;
   line-height: 0;
-  pointer-events: none;
+  overflow: visible;
+  pointer-events: auto;
 }
 
 @keyframes growBounce {
@@ -3274,7 +4479,7 @@ body.modal-open {
   width: 7px;
   height: 11px;
   border-radius: 50% 50% 58% 58%;
-  background: #60a5fa;
+  background: #ef4444;
   opacity: 0;
   animation: dropFall 0.75s ease-in forwards;
 }
@@ -3294,7 +4499,7 @@ body.modal-open {
   width: 14px;
   height: 6px;
   border-radius: 50%;
-  border: 2px solid #60a5fa;
+  border: 2px solid #ef4444;
   opacity: 0;
   animation: rippleExpand 0.9s ease-out 0.5s forwards;
 }
@@ -3565,8 +4770,8 @@ body.modal-open {
 }
 
 .action-btn-done .action-btn-fill {
-  opacity: 0.55;
-  background: var(--ac, #166534);
+  opacity: 1;
+  background: var(--ac-wash, color-mix(in srgb, var(--ac, #166534) 42%, transparent));
 }
 
 .action-btn-done .action-btn-top {
@@ -3588,7 +4793,7 @@ body.modal-open {
 }
 
 .action-buttons-row--converging .action-btn-bank .action-btn-fill {
-  opacity: 0.55;
+  opacity: 1;
 }
 
 .action-buttons-row--care-shovel .care-btn {
@@ -3658,8 +4863,8 @@ body.modal-open {
 .action-btn-bank--v3-locked,
 .action-btn-bank[data-v3-activity-locked="true"] {
   background: var(--v3-shell-empty, var(--field-caption-bg));
-  border-color: rgba(70, 55, 40, 0.18);
-  color: rgba(70, 55, 40, 0.38);
+  border-color: var(--v3-activity-idle-rim, rgba(70, 55, 40, 0.18));
+  color: var(--v3-activity-idle-ink, rgba(70, 55, 40, 0.38));
   opacity: 1;
   filter: none;
   cursor: default;
@@ -3677,6 +4882,7 @@ body.modal-open {
 .action-btn-bank .fertilizer-icon-lg {
   width: var(--action-btn-icon-fert, 16px);
   height: var(--action-btn-icon-fert, 16px);
+  fill: none;
 }
 
 /* Metelka replaces the care trio — single centered card in the same row */
@@ -3690,49 +4896,11 @@ body.modal-open {
   pointer-events: none;
 }
 
-/* Legacy empty cleaning slot (kept for rollback CSS); live UI uses frozen trio. */
-.action-buttons-row--cleaning .action-buttons-row-cleaning-slot {
-  width: var(--action-btn-size, 46px);
-  min-width: var(--action-btn-size, 46px);
-  min-height: var(--action-btn-size, 46px);
-  visibility: hidden;
-  pointer-events: none;
-}
-
-/* Metelka cleaning: care trio stays visible but grey / inert. */
-.action-buttons-row--cleaning .action-buttons-row-cleaning-frozen {
-  display: flex;
-  flex-direction: row;
-  align-items: center;
-  justify-content: center;
-  gap: var(--v3-actions-btn-gap, 6px);
-  pointer-events: none;
-}
-
-.action-buttons-row--cleaning .action-buttons-row-cleaning-frozen .action-btn-bank {
-  filter: grayscale(1) saturate(0.35);
-  opacity: 0.72;
+/* Cleaning: one Metelka button in the same slot as the ready card — no pulse. */
+.action-buttons-row--cleaning .metelka-action-btn {
   cursor: default;
-  --ac: #8a847c;
-  color: #8a847c;
-  border-color: #8a847c;
-  /* No recommend / tutorial pulse while Metelka cleaning. */
   animation: none !important;
   transform: none !important;
-}
-
-.action-buttons-row--cleaning
-  .action-buttons-row-cleaning-frozen
-  .v3-activity-reserve-fill {
-  filter: grayscale(1);
-  opacity: 0.4;
-}
-
-.action-buttons-row--cleaning
-  .action-buttons-row-cleaning-frozen
-  .v3-activity-reserve-seconds {
-  /* Icon-only frozen trio during cleaning. */
-  display: none !important;
 }
 
 /* Excess cleaning countdown — below sky clouds, still above the tree */
@@ -4136,7 +5304,7 @@ body.modal-open {
 }
 
 .metelka-action-content {
-  gap: 0;
+  gap: 1px;
   justify-content: center;
   position: relative;
   z-index: 1;
@@ -4153,6 +5321,9 @@ body.modal-open {
   pointer-events: none;
   z-index: 0;
   border-radius: 0;
+}
+
+.metelka-action-fill--animate {
   transition: height 450ms ease-out;
 }
 
@@ -4167,7 +5338,7 @@ body.modal-open {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .metelka-action-fill {
+  .metelka-action-fill--animate {
     transition: none;
   }
 }
@@ -4216,8 +5387,9 @@ body.modal-open {
   bottom: 0;
   left: 0;
   width: 100%;
-  background: var(--ac, #16a34a);
-  opacity: 0.22;
+  /* Same interior language as Metelka: light --ac-wash under opaque --ac rim. */
+  background: var(--ac-wash, color-mix(in srgb, var(--ac, #16a34a) 42%, transparent));
+  opacity: 1;
   border-radius: 0;
   transition: height var(--care-fill-duration, 0.9s) cubic-bezier(0.4, 0, 0.2, 1);
   pointer-events: none;
@@ -5913,7 +7085,8 @@ canvas {
   transition: transform 0.12s ease;
 }
 /* Match-3 fertilizer: chestnut silhouette carries the color; host is transparent. */
-.m3-tile--granule {
+.m3-tile--granule,
+.m3-tile--gear {
   background: transparent;
   border-radius: 0;
   box-shadow: none;
@@ -6189,94 +7362,6 @@ canvas {
   background: #ef4444;
 }
 
-/* ── Shop Modal ─────────────────────────────────────────────── */
-.shop-balance-row {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  background: #d4edaa;
-  border: 1px solid #a8cc6e;
-  border-radius: 12px;
-  padding: 8px 14px;
-  margin-bottom: 16px;
-}
-.shop-balance-icon { font-size: 1rem; line-height: 1; }
-.shop-balance-count { font-size: 12px; font-weight: 500; color: #166534; }
-.shop-balance-label { font-size: 12px; font-weight: 500; color: #166534; margin-left: 2px; }
-
-.shop-error {
-  font-size: 0.8rem;
-  color: #dc2626;
-  text-align: center;
-  margin: -8px 0 12px;
-}
-
-.shop-items-list {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.shop-item {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  background: #ecfccb;
-  border: 1.5px solid #bce07a;
-  border-radius: 14px;
-  padding: 10px 12px;
-}
-.shop-item-owned {
-  background: #d4edaa;
-  border-color: #92b34d;
-  opacity: 0.85;
-}
-.shop-item-emoji {
-  font-size: 1.6rem;
-  line-height: 1;
-  flex-shrink: 0;
-}
-.shop-item-info {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-.shop-item-name {
-  font-size: 0.88rem;
-  font-weight: 600;
-  color: #166534;
-}
-.shop-item-desc {
-  font-size: 0.72rem;
-  color: #4d7c0f;
-}
-.shop-item-action { flex-shrink: 0; }
-
-.shop-item-owned-label {
-  font-size: 0.72rem;
-  font-weight: 600;
-  color: #92b34d;
-  padding: 4px 10px;
-  border: 1.5px solid #92b34d;
-  border-radius: 20px;
-}
-
-.shop-buy-btn {
-  background: #16a34a;
-  color: #fff;
-  border: none;
-  border-radius: 20px;
-  padding: 5px 12px;
-  font-size: 0.8rem;
-  font-weight: 600;
-  cursor: pointer;
-  transition: background 0.15s;
-  white-space: nowrap;
-}
-.shop-buy-btn:hover:not(:disabled) { background: #15803d; }
-.shop-buy-btn:disabled { opacity: 0.5; cursor: default; }
-
 /* ── Background decoration animations ──────────────────────── */
 
 
@@ -6489,13 +7574,13 @@ canvas {
   0%,
   100% {
     transform: scale(1);
-    box-shadow: 0 0 0 0 color-mix(in srgb, var(--ac, #2b7fff) 55%, transparent);
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--ac, #ef4444) 55%, transparent);
   }
   50% {
     transform: scale(1.02);
     box-shadow:
-      0 0 0 1.5px color-mix(in srgb, var(--ac, #2b7fff) 80%, transparent),
-      0 0 5px 0 color-mix(in srgb, var(--ac, #2b7fff) 40%, transparent);
+      0 0 0 1.5px color-mix(in srgb, var(--ac, #ef4444) 80%, transparent),
+      0 0 5px 0 color-mix(in srgb, var(--ac, #ef4444) 40%, transparent);
   }
 }
 .v3-root--tutorial-pulse {
@@ -6526,7 +7611,7 @@ canvas {
     filter: brightness(1.1);
     transform: none;
     box-shadow: 0 0 0 1.5px
-      color-mix(in srgb, var(--ac, #2b7fff) 55%, transparent);
+      color-mix(in srgb, var(--ac, #ef4444) 55%, transparent);
   }
 }
 
@@ -7618,101 +8703,104 @@ canvas {
 }
 
 /*
- * Economy v3 scene stack (vertical):
- *   Tree → three roots (in soil) → capital chest → earth floor (no bottom nav)
+ * Economy v3 scene: grass + tree + props sit on the floor.
+ * Playable economy (actions → energy columns → hourglass/chest) sits in the sky
+ * on one background-style cloud. No underground / dungeon band.
  *
- * Layering (unified earth, no overlay mask):
- *   soil back (z1) → roots (z2) → grass/earth surface (z3) → chest (z4) → tree (z5)
- * Ground lip extends down over root crowns; tips stay visible in the soil band.
+ * Layering:
+ *   tree (z5) → sky row + cloud (z8) → field props (z8)
  */
 .game-area--v3-roots {
   /*
-   * Underground column (flex): roots → capital-hourglass+chest, gap 6px.
+   * Sky column (flex): energy → capital-hourglass+chest, gap 6px.
    * Timer is nested in the chest host (tall hourglass tucked under the lid).
-   * Actions sit just above the column (same 6px). Soil height = packed stack.
+   * Actions sit just above the column (same 6px).
    *
-   * Soil art peeks above --v2-scene-lift; the grass↔soil wave is the
-   * brown lip inside GameAreaBg's ground SVG (not a separate overlay).
-   *
-   * CALIBRATED: soil / green join = --v3-trunk-join (stump ↔ root collar).
-   * Ground SVG bottom sits on that join (fixed 90px tall — grass fill may
-   * stretch in X). Bushes are separate sprites so they stay round.
+   * Ground SVG sits on the floor. --v3-ground-height is the grass band
+   * (same green as the field); --v3-field-lift plants tree / props on it.
+   * --v3-trunk-join stays 0 — no brown dungeon under the grass.
    */
-  --v3-horizon-drop: 4px;
+  --v3-horizon-drop: 0px;
   --v3-trunk-join: calc(var(--v2-scene-lift) - var(--v3-horizon-drop));
+  --v3-ground-height: 220px;
+  --v3-field-lift: 72px;
+  --v3-sky-top: 168px;
+  --v3-sky-hud-width: 340px;
+  --v3-sky-hud-height: 72px;
+  --v3-sky-cloud-pad-x: 88px;
+  --v3-sky-cloud-pad-y: 64px;
+  /* Same puff box on tree / warehouse / factory / yard / vault. */
+  --v3-sky-hud-width: 340px;
+  --v3-sky-hud-height: 88px;
+  --v3-sky-cloud-pad-x: 88px;
+  --v3-sky-cloud-pad-y: 64px;
   /* Brown soil peeks behind the ground SVG's wavy lip. */
   --v3-soil-peek: 18px;
   /* Lower the whole wrap drawing (collar+fan) a bit under the stump. */
   --v3-wrap-roots-nudge-y: 6px;
   --v3-root-crown-bury: 8px;
+  /* Seat the stump on the grass, like bushes / basket (not glued to the soil lip). */
+  --v3-tree-seat: 8px;
+  /* Trunk center in screen space = world X − camera. */
+  --v3-tree-center: calc(var(--field-world-tree-x) - var(--field-camera-x));
   --v3-actions-top-gap: 12px;
-  --v3-stack-gap: 6px;
+  --v3-stack-gap: 3px;
   --v3-actions-roots-gap: var(--v3-stack-gap);
-  --v3-actions-btn-gap: 6px;
-  --v3-roots-depth: 83px; /* 5×15 + 4×2 */
-  --v3-stack-roots-timer-gap: var(--v3-stack-gap);
-  --v3-stack-timer-chest-gap: 0px;
+  --v3-actions-btn-gap: var(--v3-stack-gap);
   --care-control-size: 46px;
   --action-btn-size: var(--care-control-size);
+  --v3-roots-depth: var(--action-btn-size);
+  --v3-stack-roots-timer-gap: var(--v3-stack-gap);
+  --v3-stack-timer-chest-gap: var(--v3-stack-gap);
   --action-btn-icon: 16px;
   --action-btn-icon-fert: 18px;
   /* Hourglass slot; painted glass width follows viewBox 80×140. */
   --v3-hourglass-width: 72%;
-  --v3-hourglass-height: 112px;
+  /* Flask matches chest height in the sky row. */
+  --v3-hourglass-height: var(--v3-chest-height);
   --v3-hourglass-paint-width: calc(var(--v3-hourglass-height) * 80 / 140);
+  /* Laid flask: long axis is width (upright art 100×168, clockwise 90°). */
+  --v3-hourglass-frame-width: calc(var(--v3-hourglass-height) * 168 / 100 * 1.1);
   /* Shared rim for hourglass + capital face — thin like tree / basket (~1.05). */
   --v3-hourglass-rim-width: 1.05px;
   --v3-care-rim-width: var(--v3-hourglass-rim-width);
   /*
-   * Flask palette = capital sum gold (not activity green).
-   * Rim/ink = #c9920a; wash keeps contrast on cream shell.
+   * Rim/ink/fill follow the visible activity button via --v3-flask-*
+   * on .v3-sky-row. Fill is a light wash of the rim.
    */
   --v3-flask-capital: #c9920a;
   --v3-flask-rim: var(--v3-flask-capital);
   --v3-flask-ink: var(--v3-flask-capital);
-  --v3-flask-fill: rgba(201, 146, 10, 0.42);
+  --v3-flask-fill: color-mix(in srgb, var(--v3-flask-rim) 42%, transparent);
   /* Counter type tokens live on :root (capital sum is the sample). */
   /*
-   * Tuck = vertical span from lid line down to the capital-button top in the
-   * full 140-tall glass. Upper SVG height = height − tuck (no tucked lower bulb).
-   * Mid (invisible, behind chest) = tuck − button band (40/140 of height).
+   * Full standalone flask (timer). Capital ₽ button lives on the chest.
    */
-  --v3-hourglass-tuck: 46px;
-  --v3-hourglass-upper-height: calc(
-    var(--v3-hourglass-height) - var(--v3-hourglass-tuck)
-  );
-  --v3-hourglass-mid-height: calc(
-    var(--v3-hourglass-tuck) - var(--v3-hourglass-height) * 40 / 140
-  );
+  --v3-hourglass-tuck: 0px;
+  --v3-hourglass-upper-height: var(--v3-hourglass-height);
+  --v3-hourglass-mid-height: 0px;
   --v3-timer-size: var(--v3-hourglass-height);
-  --v3-timer-energy-icon: 14px;
-  /*
-   * Floor inset: stack sits low (not raised with the grass), but not glued.
-   * Grass stays higher via --v2-scene-lift > packed stack height.
-   */
-  /* Sit lower into former bottom-nav space — soil fills the floor */
+  --v3-timer-energy-icon: var(--v3-flask-font-size);
   --v3-chest-bottom: 4px;
-  /* Host = chest face + hourglass protrusion above the tuck. */
+  /* Chest host = wood + capital ₽ button; flask sits above it in the stack. */
   --v3-chest-face-height: 56px;
-  --v3-chest-height: calc(
-    var(--v3-hourglass-height) + var(--v3-chest-face-height) -
-      var(--v3-hourglass-tuck)
-  );
+  --v3-chest-height: var(--v3-chest-face-height);
   --v3-chest-top: 60px;
   --v3-chest-gap: var(--v3-stack-gap);
   --v3-root-anchor-tuck: -64px;
   /*
-   * Packed stack from floor ≈ chest-host + gap + roots + actions…
-   * Hourglass is inside chest-host (no separate timer slot).
+   * Packed stack from floor ≈ chest-host + gap + flask + roots + actions…
+   * Flask and chest are siblings (no nested hourglass).
+   * Scene lift 0: grass sits on the floor (earth fully at the bottom).
    */
-  --v2-scene-lift: 300px;
+  --v2-scene-lift: 0px;
   --v3-timer-bottom: 66px;
   padding-bottom: 4px;
 }
 
 .game-area--v2-mocks .game-tree-wrap {
-  /* Seat trunk base / root fork on the grass↔soil line (no stem above the fork) */
-  bottom: calc(var(--v2-scene-lift) - 4px);
+  /* Seat trunk base on the grass, same oval shadow language as field props */
+  bottom: calc(var(--field-iso-tree-bottom) + var(--field-world-y-shift));
 }
 
 /* Trunk graphic under root strokes so majors can cover the stump */
@@ -7725,23 +8813,14 @@ canvas {
   bottom: var(--v2-scene-lift);
   z-index: 3;
 }
-.game-area--v2-mocks .game-area-bg-bush {
-  bottom: calc(var(--v2-scene-lift) + 7px);
-  z-index: 4;
-}
 
 /*
- * Green/brown edge = bottom of this SVG = trunk↔root join.
- * Height stays 90px (matches viewBox). Bushes are unstretched sprites.
+ * Grass band on the floor. Height = --v3-ground-height (matches viewBox).
  */
 .game-area--v3-roots .game-area-bg-ground {
   bottom: var(--v3-trunk-join);
-  height: 90px;
+  height: var(--v3-ground-height, 220px);
   z-index: 3;
-}
-.game-area--v3-roots .game-area-bg-bush {
-  bottom: calc(var(--v3-trunk-join) + 7px);
-  z-index: 4;
 }
 
 .game-area--v3-roots .v2-underground-soil {
@@ -7751,13 +8830,13 @@ canvas {
 .game-area--v3-roots .game-tree-wrap {
   /* Above wrap fan — covers collar neck (top=-12); no mid-trunk “cap” */
   z-index: 5;
-  /* Stump on grass↔soil line (stage SVGs flush; no global lift) */
-  bottom: var(--v3-trunk-join);
+  left: var(--v3-tree-center);
+  bottom: calc(var(--field-iso-tree-bottom) + var(--field-world-y-shift));
 }
 
-/* Саженец — sit just on the join */
+/* Саженец — same cell seat as other stages */
 .game-area--v3-roots .game-tree-wrap[data-tree-stage="1"] {
-  bottom: calc(var(--v3-trunk-join) + 1px);
+  bottom: calc(var(--field-iso-tree-bottom) + var(--field-world-y-shift));
 }
 
 .game-area--v3-roots .game-tree-wrap .tree-wrapper,
@@ -7772,29 +8851,179 @@ canvas {
   overflow: visible;
 }
 
-/* Badge is a sibling in the wrap — restore type after stump font-size:0 */
-.game-area--v3-roots .game-tree-wrap .tree-growth-badge-host {
-  font-size: 1rem;
-  line-height: normal;
-}
-
 /*
- * Flex column under the grass: roots → timer → chest.
- * `gap` is the single source of truth (matches actions↔roots).
+ * Sky HUD: flask → energy → activity (chest only in tutorial).
+ * `gap` is the single source of truth. The row is centered as a group.
  */
-.game-area--v3-roots .v3-underground-stack {
+.game-area--v3-roots .v3-sky-row {
   position: absolute;
   left: 50%;
-  bottom: var(--v3-chest-bottom);
+  top: var(--v3-sky-top);
   transform: translateX(-50%);
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  gap: var(--v3-stack-gap);
+  width: var(--v3-sky-hud-width);
+  height: var(--v3-sky-hud-height);
+  max-width: 96%;
+  z-index: 8;
+  pointer-events: none;
+  overflow: visible;
+  box-sizing: border-box;
+  /* Recompute on this node so fill follows the inline activity rim. */
+  --v3-flask-fill: color-mix(in srgb, var(--v3-flask-rim) 42%, transparent);
+}
+
+.game-area--v3-roots .v3-sky-actions-slot {
+  position: relative;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  pointer-events: none;
+  overflow: visible;
+}
+
+.game-area--v3-roots .v3-sky-object-title {
+  position: absolute;
+  left: 50%;
+  top: 2px;
+  transform: translate(-50%, -100%);
+  z-index: 4;
   display: flex;
   flex-direction: column;
   align-items: center;
+  gap: 1px;
+  margin: 0;
+  padding: 0;
+  color: #5c3a1a;
+  font-family: var(--v3-flask-font, "Segoe UI", system-ui, sans-serif);
+  font-size: var(--v3-flask-font-size, 11px);
+  font-weight: var(--v3-flask-font-weight, 700);
+  line-height: 1.15;
+  white-space: nowrap;
+  pointer-events: none;
+  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.75);
+}
+.game-area--v3-roots .v3-sky-warehouse-fill-host {
+  position: absolute;
+  left: 50%;
+  top: 100%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  pointer-events: none;
+}
+.game-area--v3-roots .v3-sky-warehouse-fill {
+  position: relative;
+  left: auto;
+  top: auto;
+  transform: none;
+  font-variant-numeric: tabular-nums;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+.game-area--v3-roots
+  .v3-sky-object-title[data-v3-sky-warehouse-fill-on="true"]
+  .v3-sky-warehouse-fill {
+  opacity: 1;
+  visibility: visible;
+}
+.game-area--v3-roots .v3-sky-warehouse-capacity-gain-slot {
+  position: absolute;
+  left: 100%;
+  top: 50%;
+  z-index: 5;
+  margin-left: 4px;
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+.game-area--v3-roots .v3-sky-warehouse-capacity-gain {
+  color: #5c3a1a;
+}
+
+.game-area--v3-roots .v3-sky-hud-panel {
+  position: relative;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  gap: var(--v3-stack-gap);
+  width: var(--v3-sky-hud-width);
+  min-width: var(--v3-sky-hud-width);
+  max-width: var(--v3-sky-hud-width);
+  height: var(--v3-sky-hud-height);
+  min-height: var(--v3-sky-hud-height);
+  max-height: var(--v3-sky-hud-height);
+  box-sizing: border-box;
+  flex-shrink: 0;
+  overflow: visible;
+  pointer-events: none;
+  transform-origin: center center;
+}
+
+.game-area--v3-roots .v3-sky-hud-close-btn {
+  position: relative;
+  z-index: 2;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+  border: none;
+  border-radius: 6px;
+  background: var(--field-caption-bg);
+  color: #5c3a1a;
+  cursor: pointer;
+  pointer-events: auto;
+  appearance: none;
+  -webkit-appearance: none;
+  backdrop-filter: blur(4px);
+  box-shadow: none;
+}
+
+.game-area--v3-roots .v3-sky-hud-close-btn svg {
+  display: block;
+  filter: drop-shadow(0 1px 0 rgba(255, 255, 255, 0.55));
+}
+
+.game-area--v3-roots .v3-sky-hud-close-btn:active {
+  transform: scale(0.94);
+  opacity: 0.9;
+}
+
+/* Out of the HUD flex so warehouse matches the apple-tree cloud. */
+.game-area--v3-roots .v3-sky-warehouse-page-btn {
+  position: absolute;
+  left: 0;
+  top: 50%;
+  z-index: 3;
+  transform: translateY(-50%);
+}
+.game-area--v3-roots .v3-sky-warehouse-page-btn:active {
+  transform: translateY(-50%) scale(0.94);
+}
+
+.game-area--v3-roots .v3-underground-stack {
+  position: relative;
+  left: auto;
+  top: auto;
+  bottom: auto;
+  transform: none;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
   gap: var(--v3-stack-gap);
   width: max-content;
-  max-width: 92%;
-  /* Under tree stump so collar neck stays hidden; open-bottom trunk seals join */
-  z-index: 4;
+  max-width: 100%;
+  z-index: 1;
   pointer-events: none;
   overflow: visible;
   box-sizing: border-box;
@@ -7802,20 +9031,31 @@ canvas {
 
 /*
  * Eye toggle wipe layers — Framer Motion animates opacity + clip-path (2s).
- * Wrap-root fan uses a separate full-height host so the short flex column
+ * Wrap-root fan uses a separate full-height host so the short flex row
  * clip box cannot crop crowns at the trunk / activity row.
  */
 .game-area--v3-roots .v3-underground-wipe-layer {
   position: relative;
   display: flex;
-  flex-direction: column;
+  flex-direction: row;
   align-items: center;
+  justify-content: center;
   gap: var(--v3-stack-gap);
   width: max-content;
   max-width: 100%;
   z-index: 1;
-  /* Income float sits left of chest — must not be clipped by the wipe box. */
   overflow: visible;
+}
+
+/* Visual LTR: flask → energy (chest first only while tutorial shows it). */
+.game-area--v3-roots .v3-underground-wipe-layer .v3-capital-chest-host {
+  order: 1;
+}
+.game-area--v3-roots .v3-underground-wipe-layer .v3-capital-flask-host {
+  order: 2;
+}
+.game-area--v3-roots .v3-underground-wipe-layer .v3-root-anchor {
+  order: 3;
 }
 
 .game-area--v3-roots .session-actions-wipe-layer {
@@ -7831,7 +9071,7 @@ canvas {
  */
 .game-area--v3-roots .v3-underground-wrap-wipe {
   position: absolute;
-  left: 50%;
+  left: var(--v3-tree-center);
   bottom: 0;
   top: auto;
   width: min(340px, 98vw);
@@ -7856,21 +9096,39 @@ canvas {
   overflow: visible;
 }
 
-/* v3 activities: row just above the underground flex column. */
+/* v3 activities: last item in the sky row (chest → flask → energy → button). */
 .game-area--v3-roots .session-actions-wrap {
-  top: auto;
+  top: var(--v3-sky-top);
   left: 50%;
   right: auto;
-  /* Above stack: floor + chest-host (incl. hourglass) + gap + roots + actions gap */
-  bottom: calc(
-    var(--v3-chest-bottom) + var(--v3-chest-height) + var(--v3-stack-gap) +
-      var(--v3-roots-depth) + var(--v3-actions-roots-gap)
-  );
+  bottom: auto;
   transform: translateX(-50%);
   justify-content: center;
   padding: 0 8px;
   overflow: visible;
-  z-index: 6;
+  z-index: 8;
+}
+
+.game-area--v3-roots .v3-sky-row .session-actions-wrap {
+  position: relative;
+  left: auto;
+  top: auto;
+  right: auto;
+  bottom: auto;
+  transform: none;
+  padding: 0;
+  z-index: 1;
+  pointer-events: auto;
+}
+
+.game-area--v3-roots .v3-sky-row .session-actions-wrap--cleaning {
+  pointer-events: none;
+}
+
+.game-area--v3-roots .v3-sky-row .session-actions-wipe-layer {
+  width: auto;
+  flex-direction: row;
+  align-items: center;
 }
 
 .game-area--v3-roots .session-actions {
@@ -7887,6 +9145,31 @@ canvas {
 }
 
 /* v3 converge slide axis is Framer x (see careTrioConvergeAnimate). */
+
+/* One background-style puff — same box on every field object. */
+.game-area--v3-roots .v3-sky-row .v3-sky-cloud {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: calc(var(--v3-sky-hud-width) + var(--v3-sky-cloud-pad-x));
+  height: calc(var(--v3-sky-hud-height) + var(--v3-sky-cloud-pad-y));
+  z-index: 0;
+  pointer-events: none;
+  overflow: visible;
+  opacity: 0.52;
+}
+.game-area--v3-roots .v3-sky-row .v3-underground-stack,
+.game-area--v3-roots .v3-sky-row .v3-sky-actions-slot,
+.game-area--v3-roots .v3-sky-row .v3-sky-hud-panel {
+  position: relative;
+  z-index: 1;
+}
+.v3-sky-cloud-art {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
 
 .v2-underground-zone {
   position: absolute;
@@ -8045,8 +9328,8 @@ canvas {
 }
 
 /*
- * Capital face = bottom half of the lower bulb (base), not neck half.
- * Same painted width as the glass; not a wide oval pill / dome.
+ * Capital ₽ face — same cream pill as growth / apple counters,
+ * gold rim (flask capital chrome), not the hourglass bulb.
  */
 .v3-capital-badge {
   position: absolute;
@@ -8059,53 +9342,28 @@ canvas {
   user-select: none;
   cursor: pointer;
   margin: 0;
-  padding: 0;
-  border: none;
-  background: transparent;
-  box-shadow: none;
-  font: inherit;
-  appearance: none;
-  -webkit-appearance: none;
+  border: var(--v3-hourglass-rim-width, 1.05px) solid
+    var(--v3-flask-rim, #c9920a);
+  overflow: hidden;
+  max-width: 80%;
+  font-size: var(--v3-flask-font-size, 9px);
+  padding: 0.28em 0.64em;
+  min-width: 3.6em;
+  min-height: 1.65em;
   -webkit-tap-highlight-color: transparent;
+  transition: transform 0.12s ease, background 0.12s ease;
 }
-.v3-capital-badge--in-bulb {
-  display: block;
-  box-sizing: border-box;
-  /* Match rendered hourglass width (viewBox 80×140 under meet). */
-  width: var(--v3-hourglass-paint-width);
-  /* Lower-bulb base half (≈33/140 of full glass height). */
-  height: calc(var(--v3-hourglass-height) * 33 / 140);
-  max-width: none;
-  border-radius: 0;
-  overflow: visible;
-  line-height: 1.1;
-  container-type: inline-size;
-}
-.v3-capital-badge__bulb {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  display: block;
-  pointer-events: none;
-  overflow: visible;
-}
-.v3-capital-badge__shell {
-  fill: var(--field-caption-bg);
-}
-.v3-capital-badge__rim {
-  stroke: var(--v3-flask-rim, #c9920a);
-  stroke-width: var(--v3-hourglass-rim-width, 1.05px);
-  stroke-linejoin: round;
-  vector-effect: non-scaling-stroke;
+.v3-capital-badge:active {
+  transform: translate(-50%, -50%) scale(0.96);
+  background: rgba(255, 248, 236, 1);
 }
 .v3-capital-badge__fill-host {
-  position: relative;
-  width: 100%;
-  height: 100%;
+  position: absolute;
+  inset: 0;
   margin: 0;
   padding: 0;
   overflow: hidden;
+  border-radius: inherit;
   pointer-events: none;
 }
 /*
@@ -8120,21 +9378,20 @@ canvas {
   width: 100%;
   height: var(--v3-hg-fill-button, var(--v3-hg-fill, 0%));
   max-height: 100%;
-  background: var(--v3-flask-fill, rgba(201, 146, 10, 0.42));
+  background: var(
+    --v3-flask-fill,
+    color-mix(in srgb, var(--v3-flask-rim, #c9920a) 42%, transparent)
+  );
   pointer-events: none;
   transition: height 1s linear;
 }
 .v3-capital-badge__label {
-  position: absolute;
-  left: 50%;
-  top: 52%;
-  transform: translate(-50%, -50%);
+  position: relative;
   z-index: 1;
   display: inline-flex;
   align-items: baseline;
   justify-content: center;
   gap: 3px;
-  max-width: 80%;
   white-space: nowrap;
   pointer-events: none;
 }
@@ -8154,7 +9411,7 @@ button.v3-capital-badge:focus-visible {
     transform: translate(-50%, -50%) scale(1.05);
   }
 }
-/* Same family/weight as the timer; size ≤ timer, fitted to the oval. */
+/* Same family/weight as the timer; size ≤ timer. */
 .v3-capital-badge .field-caption-value,
 .v3-capital-badge .field-caption-unit {
   position: relative;
@@ -8162,12 +9419,13 @@ button.v3-capital-badge:focus-visible {
   font-family: var(--v3-flask-font, "Segoe UI", system-ui, sans-serif);
   font-size: var(
     --capital-label-fs,
-    clamp(7px, 20cqi, var(--v3-flask-font-size, 11px))
+    var(--v3-flask-font-size, 11px)
   );
   font-weight: var(--v3-flask-font-weight, 700);
   letter-spacing: 0;
   font-variant-numeric: tabular-nums;
   line-height: 1;
+  color: var(--v3-flask-ink, #c9920a);
   text-shadow: 0 1px 0 rgba(255, 255, 255, 0.55);
 }
 .v3-capital-badge .field-caption-unit {
@@ -8429,17 +9687,36 @@ button.v3-capital-badge:focus-visible {
   flex-shrink: 0;
 }
 
+.game-area--v3-roots .v3-underground-stack .v3-capital-flask-host {
+  position: relative;
+  width: var(--v3-hourglass-frame-width);
+  max-width: 100%;
+  height: var(--v3-hourglass-height);
+  z-index: 4;
+  flex-shrink: 0;
+  pointer-events: none;
+  overflow: visible;
+  box-sizing: border-box;
+  /*
+   * Laid viewBox is 168 wide; wood end-caps sit at x=15 and x=152.
+   * Negative margins eat that empty SVG so flask↔energy matches
+   * energy↔activity (--v3-stack-gap on both flex rows).
+   */
+  margin-left: calc(var(--v3-hourglass-frame-width) * -15 / 168);
+  margin-right: calc(var(--v3-hourglass-frame-width) * -16 / 168);
+}
+
 .game-area--v3-roots .v3-underground-stack .v3-capital-chest-host {
   position: relative;
   left: auto;
   bottom: auto;
   transform: none;
-  width: min(188px, 82vw);
+  width: calc(var(--v3-chest-height) * 104 / 53 * 0.78);
   max-width: 100%;
   height: var(--v3-chest-height);
   z-index: 4;
   flex-shrink: 0;
-  /* visible: income float + hourglass protrusion */
+  /* visible: income float beside the crate */
   overflow: visible;
 }
 
@@ -8447,6 +9724,9 @@ button.v3-capital-badge:focus-visible {
  * +₽ flash and click-collect coin fly: keep the capital face above the
  * tree overlay so the token cannot cover/“steal” the button.
  */
+.game-area--v3-roots
+  .v3-underground-stack
+  .v3-capital-flask-host--income-flash,
 .game-area--v3-roots
   .v3-underground-stack
   .v3-capital-chest-host--income-flash {
@@ -8458,8 +9738,8 @@ button.v3-capital-badge:focus-visible {
 }
 
 /*
- * Layers through the chest:
- *   1 mid (behind) → 2 chest body → 3 upper hourglass → 4 capital button.
+ * Flask layers: timer slot.
+ * Chest: wood + capital ₽ overlay (sibling below).
  */
 .game-area--v3-roots .v3-underground-stack .v3-capital-chest-layer--body {
   top: auto;
@@ -8480,14 +9760,14 @@ button.v3-capital-badge:focus-visible {
 }
 
 /*
- * Invisible mid flask — behind chest wood, still fills (--v3-hg-fill-mid)
- * before the upper SVG starts. No shell/rim (never meant to be seen).
+ * Mid flask join — still fills (--v3-hg-fill-mid) before the upper SVG.
+ * With bulb tuck (40/140) height is ~0; kept for sequential fill.
  */
 .game-area--v3-roots .v3-hourglass-mid {
   position: absolute;
   left: 50%;
   bottom: calc(
-    var(--v3-chest-face-height) - var(--v3-hourglass-mid-height)
+    var(--v3-hourglass-tuck) - var(--v3-hourglass-mid-height)
   );
   transform: translateX(-50%);
   width: var(--v3-hourglass-paint-width);
@@ -8505,28 +9785,26 @@ button.v3-capital-badge:focus-visible {
   width: 100%;
   height: var(--v3-hg-fill-mid, 0%);
   max-height: 100%;
-  background: var(--v3-flask-fill, rgba(201, 146, 10, 0.42));
+  background: var(
+    --v3-flask-fill,
+    color-mix(in srgb, var(--v3-flask-rim, #c9920a) 42%, transparent)
+  );
   pointer-events: none;
   transition: height 1s linear;
 }
 
 /*
- * Visible upper flask only — sits on the lid (no tucked lower bulb under wood).
- * Width ≈ capital button; not clickable (capital badge owns clicks).
+ * Visible flask — full glass, sibling above the chest.
+ * Not clickable (capital badge on the chest owns ₽ clicks).
  */
 .game-area--v3-roots .v3-capital-hourglass-slot {
   position: absolute;
   left: 50%;
-  bottom: var(--v3-chest-face-height);
-  /* Nudge down so the lid line sits flush on the chest (half rim ≈ 1.2px). */
-  --v3-hourglass-seat-nudge: 1.2px;
-  transform: translate(-50%, var(--v3-hourglass-seat-nudge));
+  top: 0;
+  bottom: auto;
+  transform: translateX(-50%);
   width: var(--v3-hourglass-paint-width);
   height: var(--v3-hourglass-upper-height);
-  /*
-   * Above the chest lid so the integrated lid-cut foot stays visible.
-   * Tiny peek below the slot for the lid-foot stroke.
-   */
   z-index: 3;
   pointer-events: none;
   display: flex;
@@ -8534,6 +9812,13 @@ button.v3-capital-badge:focus-visible {
   align-items: stretch;
   --v3-hourglass-lid-foot: calc(var(--v3-hourglass-rim-width, 1.05px) + 0.5px);
   overflow: visible;
+}
+
+.game-area--v3-roots .v3-capital-flask-host .v3-capital-hourglass-slot {
+  left: 0;
+  transform: none;
+  width: 100%;
+  height: 100%;
 }
 
 .game-area--v3-roots .v3-root-wait-timer {
@@ -8600,29 +9885,53 @@ button.v3-capital-badge:focus-visible {
   vector-effect: non-scaling-stroke;
 }
 
-/* Unified capital-gold wash — upper + mid + button, bottom → top. */
+/* Laid flask — activity wash left → right (timer bulb → energy). */
 .game-area--v3-roots .v3-root-wait-timer-capsule__fill {
-  fill: var(--v3-flask-fill, rgba(201, 146, 10, 0.42));
-  transition: y 1s linear, height 1s linear;
+  fill: var(
+    --v3-flask-fill,
+    color-mix(in srgb, var(--v3-flask-rim, #c9920a) 42%, transparent)
+  );
+  transition: x 1s linear, width 1s linear;
   pointer-events: none;
 }
 
+/* Frozen clock: no fill tween (upper SVG + chest bulb + mid). */
+.game-area--v3-roots
+  .v3-root-wait-timer--clock-held
+  .v3-root-wait-timer-capsule__fill {
+  animation: none !important;
+  transition: none !important;
+}
+.game-area--v3-roots
+  .v3-underground-wipe-layer:has(.v3-root-wait-timer--clock-held)
+  .v3-capital-badge__fill,
+.game-area--v3-roots
+  .v3-underground-wipe-layer:has(.v3-root-wait-timer--clock-held)
+  .v3-hourglass-mid__fill {
+  transition: none !important;
+}
+
 /*
- * Zap + time — optical center of the visible upper flask.
- * Slot is upper-only (height − tuck); 25% was for the old full-140 box.
+ * Laid flask: energy in the right bulb, timer in the left.
+ * Labels stay upright (they are HTML, not inside the rotated SVG).
  */
-.game-area--v3-roots .v3-root-wait-timer-upper {
+.game-area--v3-roots .v3-root-wait-timer-upper,
+.game-area--v3-roots .v3-root-wait-timer-lower {
   position: absolute;
-  left: 50%;
-  top: 44%;
+  top: 50%;
   transform: translate(-50%, -50%);
   z-index: 3;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 2px;
   pointer-events: none;
+}
+.game-area--v3-roots .v3-root-wait-timer-upper {
+  left: 70%;
+}
+.game-area--v3-roots .v3-root-wait-timer-lower {
+  left: 33%;
 }
 
 /* Upper bulb hit — opens flask income help (capital face stays separate). */
@@ -8649,7 +9958,7 @@ button.v3-capital-badge:focus-visible {
   display: flex;
   color: var(--v3-flask-ink, #c9920a);
   line-height: 0;
-  font-size: var(--capital-label-fs, var(--v3-flask-font-size, 11px));
+  font-size: var(--v3-timer-energy-icon, var(--v3-flask-font-size));
   filter: drop-shadow(0 1px 0 rgba(255, 255, 255, 0.55));
 }
 .game-area--v3-roots .v3-root-wait-timer-icon svg {
@@ -8660,10 +9969,10 @@ button.v3-capital-badge:focus-visible {
 
 .game-area--v3-roots .v3-tutorial-fast-fill-btn {
   position: absolute;
-  /* Flask top rim ≈ path y=5; right end of the lid at ~92.5% of paint width. */
-  top: 4px;
-  left: calc(50% + var(--v3-hourglass-paint-width) * 0.425);
-  transform: translate(-50%, calc(-100% + 5px));
+  /* Right plate of the laid flask (former upright top rim). */
+  top: 50%;
+  left: 96%;
+  transform: translate(-50%, -50%);
   z-index: 6;
   /* Slightly larger than .ach-fire-dot (9px); rim matches --v3-hourglass-rim-width. */
   --v3-fast-fill-size: 12px;
@@ -8738,7 +10047,7 @@ button.v3-capital-badge:focus-visible {
   position: relative;
   z-index: 1;
   font-family: var(--v3-flask-font, "Segoe UI", system-ui, sans-serif);
-  font-size: var(--capital-label-fs, var(--v3-flask-font-size, 11px));
+  font-size: var(--v3-flask-font-size, 9px);
   font-weight: var(--v3-flask-font-weight, 700);
   color: var(--v3-flask-ink, #c9920a);
   letter-spacing: 0;
@@ -8746,6 +10055,11 @@ button.v3-capital-badge:focus-visible {
   line-height: 1;
   text-shadow: 0 1px 0 rgba(255, 255, 255, 0.55);
   pointer-events: none;
+}
+
+.game-area--v3-roots .v3-root-wait-timer-capsule__time[data-timer-hours="true"] {
+  font-size: calc(var(--v3-flask-font-size, 9px) * 0.82);
+  letter-spacing: -0.04em;
 }
 
 .game-area--v3-roots .v3-root-wait-timer--pulse .v3-root-wait-timer-capsule__fill {
@@ -8758,23 +10072,24 @@ button.v3-capital-badge:focus-visible {
 }
 
 .game-area--v3-roots .v3-root-wait-timer--frozen .v3-root-wait-timer-hourglass__shell {
-  fill: #cdc7bf;
+  /* Empty glass stays flask-cream, same as gold / red. Rim + sand stay grey. */
+  fill: #fff8ec;
 }
 
 .game-area--v3-roots .v3-root-wait-timer--frozen .v3-root-wait-timer-hourglass__rim,
 .game-area--v3-roots .v3-root-wait-timer--frozen .v3-root-wait-timer-hourglass__lid-foot {
-  stroke: #8a847c;
+  stroke: var(--v3-flask-rim, #44403c);
 }
 
 .game-area--v3-roots .v3-root-wait-timer--frozen .v3-root-wait-timer-icon,
 .game-area--v3-roots .v3-root-wait-timer--frozen .v3-root-wait-timer-capsule__time {
-  color: #6b6560;
+  color: var(--v3-flask-ink, #44403c);
   filter: none;
   text-shadow: none;
 }
 
 .game-area--v3-roots .v3-root-wait-timer--frozen .v3-root-wait-timer-capsule__fill {
-  fill: rgba(138, 132, 124, 0.4);
+  fill: var(--v3-flask-fill);
   animation: none !important;
   transition: none !important;
 }
@@ -8784,85 +10099,80 @@ button.v3-capital-badge:focus-visible {
  * than `.game-area--v3-roots` gold defaults). Clock hold stays on
  * `.v3-root-wait-timer--frozen` (cleaning only).
  */
+.game-area--v3-roots .v3-capital-flask-host--no-capital,
 .game-area--v3-roots .v3-capital-chest-host--no-capital {
   --v3-flask-capital: #b4533a;
   --v3-flask-rim: #b4533a;
   --v3-flask-ink: #9f3d2a;
-  --v3-flask-fill: rgba(180, 83, 58, 0.42);
+  --v3-flask-fill: color-mix(in srgb, var(--v3-flask-rim) 42%, transparent);
 }
 
-.game-area--v3-roots .v3-capital-chest-host--no-capital .v3-root-wait-timer-hourglass__rim,
-.game-area--v3-roots .v3-capital-chest-host--no-capital .v3-root-wait-timer-hourglass__lid-foot {
+.game-area--v3-roots .v3-capital-flask-host--no-capital .v3-root-wait-timer-hourglass__rim,
+.game-area--v3-roots .v3-capital-flask-host--no-capital .v3-root-wait-timer-hourglass__lid-foot {
   stroke: var(--v3-flask-rim);
 }
 
-.game-area--v3-roots .v3-capital-chest-host--no-capital .v3-root-wait-timer-icon,
-.game-area--v3-roots .v3-capital-chest-host--no-capital .v3-root-wait-timer-capsule__time {
+.game-area--v3-roots .v3-capital-flask-host--no-capital .v3-root-wait-timer-icon,
+.game-area--v3-roots .v3-capital-flask-host--no-capital .v3-root-wait-timer-capsule__time {
   color: var(--v3-flask-ink);
 }
 
-.game-area--v3-roots .v3-capital-chest-host--no-capital .v3-root-wait-timer-capsule__fill {
+.game-area--v3-roots .v3-capital-flask-host--no-capital .v3-root-wait-timer-capsule__fill {
   fill: var(--v3-flask-fill);
 }
 
+.game-area--v3-roots .v3-capital-flask-host--no-capital .v3-capital-badge,
 .game-area--v3-roots .v3-capital-chest-host--no-capital .v3-capital-badge {
   color: var(--v3-flask-ink);
 }
 
+.game-area--v3-roots .v3-capital-flask-host--metelka-frozen,
 .game-area--v3-roots .v3-capital-chest-host--metelka-frozen {
-  --v3-flask-capital: #8a847c;
-  --v3-flask-rim: #8a847c;
-  --v3-flask-ink: #6b6560;
-  --v3-flask-fill: rgba(138, 132, 124, 0.4);
+  --v3-flask-capital: #44403c;
+  --v3-flask-rim: #44403c;
+  --v3-flask-ink: #44403c;
+  --v3-flask-fill: color-mix(in srgb, var(--v3-flask-rim) 42%, transparent);
 }
 
 .game-area--v3-roots
-  .v3-capital-chest-host--metelka-frozen
+  .v3-capital-flask-host--metelka-frozen
   .v3-root-wait-timer-hourglass__shell {
-  fill: #cdc7bf;
+  fill: #fff8ec;
 }
 .game-area--v3-roots
-  .v3-capital-chest-host--metelka-frozen
+  .v3-capital-flask-host--metelka-frozen
   .v3-root-wait-timer-hourglass__rim,
 .game-area--v3-roots
-  .v3-capital-chest-host--metelka-frozen
+  .v3-capital-flask-host--metelka-frozen
   .v3-root-wait-timer-hourglass__lid-foot {
   stroke: var(--v3-flask-rim);
 }
 .game-area--v3-roots
-  .v3-capital-chest-host--metelka-frozen
+  .v3-capital-flask-host--metelka-frozen
   .v3-root-wait-timer-icon,
 .game-area--v3-roots
-  .v3-capital-chest-host--metelka-frozen
+  .v3-capital-flask-host--metelka-frozen
   .v3-root-wait-timer-capsule__time {
   color: var(--v3-flask-ink);
   filter: none;
   text-shadow: none;
 }
 .game-area--v3-roots
-  .v3-capital-chest-host--metelka-frozen
+  .v3-capital-flask-host--metelka-frozen
   .v3-root-wait-timer-capsule__fill {
   fill: var(--v3-flask-fill);
 }
 
 /*
  * Capital badge is a sibling of the timer (not inside --frozen).
- * Host flag greys capital ink / bulb to match the flask during Metelka.
+ * Host flag greys capital ink / rim to match the flask during Metelka.
  */
 .game-area--v3-roots .v3-capital-chest-host--metelka-frozen .v3-capital-badge {
   color: var(--v3-flask-ink);
+  border-color: var(--v3-flask-rim);
+  background: #cdc7bf;
   cursor: default;
   pointer-events: none;
-}
-.game-area--v3-roots
-  .v3-capital-chest-host--metelka-frozen
-  .v3-capital-badge__shell {
-  fill: #cdc7bf;
-}
-.game-area--v3-roots
-  .v3-capital-chest-host--metelka-frozen
-  .v3-capital-badge__rim {
-  stroke: var(--v3-flask-rim);
 }
 .game-area--v3-roots
   .v3-capital-chest-host--metelka-frozen
@@ -8964,15 +10274,18 @@ button.v3-capital-badge:focus-visible {
   position: relative;
   display: flex;
   flex-direction: row;
-  /* Compact trio: equal fixed gap between stems; centered, not stretched. */
-  align-items: flex-start;
+  align-items: center;
   justify-content: center;
-  gap: 10px;
+  gap: var(--v3-stack-gap, 6px);
   width: fit-content;
   height: 100%;
   box-sizing: border-box;
   padding: 0;
   margin: 0 auto;
+}
+/* Warehouse: one fertilizer stem — same centered slot as Dvorishche / Metelka. */
+.v3-root-system--solo .v3-root-system-row {
+  justify-content: center;
 }
 
 .v3-root {
@@ -8980,19 +10293,14 @@ button.v3-capital-badge:focus-visible {
   top: auto;
   left: auto;
   display: flex;
-  flex-direction: column;
+  flex-direction: row;
   align-items: center;
-  /* Collect `+X с` floater rises above the stem — must not clip. */
   overflow: visible;
   flex: 0 0 auto;
-  /*
-   * Hit target stays 52px; negative margin cancels side dead-space so flex `gap`
-   * is measured between the 22px stems (~10px edge-to-edge), not 52px boxes.
-   * No vertical padding — column height must match --v3-roots-depth (83px).
-   */
-  width: 52px;
-  margin: 0 -15px;
-  padding: 0 8px;
+  width: auto;
+  height: var(--action-btn-size, 46px);
+  margin: 0;
+  padding: 0;
   box-sizing: border-box;
   border: none;
   background: transparent;
@@ -9000,6 +10308,9 @@ button.v3-capital-badge:focus-visible {
   color: inherit;
   appearance: none;
   -webkit-appearance: none;
+  /* Cream shell — same as an inactive unfilled activity button. */
+  --v3-shell: var(--field-caption-bg);
+  --v3-shell-empty: var(--field-caption-bg);
 }
 
 .v3-root:focus {
@@ -9105,15 +10416,14 @@ button.v3-capital-badge:focus-visible {
   position: relative;
   display: flex;
   /*
-   * Bottom-up fill (visual only): logical seg0 fills first and must sit at the
-   * underground tip. column-reverse keeps DOM indices 0→4 but paints tip→crown.
-   * Roots still hang from the grass line (anchor), not “pillars growing up”.
-   * Natural height = 5×15 + 4×2 = 83px (= --v3-roots-depth).
+   * Left→right fill: logical seg0 fills first (left cell).
+   * Cells are tall (activity-button height) and narrow.
    */
-  flex-direction: column-reverse;
+  flex-direction: row;
   align-items: center;
   gap: 2px;
-  width: 22px;
+  width: auto;
+  height: var(--action-btn-size, 46px);
   overflow: visible;
 }
 
@@ -9142,27 +10452,27 @@ button.v3-capital-badge:focus-visible {
 .v3-root-segment {
   position: relative;
   flex: 0 0 auto;
-  height: 15px;
-  width: 22px;
+  width: 15px;
+  height: var(--action-btn-size, 46px);
   box-sizing: border-box;
   border-radius: 5px;
-  /* Cream shell + thin flask/activity rim (~1.05). */
+  /* Default = unfilled activity button; fill states swap in --ac. */
   background: var(--v3-shell, var(--field-caption-bg));
-  border: var(--v3-care-rim-width, 1.05px) solid #5c3a1a;
-  color: #5c3a1a;
+  border: var(--v3-care-rim-width, 1.05px) solid
+    var(--v3-activity-idle-rim, rgba(70, 55, 40, 0.18));
+  color: var(--v3-activity-idle-ink, rgba(70, 55, 40, 0.38));
+  backdrop-filter: blur(4px);
   overflow: hidden;
   box-shadow: none;
   /* States must not resize segments (no layout shift). */
 }
 
 /*
- * Unified shell for all three roots (former fertilizer earth tone).
- * Empty / partial shells match; only energy fill amount differs.
+ * Same cream as .action-btn-bank (inactive, unfilled).
  */
 .v3-root--water,
 .v3-root--sun,
 .v3-root--fertilizer {
-  /* Match .field-caption-badge / activity button cream fill */
   --v3-shell: var(--field-caption-bg);
   --v3-shell-empty: var(--field-caption-bg);
 }
@@ -9172,20 +10482,15 @@ button.v3-capital-badge:focus-visible {
     --v3-chest-bottom: 4px;
     --v3-chest-face-height: 52px;
     --v3-hourglass-width: 70%;
-    --v3-hourglass-height: 104px;
-    --v3-hourglass-tuck: 42px;
+    --v3-hourglass-tuck: 0px;
     --v3-chest-top: 56px;
-    --v2-scene-lift: 292px;
+    --v2-scene-lift: 0px;
     --v3-timer-bottom: 62px;
   }
 
   .game-area .v3-root-anchor {
     width: fit-content;
     max-width: 90%;
-  }
-
-  .v3-root-system-row {
-    gap: 10px;
   }
 }
 
@@ -9198,24 +10503,15 @@ button.v3-capital-badge:focus-visible {
     --v3-chest-bottom: 2px;
     --v3-chest-face-height: 50px;
     --v3-hourglass-width: 68%;
-    --v3-hourglass-height: 96px;
-    --v3-hourglass-tuck: 40px;
+    --v3-hourglass-tuck: 0px;
     --v3-chest-top: 52px;
-    --v2-scene-lift: 280px;
+    --v2-scene-lift: 0px;
     --v3-timer-bottom: 58px;
   }
 
   .game-area .v3-root-anchor {
     width: fit-content;
     max-width: 88%;
-  }
-
-  .v3-root-system-row {
-    gap: 8px;
-  }
-
-  .v3-root {
-    margin: 0 -14px;
   }
 
   .game-area .v3-capital-chest-host {
@@ -9228,22 +10524,23 @@ button.v3-capital-badge:focus-visible {
 }
 
 .v3-root-segment--empty {
+  /* Same cream + muted rim/ink as .action-btn-bank--v3-locked. */
   background: var(--v3-shell-empty, var(--v3-shell, var(--field-caption-bg)));
-  border-color: rgba(92, 58, 26, 0.28);
-  color: rgba(92, 58, 26, 0.28);
+  border-color: var(--v3-activity-idle-rim, rgba(70, 55, 40, 0.18));
+  color: var(--v3-activity-idle-ink, rgba(70, 55, 40, 0.38));
 }
 
 .v3-root-segment--partial,
 .v3-root-segment--full {
-  /* Timer / activity model: cream shell + opaque --ac rim; glyph = rim. */
+  /* Cream shell + opaque --ac rim — same as the unfilled activity button. */
   background: var(--v3-shell, var(--field-caption-bg));
-  border-color: var(--v3-seg-color, rgba(70, 55, 40, 0.18));
-  color: var(--v3-seg-color, rgba(70, 55, 40, 0.18));
+  border-color: var(--v3-seg-color, var(--ac, rgba(70, 55, 40, 0.18)));
+  color: var(--v3-seg-color, var(--ac, rgba(70, 55, 40, 0.18)));
 }
 
 /*
  * Energy fill: floor-anchored; height = --v3-seg-fill.
- * Light wash (not rim RGB) — same contrast as activity buttons / wait timer.
+ * Same interior wash as the activity button fill.
  */
 .v3-root-segment--partial::after,
 .v3-root-segment--full::after {
@@ -9273,9 +10570,9 @@ button.v3-capital-badge:focus-visible {
   transition: none;
 }
 
-/* empty — muted idle shell, no motion */
+/* empty — same cream idle as an unfilled activity button, no extra dim */
 .v3-root--empty {
-  opacity: 0.92;
+  opacity: 1;
 }
 
 /* accumulating — calm fill, no blink */
@@ -9502,7 +10799,7 @@ button.v3-capital-badge:focus-visible {
 .v3-transfer-flight-layer {
   position: absolute;
   inset: 0;
-  z-index: 70;
+  z-index: 90;
   pointer-events: none;
   overflow: visible;
 }
@@ -9719,7 +11016,10 @@ button.v3-capital-badge:focus-visible {
   width: 100%;
   height: 0;
   /* Light wash under opaque --ac rim (timer: mint 0.5 under #166534). */
-  background: var(--v3-act-reserve-color, rgba(134, 239, 172, 0.5));
+  background: var(
+    --ac-wash,
+    var(--v3-act-reserve-color, rgba(134, 239, 172, 0.5))
+  );
   pointer-events: none;
   z-index: 0;
   border-radius: 0;
@@ -9820,12 +11120,19 @@ button.v3-capital-badge:focus-visible {
   align-items: center;
 }
 
-/* v3 horizontal trio: ghost | shovel | ghost — slot spans the full row width. */
+/* v3: keep trio width for converge, but pin the idle button to the left
+ * so chest → flask → energy → button share one visual gap. */
 .game-area--v3-roots .session-actions-care-shovel-slot {
   width: auto;
   min-width: calc(
     var(--action-btn-size, 46px) * 3 + var(--v3-actions-btn-gap, 6px) * 2
   );
+  align-items: flex-start;
+}
+
+.game-area--v3-roots .session-actions--converging .action-buttons-row--converging,
+.game-area--v3-roots .session-actions--diverging .action-buttons-row--diverging {
+  left: calc(var(--action-btn-size, 46px) / 2);
 }
 
 .v3-activity-preview-status {

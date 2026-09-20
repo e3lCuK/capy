@@ -17,6 +17,7 @@ import {
   type RootKind,
 } from "./economy-v3-roots";
 import type { EconomyV3DbClient } from "./economy-v3-roots-settle";
+import { farmCapitalObjectForActivityKind } from "./economy-v3-farm-capital";
 
 export class EconomyV3CareAcknowledgeError extends Error {
   readonly status: number;
@@ -132,17 +133,21 @@ export async function acknowledgeEconomyV3CareActivity(
       );
     }
 
+    const incomeObject =
+      farmCapitalObjectForActivityKind(acked.activity) ?? "tree";
     await client.query(
       `UPDATE game_state
-       SET v3_care_activity_kind = NULL,
+       SET pending_income_object = COALESCE(pending_income_object, $2),
+           v3_care_activity_kind = NULL,
            v3_care_activity_preset_seconds = NULL,
            v3_care_activity_started_at = NULL,
            v3_care_activity_finished_at = NULL,
            v3_care_activity_status = NULL,
            v3_care_activity_skill = NULL,
+           v3_care_activity_energy_snapshot = NULL,
            updated_at = NOW()
        WHERE user_id = $1`,
-      [String(userId)],
+      [String(userId), incomeObject],
     );
 
     locked.v3_care_activity_kind = null;
@@ -151,6 +156,7 @@ export async function acknowledgeEconomyV3CareActivity(
     locked.v3_care_activity_finished_at = null;
     locked.v3_care_activity_status = null;
     locked.v3_care_activity_skill = null;
+    locked.v3_care_activity_energy_snapshot = null;
 
     await client.query("COMMIT");
 

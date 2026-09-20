@@ -158,10 +158,13 @@ describe("v3 wait timer full chain", () => {
     expect(pageSrc).toContain("v3Roots={game.v3Roots}");
     expect(pageSrc).toContain("nowMs={now}");
     expect(pageSrc).toContain("tutorialDone={tutorialDone}");
-    expect(pageSrc).toContain("v3-capital-chest-host--with-hourglass");
-    expect(pageSrc).toContain("onCapitalClick=");
-    expect(pageSrc).toContain("setShowDepositInfo(true)");
-    expect(pageSrc).toContain("financialMode={excessUiGrey}");
+    expect(pageSrc).toContain("v3-capital-flask-host");
+    expect(pageSrc).not.toContain("v3-capital-chest-host--with-hourglass");
+    expect(pageSrc).toContain("showSkyChest");
+    expect(pageSrc).toContain("setShowDepositInfo");
+    expect(pageSrc).toContain("financialMode={flaskGrey}");
+    expect(pageSrc).toContain("excessElapsedMs={excessLiveElapsedMs}");
+    expect(pageSrc).toContain("dvorishcheGreyFlaskMinting");
   });
 
   it("4–5. accumulating → countdown MM:SS; not null", () => {
@@ -658,16 +661,16 @@ describe("v3 wait timer full chain", () => {
     expect(afterF5?.deadlineAtMs).toBe(deadline);
   });
 
-  it("11–13. CSS capital-hourglass in chest; responsive tokens; tutorial SQL cast", () => {
+  it("11–13. CSS capital flask + chest siblings; responsive tokens; tutorial SQL cast", () => {
     expect(cssSrc).toContain("--v3-stack-gap");
     expect(cssSrc).toContain("v3-capital-hourglass-slot");
     expect(cssSrc).toMatch(
       /\.game-area--v3-roots \.v3-capital-hourglass-slot\s*\{[\s\S]*?z-index:\s*3/,
     );
     expect(cssSrc).toMatch(
-      /\.game-area--v3-roots\s*\{[\s\S]*?--v3-roots-depth:\s*83px/,
+      /\.game-area--v3-roots\s*\{[\s\S]*?--v3-roots-depth:\s*var\(--action-btn-size\)/,
     );
-    expect(cssSrc).toContain("--v3-stack-gap: 6px");
+    expect(cssSrc).toContain("--v3-stack-gap: 3px");
     expect(cssSrc).toContain("v3-underground-stack");
     expect(tutorialSql).toContain("v3_generation_anchor_at = $3");
     expect(compSrc).toContain("useMemo");

@@ -1,8 +1,9 @@
 /**
- * Economy v3 hourglass = three stacked fill segments (bottom → top):
+ * Economy v3 hourglass = three stacked fill segments along the long axis
+ * (left → right on the laid flask: timer bulb → energy):
  *   1. capital button bulb
- *   2. mid (behind chest, invisible)
- *   3. visible upper SVG
+ *   2. mid join above the bulb
+ *   3. visible flask SVG
  *
  * Global barProgress fills them sequentially, not in parallel.
  */
@@ -16,7 +17,7 @@ export const V3_HG_BUTTON_BOTTOM = V3_HG_BUTTON_TOP + V3_HG_BUTTON_H;
 export type V3HourglassSegmentFills = {
   /** 0..1 fill of the capital button bulb */
   button: number;
-  /** 0..1 fill of the invisible mid segment behind the chest */
+  /** 0..1 fill of the mid join above the capital bulb */
   mid: number;
   /** 0..1 fill of the visible upper SVG */
   upper: number;

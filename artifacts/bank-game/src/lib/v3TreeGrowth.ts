@@ -2,7 +2,7 @@
  * Client mirror of api-server economy-v3-tree-growth SoT.
  * Used for Care growth-timer / +N мм when the claim payload lags (stale dist).
  *
- *   Growth_mm = T × Skill × Care × LongCare
+ *   Growth_mm = T_sun × Skill_sun × C(T_sun) × LongCare
  */
 
 export const V3_TREE_GROWTH_PRESET_MIN = 5;
@@ -54,22 +54,11 @@ export function computeEconomyV3TreeGrowth(input: {
   fertilizer: { presetSeconds: number; skill: number };
   longCareCycles?: number;
 }): { awardedMm: number } {
-  const tw = clampPresetSeconds(input.water.presetSeconds);
   const ts = clampPresetSeconds(input.sun.presetSeconds);
-  const tf = clampPresetSeconds(input.fertilizer.presetSeconds);
-  const skill =
-    (coerceV3CareSkill(input.water.skill) +
-      coerceV3CareSkill(input.sun.skill) +
-      coerceV3CareSkill(input.fertilizer.skill)) /
-    3;
-  const care =
-    (computeCareCoeffForPreset(tw) +
-      computeCareCoeffForPreset(ts) +
-      computeCareCoeffForPreset(tf)) /
-    3;
+  const skill = coerceV3CareSkill(input.sun.skill);
+  const care = computeCareCoeffForPreset(ts);
   const longCare = computeLongCare(input.longCareCycles ?? 0);
-  const growthMm = (tw + ts + tf) * skill * care * longCare;
-  // Skill 0: still award 1 mm for a completed Care trio (participation).
+  const growthMm = ts * skill * care * longCare;
   const awardedMm =
     Number.isFinite(growthMm) && growthMm > 0
       ? Math.floor(growthMm)
@@ -77,4 +66,12 @@ export function computeEconomyV3TreeGrowth(input: {
         ? 1
         : 0;
   return { awardedMm };
+}
+
+/** Red apples from sun skill: ≥90% → 3, ≥70% → 2, else 1. */
+export function computeEconomyV3SunApples(skill: number): number {
+  const pct = Math.round(coerceV3CareSkill(skill) * 100);
+  if (pct >= 90) return 3;
+  if (pct >= 70) return 2;
+  return 1;
 }

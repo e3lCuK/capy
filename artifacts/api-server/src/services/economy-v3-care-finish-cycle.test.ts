@@ -122,8 +122,8 @@ describe("finishEconomyV3CareCycle", () => {
     const first = await finishEconomyV3CareCycle("42", NOW + 10);
     expect(first.finished).toBe(true);
     expect(first.alreadyFinished).toBe(false);
-    expect(first.totalPresetSeconds).toBe(18);
-    expect(first.averageSkill).toBeCloseTo((0.2 + 0.5 + 0.9) / 3, 10);
+    expect(first.totalPresetSeconds).toBe(5);
+    expect(first.averageSkill).toBeCloseTo(0.5, 10);
     expect(first.v3Roots.careCycle.status).toBe("finished");
     expect(first.v3Roots.careCycle.finishedAt).toBe(
       new Date(NOW + 10).toISOString(),
@@ -135,7 +135,7 @@ describe("finishEconomyV3CareCycle", () => {
 
     const second = await finishEconomyV3CareCycle("42", NOW + 99);
     expect(second.alreadyFinished).toBe(true);
-    expect(second.totalPresetSeconds).toBe(18);
+    expect(second.totalPresetSeconds).toBe(5);
     expect(second.v3Roots.careCycle.finishedAt).toBe(
       new Date(NOW + 10).toISOString(),
     );

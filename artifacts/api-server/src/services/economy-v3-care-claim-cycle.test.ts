@@ -45,6 +45,9 @@ function finishedTrioState(overrides: Record<string, unknown> = {}) {
     total_apples: 7,
     tree_growth_mm: 40,
     tree_growth_remainder: 0,
+    tree_stage: 1,
+    apple_progress: 0,
+    v3_care_sun_session_stage: 1,
     v3_long_care_cycles: 0,
     v3_root_water_seconds: 3,
     v3_root_sun_seconds: 4,
@@ -249,14 +252,21 @@ describe("claimEconomyV3CareCycle", () => {
         // $10 is BIGINT ms — must not share the TIMESTAMP bind ($4).
         state.v2_income_anchor_at = Number(params?.[9]);
         state.v2_ordinary_income_elapsed_ms = 0;
-        state.tree_growth_mm = Number(params?.[10]);
-        state.tree_growth_remainder = Number(params?.[11]);
-        state.v3_long_care_cycles = Number(params?.[12]);
+        state.total_apples = Number(params?.[10]);
+        state.apple_progress = Number(params?.[11]);
+        state.tree_stage = Number(params?.[12]);
+        state.v3_long_care_cycles = Number(params?.[13]);
+        state.tree_growth_mm = Number(params?.[14]);
+        state.tree_growth_remainder = Number(params?.[15]);
         expect(params?.[3]).toBeInstanceOf(Date);
         expect(typeof params?.[9]).toBe("number");
         expect(String(text)).toMatch(/v2_income_anchor_at\s*=\s*\$10/);
-        expect(String(text)).toMatch(/tree_growth_mm\s*=\s*\$11/);
-        expect(String(text)).toMatch(/v3_long_care_cycles\s*=\s*\$13/);
+        expect(String(text)).toMatch(/total_apples\s*=\s*\$11/);
+        expect(String(text)).toMatch(/apple_progress\s*=\s*\$12/);
+        expect(String(text)).toMatch(/tree_stage\s*=\s*\$13/);
+        expect(String(text)).toMatch(/v3_long_care_cycles\s*=\s*\$14/);
+        expect(String(text)).toMatch(/tree_growth_mm\s*=\s*\$15/);
+        expect(String(text)).toMatch(/tree_growth_remainder\s*=\s*\$16/);
         expect(String(text)).not.toMatch(/pending_base_reward/);
         return { rows: [] };
       }
@@ -279,10 +289,14 @@ describe("claimEconomyV3CareCycle", () => {
     expect(first.pendingBaseReward).toBe(2);
     expect(first.pendingBonusReward).toBe(1);
     expect(first.totalApples).toBe(7);
+    expect(first.apples).toBe(0);
+    expect(first.appleProgress).toBeCloseTo(expectedPreview.appleProgressAfter, 8);
     expect(first.treeGrowth).toBe(expectedPreview.treeGrowth);
     expect(first.treeGrowthMm).toBe(40 + expectedPreview.treeGrowth);
+    expect(first.treeStage).toBe(first.treeGrowthMm >= 50 ? 2 : 1);
     expect(state.total_apples).toBe(7);
     expect(state.tree_growth_mm).toBe(40 + expectedPreview.treeGrowth);
+    expect(state.apple_progress).toBeCloseTo(expectedPreview.appleProgressAfter, 8);
     expect(state.v3_long_care_cycles).toBe(1);
     expect(first.v3Roots.careCycle.claim.claimed).toBe(true);
     expect(first.v3Roots.careCycle.claim.xp).toBe(expectedPreview.xp);
@@ -311,6 +325,137 @@ describe("claimEconomyV3CareCycle", () => {
     expect(p2.alreadyClaimed).toBe(true);
     expect(awardUpdates).toBe(1);
     expect(state.player_xp).toBe(100 + expectedPreview.xp);
+  });
+
+  it("credits whole apples + leftover on claim; freezes session stage", async () => {
+    process.env.ENABLE_ECONOMY_V3_ROOTS = "true";
+    const state = finishedTrioState({
+      tree_stage: 5,
+      v3_care_sun_session_stage: 3,
+      apple_progress: 40,
+      v3_care_cycle_sun_preset_seconds: 25,
+      v3_care_cycle_sun_skill: 0.9,
+    });
+    poolConnectMock.mockResolvedValue({
+      query: clientQueryMock,
+      release: vi.fn(),
+    });
+    clientQueryMock.mockImplementation(async (text: string, params?: unknown[]) => {
+      if (String(text).includes("BEGIN") || String(text).includes("COMMIT")) {
+        return { rows: [] };
+      }
+      if (String(text).includes("SELECT active_balance")) {
+        return { rows: [{ active_balance: "100000" }] };
+      }
+      if (String(text).includes("FOR UPDATE")) {
+        return { rows: [{ ...state }] };
+      }
+      if (
+        String(text).includes("UPDATE game_state") &&
+        String(text).includes("v3_care_cycle_claimed_at")
+      ) {
+        state.total_apples = Number(params?.[10]);
+        state.apple_progress = Number(params?.[11]);
+        state.tree_stage = Number(params?.[12]);
+        state.tree_growth_mm = Number(params?.[14]);
+        return { rows: [] };
+      }
+      return { rows: [] };
+    });
+
+    const first = await claimEconomyV3CareCycle("42", NOW);
+    expect(first.apples).toBe(3);
+    expect(first.totalApples).toBe(10);
+    expect(first.appleProgress).toBeCloseTo(40, 8);
+    expect(first.treeStage).toBe(first.treeGrowthMm >= 50 ? 2 : 1);
+    expect(state.total_apples).toBe(10);
+    expect(state.apple_progress).toBeCloseTo(40, 8);
+    expect(state.tree_growth_mm).toBeGreaterThan(40);
+  });
+
+  it("persists mm and promotes stage when growth crosses 50 мм", async () => {
+    process.env.ENABLE_ECONOMY_V3_ROOTS = "true";
+    const state = finishedTrioState({
+      tree_growth_mm: 45,
+      tree_stage: 1,
+    });
+    poolConnectMock.mockResolvedValue({
+      query: clientQueryMock,
+      release: vi.fn(),
+    });
+    clientQueryMock.mockImplementation(async (text: string, params?: unknown[]) => {
+      if (String(text).includes("BEGIN") || String(text).includes("COMMIT")) {
+        return { rows: [] };
+      }
+      if (String(text).includes("SELECT active_balance")) {
+        return { rows: [{ active_balance: "100000" }] };
+      }
+      if (String(text).includes("FOR UPDATE")) {
+        return { rows: [{ ...state }] };
+      }
+      if (
+        String(text).includes("UPDATE game_state") &&
+        String(text).includes("v3_care_cycle_claimed_at")
+      ) {
+        state.tree_stage = Number(params?.[12]);
+        state.tree_growth_mm = Number(params?.[14]);
+        return { rows: [] };
+      }
+      return { rows: [] };
+    });
+
+    const first = await claimEconomyV3CareCycle("42", NOW);
+    expect(first.treeGrowth).toBeGreaterThan(0);
+    expect(first.treeGrowthMm).toBe(45 + first.treeGrowth);
+    expect(first.treeGrowthMm).toBeGreaterThanOrEqual(50);
+    expect(first.treeStage).toBe(2);
+    expect(state.tree_growth_mm).toBe(first.treeGrowthMm);
+    expect(state.tree_stage).toBe(2);
+  });
+
+  it("26. overflowing apples are destroyed; used never exceeds warehouse capacity", async () => {
+    process.env.ENABLE_ECONOMY_V3_ROOTS = "true";
+    const state = finishedTrioState({
+      tree_stage: 5,
+      v3_care_sun_session_stage: 3,
+      apple_progress: 0,
+      total_apples: 9,
+      warehouse_capacity: 10,
+      warehouse_juice: 0,
+      v3_care_cycle_sun_preset_seconds: 25,
+      v3_care_cycle_sun_skill: 0.9,
+    });
+    poolConnectMock.mockResolvedValue({
+      query: clientQueryMock,
+      release: vi.fn(),
+    });
+    clientQueryMock.mockImplementation(async (text: string, params?: unknown[]) => {
+      if (String(text).includes("BEGIN") || String(text).includes("COMMIT")) {
+        return { rows: [] };
+      }
+      if (String(text).includes("SELECT active_balance")) {
+        return { rows: [{ active_balance: "100000" }] };
+      }
+      if (String(text).includes("FOR UPDATE")) {
+        return { rows: [{ ...state }] };
+      }
+      if (
+        String(text).includes("UPDATE game_state") &&
+        String(text).includes("v3_care_cycle_claimed_at")
+      ) {
+        state.total_apples = Number(params?.[10]);
+        state.apple_progress = Number(params?.[11]);
+        return { rows: [] };
+      }
+      return { rows: [] };
+    });
+
+    const first = await claimEconomyV3CareCycle("42", NOW);
+    expect(first.apples).toBe(1);
+    expect(first.totalApples).toBe(10);
+    expect(first.warehouse.used).toBe(10);
+    expect(first.warehouse.used).toBeLessThanOrEqual(first.warehouse.capacity);
+    expect(first.warehouse.apples).toBe(10);
   });
 
   it("claim before finish / pending session / missing skill → 409", async () => {
@@ -375,7 +520,7 @@ describe("claimEconomyV3CareCycle", () => {
         return {
           rows: [
             finishedTrioState({
-              v3_care_cycle_water_skill: null,
+              v3_care_cycle_sun_skill: null,
             }),
           ],
         };

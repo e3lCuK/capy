@@ -1,5 +1,6 @@
 /**
- * Persist Economy v3 round-robin root generation + insurance auto-transfer.
+ * Persist Economy v3 round-robin root generation.
+ * Insurance deadline thaws transfer-freeze; cell energy is never auto-collected.
  * When all activity reserves are full, diverts generation into the existing
  * v2 excess ledger (v2_excess_seconds / elapsed / base_income).
  * Does not mutate Metelka session columns or Care.
@@ -11,6 +12,11 @@ import {
   isEconomyV2TutorialActive,
   type EconomyV2DbClient,
 } from "./economy-v2-energy-settle";
+import {
+  farmCapitalTotal,
+  farmRootCapitals,
+  loadFarmCapitalForUser,
+} from "./economy-v3-farm-capital";
 import {
   buildEconomyV2ExcessFromRow,
   isExcessAvailable,
@@ -29,7 +35,6 @@ import {
 } from "./economy-v3-effective-capacity";
 import { isEconomyV3RootsEnabled } from "./economy-v3-feature";
 import {
-  autoTransferEconomyV3RemainingPure,
   buildEconomyV3RootsPublicState,
   clampReserveSeconds,
   clampRootSeconds,
@@ -41,14 +46,16 @@ import {
   parseNullableTimestampMs,
   parseV3CareCycleStatus,
   settleEconomyV3Roots,
-  toEconomyV3AutoTransferPublic,
-  validateRootKind,
   type EconomyV3AutoTransferPublic,
+  type EconomyV3RootCapitals,
   type EconomyV3RootsPublicState,
   type EconomyV3RootsRow,
   type SettleEconomyV3RootsResult,
 } from "./economy-v3-roots";
 import { isV3CareCycleHoldingExcess } from "./economy-v3-excess-gate";
+import {
+  alignEnergyOriginLocation,
+} from "./economy-v3-energy-origin";
 import {
   advanceV3MetelkaCycleFlags,
   computeV3RootsFull,
@@ -69,7 +76,7 @@ export type PersistedEconomyV3ExcessLedger = {
 
 export type PersistedEconomyV3Roots = SettleEconomyV3RootsResult & {
   snapshot: EconomyV3RootsPublicState;
-  /** Present only when this settle request applied insurance auto-transfer. */
+  /** Present only when this settle request auto-collected cell energy. Always null. */
   autoTransfer: EconomyV3AutoTransferPublic | null;
   /** Present when this settle wrote the shared excess ledger. */
   excessLedger: PersistedEconomyV3ExcessLedger | null;
@@ -90,6 +97,7 @@ const V3_SETTLE_SELECT = `
   v3_generation_frozen_at,
   v3_insurance_deadline_at,
   v3_generation_progress,
+  v3_free_generation_progress,
   v3_generation_rr_cursor,
   v3_first_transferred_root,
   v3_transferred_roots,
@@ -165,20 +173,10 @@ type EconomyV3SettleRow = EconomyV3RootsRow & {
   v2_excess_session_income_applied?: unknown;
 };
 
-function sumDiscardedByRoot(
-  discarded: Partial<Record<"water" | "sun" | "fertilizer", number>>,
-): number {
-  return (
-    (discarded.water ?? 0) +
-    (discarded.sun ?? 0) +
-    (discarded.fertilizer ?? 0)
-  );
-}
-
 /**
  * Settle v3 roots inside an open transaction.
- * After generation settle, applies insurance auto-transfer when due.
- * When ordinaryFull, accrues into the shared v2 excess ledger.
+ * After generation settle, thaws insurance freeze when due without collecting
+ * remaining cell energy. When ordinaryFull, accrues into the shared v2 excess ledger.
  * Capacity-normalize overflow and transfer overflow ADD to excess (never clear).
  * Caller must hold SELECT … FOR UPDATE on game_state for this user.
  */
@@ -199,17 +197,30 @@ export async function settleEconomyV3RootsInTransaction(
      * financial excessElapsedMs (keep the preserved ledger).
      */
     suppressExcessMinting?: boolean;
+    /** K_total for excess income; defaults to tree / `capital`. */
+    excessCapital?: number;
+    /** Per-root T(K). Loaded from farm accounts when omitted. */
+    rootCapitals?: EconomyV3RootCapitals;
   },
 ): Promise<PersistedEconomyV3Roots> {
   const resolvedCapital =
     capital !== undefined
       ? capital
       : await loadCapitalForUser(client, userId);
+  const resolvedExcessCapital =
+    options?.excessCapital != null && Number.isFinite(options.excessCapital)
+      ? Number(options.excessCapital)
+      : resolvedCapital;
+  let resolvedRootCapitals = options?.rootCapitals;
+  if (!resolvedRootCapitals) {
+    const farm = await loadFarmCapitalForUser(client, userId);
+    resolvedRootCapitals = farmRootCapitals(farm.capital);
+  }
 
   const now = Number.isFinite(nowMs) ? Math.trunc(nowMs) : Date.now();
   const rowTutorialActive = isEconomyV2TutorialActive(lockedRow.tutorial_done);
   // forceGenerate: run main settle math during tutorial wait expiry, but never
-  // auto-transfer (player still collects roots manually in the tutorial).
+  // thaw insurance freeze here (player still collects roots manually in the tutorial).
   const tutorialActive = options?.forceGenerate ? false : rowTutorialActive;
   const basePresetSeconds = normalizeDailyCap(lockedRow.v3_daily_cap_seconds);
   const streakDays = lockedRow.streak_days;
@@ -237,6 +248,9 @@ export async function settleEconomyV3RootsInTransaction(
     generationProgress: normalizeGenerationProgress(
       lockedRow.v3_generation_progress,
     ),
+    freeGenerationProgress: normalizeGenerationProgress(
+      lockedRow.v3_free_generation_progress,
+    ),
     generationRrCursor: normalizeGenerationRrCursor(
       lockedRow.v3_generation_rr_cursor,
     ),
@@ -251,6 +265,8 @@ export async function settleEconomyV3RootsInTransaction(
         ? null
         : String(lockedRow.v3_day_key).trim(),
     capital: resolvedCapital,
+    excessCapital: resolvedExcessCapital,
+    rootCapitals: resolvedRootCapitals,
     nowMs: now,
     tutorialActive,
     // Tutorial wait expiry / debug fill: never dump wait-clock into excess.
@@ -286,6 +302,7 @@ export async function settleEconomyV3RootsInTransaction(
       }),
     careCycleStatus: parseV3CareCycleStatus(lockedRow.v3_care_cycle_status),
     postCollectPause: lockedRow.v3_post_collect_pause === true,
+    energyLedger: lockedRow.v3_energy_ledger,
   });
 
   // Tutorial Care buttons: floor stale 5 s reserves to 10 с; keep extra.
@@ -297,6 +314,29 @@ export async function settleEconomyV3RootsInTransaction(
       effectivePresetSeconds,
     });
     if (topped.changed) {
+      let ledger = settled.energyLedger;
+      ledger = alignEnergyOriginLocation(
+        ledger,
+        "water",
+        "reserve",
+        topped.reserveWaterSeconds,
+        0,
+      );
+      ledger = alignEnergyOriginLocation(
+        ledger,
+        "sun",
+        "reserve",
+        topped.reserveSunSeconds,
+        0,
+      );
+      ledger = alignEnergyOriginLocation(
+        ledger,
+        "fertilizer",
+        "reserve",
+        topped.reserveFertilizerSeconds,
+        0,
+      );
+      settled.energyLedger = ledger;
       settled.reserveWaterSeconds = topped.reserveWaterSeconds;
       settled.reserveSunSeconds = topped.reserveSunSeconds;
       settled.reserveFertilizerSeconds = topped.reserveFertilizerSeconds;
@@ -307,7 +347,7 @@ export async function settleEconomyV3RootsInTransaction(
   }
 
   const excessBaseIncrement = computeBaseIncomeForElapsedMs({
-    capital: resolvedCapital,
+    capital: resolvedExcessCapital,
     elapsedMs: settled.excessElapsedMsGenerated,
   });
   const nextExcessBaseIncome = excessBaseBefore + excessBaseIncrement;
@@ -331,13 +371,6 @@ export async function settleEconomyV3RootsInTransaction(
   metelkaRequired = cycleAfterSettle.required;
   metelkaCompletedForCycle = cycleAfterSettle.completedForCycle;
 
-  const firstRaw = lockedRow.v3_first_transferred_root;
-  const firstTransferredRoot =
-    firstRaw != null && validateRootKind(firstRaw) ? firstRaw : null;
-
-  // Tutorial: player must transfer remaining roots manually (production 60s unchanged).
-  // Also skip auto-transfer while Metelka-before-transfer lock is active — otherwise
-  // reserves fill before Metelka and both roots+activities look full after.
   const metelkaSessionActive =
     (lockedRow as { v2_excess_session_active?: unknown })
       .v2_excess_session_active === true;
@@ -347,165 +380,18 @@ export async function settleEconomyV3RootsInTransaction(
     excessAvailable: isExcessAvailable(settled.excessSeconds),
     metelkaSessionActive,
   });
-  const auto =
-    rowTutorialActive || transferLockedByMetelka
-      ? null
-      : autoTransferEconomyV3RemainingPure({
-          nowMs: now,
-          rootWaterSeconds: settled.rootWaterSeconds,
-          rootSunSeconds: settled.rootSunSeconds,
-          rootFertilizerSeconds: settled.rootFertilizerSeconds,
-          reserveWaterSeconds: settled.reserveWaterSeconds,
-          reserveSunSeconds: settled.reserveSunSeconds,
-          reserveFertilizerSeconds: settled.reserveFertilizerSeconds,
-          dailyCapSeconds: effectivePresetSeconds,
-          capacitySeconds: effectivePresetSeconds,
-          transferredRoots: normalizeTransferredRoots(
-            lockedRow.v3_transferred_roots,
-          ),
-          firstTransferredRoot,
-          generationFrozenAt: parseNullableTimestampMs(
-            lockedRow.v3_generation_frozen_at,
-          ),
-          insuranceDeadlineAt: parseNullableTimestampMs(
-            lockedRow.v3_insurance_deadline_at,
-          ),
-          generationProgress: settled.generationProgress,
-          generationAnchorAt: settled.generationAnchorAt,
-        });
-
-  if (auto?.applied) {
-    // Overflow from auto-transfer ADDs to excess; never clears prior ledger.
-    const autoDiscard = sumDiscardedByRoot(auto.discardedByRoot);
-    const excessAfterAuto = normalizeExcessSeconds(
-      settled.excessSeconds + autoDiscard,
-    );
-    const excessElapsedAfterAuto = normalizeExcessElapsedMs(
-      settled.excessElapsedMs,
-    );
-    const excessBaseAfterAuto = nextExcessBaseIncome;
-
-    const cycleAfterAuto = advanceV3MetelkaCycleFlags({
-      rootsFull: computeV3RootsFull({
-        rootWaterSeconds: auto.rootWaterSeconds,
-        rootSunSeconds: auto.rootSunSeconds,
-        rootFertilizerSeconds: auto.rootFertilizerSeconds,
-        capacitySeconds: effectivePresetSeconds,
-      }),
-      required: metelkaRequired,
-      completedForCycle: metelkaCompletedForCycle,
-    });
-    metelkaRequired = cycleAfterAuto.required;
-    metelkaCompletedForCycle = cycleAfterAuto.completedForCycle;
-
-    await client.query(
-      `UPDATE game_state
-       SET v3_root_water_seconds = $2,
-           v3_root_sun_seconds = $3,
-           v3_root_fertilizer_seconds = $4,
-           v3_reserve_water_seconds = $5,
-           v3_reserve_sun_seconds = $6,
-           v3_reserve_fertilizer_seconds = $7,
-           v3_daily_cap_seconds = $8,
-           v3_generation_progress = $9,
-           v3_generation_rr_cursor = $10,
-           v3_generation_anchor_at = $11,
-           v3_day_key = $12,
-           v3_generation_frozen_at = NULL,
-           v3_insurance_deadline_at = NULL,
-           v3_first_transferred_root = NULL,
-           v3_transferred_roots = '{}'::text[],
-           v3_post_collect_pause = TRUE,
-           v2_excess_seconds = $13,
-           v2_excess_elapsed_ms = $14,
-           v2_excess_base_income = $15,
-           v3_metelka_required = $16,
-           v3_metelka_completed_for_cycle = $17,
-           updated_at = NOW()
-       WHERE user_id = $1`,
-      [
-        String(userId),
-        auto.rootWaterSeconds,
-        auto.rootSunSeconds,
-        auto.rootFertilizerSeconds,
-        auto.reserveWaterSeconds,
-        auto.reserveSunSeconds,
-        auto.reserveFertilizerSeconds,
-        basePresetSeconds,
-        auto.generationProgress,
-        settled.generationRrCursor,
-        new Date(auto.generationAnchorAt),
-        settled.dayKey,
-        excessAfterAuto,
-        excessElapsedAfterAuto,
-        excessBaseAfterAuto,
-        metelkaRequired,
-        metelkaCompletedForCycle,
-      ],
-    );
-
-    lockedRow.v3_root_water_seconds = auto.rootWaterSeconds;
-    lockedRow.v3_root_sun_seconds = auto.rootSunSeconds;
-    lockedRow.v3_root_fertilizer_seconds = auto.rootFertilizerSeconds;
-    lockedRow.v3_reserve_water_seconds = auto.reserveWaterSeconds;
-    lockedRow.v3_reserve_sun_seconds = auto.reserveSunSeconds;
-    lockedRow.v3_reserve_fertilizer_seconds = auto.reserveFertilizerSeconds;
-    lockedRow.v3_daily_cap_seconds = basePresetSeconds;
-    lockedRow.v3_generation_progress = auto.generationProgress;
-    lockedRow.v3_generation_rr_cursor = settled.generationRrCursor;
-    lockedRow.v3_generation_anchor_at = new Date(auto.generationAnchorAt);
-    lockedRow.v3_day_key = settled.dayKey;
-    lockedRow.v3_generation_frozen_at = null;
-    lockedRow.v3_insurance_deadline_at = null;
-    lockedRow.v3_first_transferred_root = null;
-    lockedRow.v3_transferred_roots = [];
-    lockedRow.v3_post_collect_pause = true;
-    lockedRow.v2_excess_seconds = excessAfterAuto;
-    lockedRow.v2_excess_elapsed_ms = excessElapsedAfterAuto;
-    lockedRow.v2_excess_base_income = excessBaseAfterAuto;
-    lockedRow.v3_metelka_required = metelkaRequired;
-    lockedRow.v3_metelka_completed_for_cycle = metelkaCompletedForCycle;
-
-    const snapshot = buildEconomyV3RootsPublicState(lockedRow, {
-      capital: resolvedCapital,
-      nowMs: now,
-      generatingExcess: settled.generatingExcess,
-      excessAvailable: isExcessAvailable(excessAfterAuto),
-      metelkaRequired,
-      metelkaCompletedForCycle,
-      streakDays,
-    });
-
-    const excess = buildEconomyV2ExcessFromRow({
-      ...lockedRow,
-      v2_excess_seconds: excessAfterAuto,
-      v2_excess_elapsed_ms: excessElapsedAfterAuto,
-      v2_excess_base_income: excessBaseAfterAuto,
-    });
-
-    return {
-      ...settled,
-      rootWaterSeconds: auto.rootWaterSeconds,
-      rootSunSeconds: auto.rootSunSeconds,
-      rootFertilizerSeconds: auto.rootFertilizerSeconds,
-      reserveWaterSeconds: auto.reserveWaterSeconds,
-      reserveSunSeconds: auto.reserveSunSeconds,
-      reserveFertilizerSeconds: auto.reserveFertilizerSeconds,
-      generationProgress: auto.generationProgress,
-      generationAnchorAt: auto.generationAnchorAt,
-      excessSeconds: excessAfterAuto,
-      excessElapsedMs: excessElapsedAfterAuto,
-      excessGenerated: settled.excessGenerated,
-      snapshot,
-      autoTransfer: toEconomyV3AutoTransferPublic(auto),
-      excessLedger: {
-        excessSeconds: excessAfterAuto,
-        excessElapsedMs: excessElapsedAfterAuto,
-        excessBaseIncome: excessBaseAfterAuto,
-        excess,
-      },
-    };
-  }
+  const frozenAtMs = parseNullableTimestampMs(
+    lockedRow.v3_generation_frozen_at,
+  );
+  const deadlineAtMs = parseNullableTimestampMs(
+    lockedRow.v3_insurance_deadline_at,
+  );
+  const thawInsurance =
+    !rowTutorialActive &&
+    !transferLockedByMetelka &&
+    frozenAtMs != null &&
+    deadlineAtMs != null &&
+    now >= deadlineAtMs;
 
   // Always persist clamped reserves too — capacity-normalize may have reduced them.
   await client.query(
@@ -517,6 +403,7 @@ export async function settleEconomyV3RootsInTransaction(
          v3_reserve_sun_seconds = $6,
          v3_reserve_fertilizer_seconds = $7,
          v3_generation_progress = $8,
+         v3_free_generation_progress = $18,
          v3_generation_rr_cursor = $9,
          v3_generation_anchor_at = $10,
          v3_day_key = $11,
@@ -525,6 +412,9 @@ export async function settleEconomyV3RootsInTransaction(
          v2_excess_base_income = $14,
          v3_metelka_required = $15,
          v3_metelka_completed_for_cycle = $16,
+         v3_energy_ledger = $17::jsonb,
+         v3_generation_frozen_at = CASE WHEN $19 THEN NULL ELSE v3_generation_frozen_at END,
+         v3_insurance_deadline_at = CASE WHEN $19 THEN NULL ELSE v3_insurance_deadline_at END,
          updated_at = NOW()
      WHERE user_id = $1`,
     [
@@ -544,6 +434,9 @@ export async function settleEconomyV3RootsInTransaction(
       nextExcessBaseIncome,
       metelkaRequired,
       metelkaCompletedForCycle,
+      settled.energyLedger,
+      settled.freeGenerationProgress,
+      thawInsurance,
     ],
   );
 
@@ -554,6 +447,7 @@ export async function settleEconomyV3RootsInTransaction(
   lockedRow.v3_reserve_sun_seconds = settled.reserveSunSeconds;
   lockedRow.v3_reserve_fertilizer_seconds = settled.reserveFertilizerSeconds;
   lockedRow.v3_generation_progress = settled.generationProgress;
+  lockedRow.v3_free_generation_progress = settled.freeGenerationProgress;
   lockedRow.v3_generation_rr_cursor = settled.generationRrCursor;
   lockedRow.v3_generation_anchor_at = new Date(settled.generationAnchorAt);
   lockedRow.v3_day_key = settled.dayKey;
@@ -562,6 +456,11 @@ export async function settleEconomyV3RootsInTransaction(
   lockedRow.v2_excess_base_income = nextExcessBaseIncome;
   lockedRow.v3_metelka_required = metelkaRequired;
   lockedRow.v3_metelka_completed_for_cycle = metelkaCompletedForCycle;
+  lockedRow.v3_energy_ledger = settled.energyLedger;
+  if (thawInsurance) {
+    lockedRow.v3_generation_frozen_at = null;
+    lockedRow.v3_insurance_deadline_at = null;
+  }
 
   const excess = buildEconomyV2ExcessFromRow({
     ...lockedRow,
@@ -572,6 +471,7 @@ export async function settleEconomyV3RootsInTransaction(
 
   const snapshot = buildEconomyV3RootsPublicState(lockedRow, {
     capital: resolvedCapital,
+    rootCapitals: resolvedRootCapitals,
     nowMs: now,
     generatingExcess: settled.generatingExcess,
     excessAvailable: isExcessAvailable(settled.excessSeconds),
@@ -663,7 +563,7 @@ export async function syncTutorialV3WaitEnergyInTransaction(
       );
     }
 
-    const capital = await loadCapitalForUser(
+    const farm = await loadFarmCapitalForUser(
       client as EconomyV3DbClient,
       userId,
     );
@@ -672,8 +572,12 @@ export async function syncTutorialV3WaitEnergyInTransaction(
       userId,
       locked,
       now,
-      capital,
-      { forceGenerate: true },
+      farm.capital.tree,
+      {
+        forceGenerate: true,
+        excessCapital: farmCapitalTotal(farm.capital),
+        rootCapitals: farmRootCapitals(farm.capital),
+      },
     );
 
     // First roots-full beat: hand off capital-idle to gold flask. Drop ordinary
@@ -736,7 +640,7 @@ export async function settleAndPersistEconomyV3Roots(
     }
 
     const locked = gameRow.rows[0] as EconomyV3SettleRow;
-    const capital = await loadCapitalForUser(
+    const farm = await loadFarmCapitalForUser(
       client as EconomyV3DbClient,
       userId,
     );
@@ -745,7 +649,11 @@ export async function settleAndPersistEconomyV3Roots(
       userId,
       locked,
       nowMs,
-      capital,
+      farm.capital.tree,
+      {
+        excessCapital: farmCapitalTotal(farm.capital),
+        rootCapitals: farmRootCapitals(farm.capital),
+      },
     );
     await client.query("COMMIT");
     return persisted;

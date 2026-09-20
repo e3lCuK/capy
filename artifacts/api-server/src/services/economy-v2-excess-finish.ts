@@ -21,6 +21,7 @@ import {
 import type { ExcessFinishReason } from "./economy-v2-excess-skill";
 import {
   computeExcessGrossIncome,
+  excessMintElapsedMsForLedgerSeconds,
   normalizeExcessBaseIncome,
   normalizeExcessElapsedMs,
   roundMoneyToKopecks,
@@ -45,6 +46,11 @@ import {
 } from "./economy-v2-excess-session";
 import { isEconomyV2TutorialActive } from "./economy-v2-energy-settle";
 import type { EconomyV2DbClient } from "./economy-v2-energy-settle";
+import { isEconomyV3RootsEnabled } from "./economy-v3-feature";
+import {
+  farmCapitalTotal,
+  loadFarmCapitalForUser,
+} from "./economy-v3-farm-capital";
 import {
   computeMetelkaFinishPendingAward,
   readMetelkaPendingRewardFromRow,
@@ -370,7 +376,7 @@ async function finishV2Session(
     );
   }
 
-  const sourceElapsed = normalizeExcessElapsedMs(
+  let sourceElapsed = normalizeExcessElapsedMs(
     row.v2_excess_session_source_elapsed_ms,
   );
   const prevPlayerXp = parsePlayerXp(row.player_xp);
@@ -386,6 +392,11 @@ async function finishV2Session(
   const sourceSeconds = normalizeExcessSeconds(
     row.v2_excess_session_source_seconds,
   );
+  // Energy already in the paid snapshot must still pay: lift missing t_excess
+  // to the 12-min Excess mint clock instead of writing a 0₽ pending.
+  if (sourceElapsed <= 0 && sourceSeconds > 0) {
+    sourceElapsed = excessMintElapsedMsForLedgerSeconds(sourceSeconds);
+  }
   const sessionBaseIncome = normalizeExcessBaseIncome(
     row.v2_excess_session_base_income,
   );
@@ -409,8 +420,12 @@ async function finishV2Session(
   const carePendingBonus =
     parseFloat(String(row.pending_bonus_reward ?? "0")) || 0;
 
-  const capital = parseMoney(row.v2_excess_session_capital);
+  let capital = parseMoney(row.v2_excess_session_capital);
   const balancesBefore = await loadBalances(client, userId);
+  if (capital <= 0 && isEconomyV3RootsEnabled()) {
+    const farm = await loadFarmCapitalForUser(client, userId);
+    capital = farmCapitalTotal(farm.capital);
+  }
   const capitalForIncome =
     capital > 0 ? capital : Math.max(0, balancesBefore.balance);
   const tutorialActive = isEconomyV2TutorialActive(row.tutorial_done);

@@ -118,7 +118,8 @@ export function v3ActivitySegmentFill(
 /**
  * Per-card view from v3 snapshot.
  * - reserve / careAvailability drive playable
- * - careCycle.activities[kind].completed → completed
+ * - careCycle.activities.sun.completed → sun card completed (shovel journal)
+ * - water / fertilizer stay replayable; session pending-ack still shows completed
  * - any transient careSession (active or completed-pending-ack) locks others
  */
 export function resolveV3ActivityCard(
@@ -137,7 +138,9 @@ export function resolveV3ActivityCard(
       ? availability.playable
       : reserveSeconds >= V3_ACTIVITY_PLAYABLE_MIN_SECONDS;
 
-  const completed = v3Roots.careCycle?.activities?.[kind]?.completed === true;
+  const completed =
+    kind === "sun" &&
+    v3Roots.careCycle?.activities?.sun?.completed === true;
   const session = v3Roots.careSession;
   const sessionBlocking = isV3CareSessionBlocking(v3Roots);
   const sessionActiveHere =

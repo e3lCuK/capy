@@ -1,6 +1,6 @@
 import { STAGE_DIMS } from "@/components/TreeSVG";
 
-/** Fixed air gap between canopy top and growth timer / +мм pill. */
+/** Fixed air gap between canopy top and +мм pill. */
 export const GROWTH_ABOVE_CANOPY_GAP_PX = 7;
 
 export function clampTreeStage(stage: unknown): 0 | 1 | 2 | 3 | 4 {

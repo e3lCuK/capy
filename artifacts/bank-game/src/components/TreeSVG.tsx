@@ -6,15 +6,16 @@ interface TreeSVGProps {
 }
 
 /**
- * Pixel size for size={110}. Heights keep the same on-screen scale as before
- * after cropping each viewBox flush to the trunk base (no empty air below).
+ * Same field-object scale as warehouse / factory (52×44 art).
+ * A bit taller so it still reads as a tree; every stage shares the box.
  */
+export const TREE_DISPLAY_SIZE: [number, number] = [52, 62];
 export const STAGE_DIMS: [number, number][] = [
-  [100, 84],
-  [115, 139],
-  [148, 173],
-  [168, 210],
-  [188, 222],
+  TREE_DISPLAY_SIZE,
+  TREE_DISPLAY_SIZE,
+  TREE_DISPLAY_SIZE,
+  TREE_DISPLAY_SIZE,
+  TREE_DISPLAY_SIZE,
 ];
 
 /** Trunk fill per stage — keep in sync with `.tree-trunk` rects below. */
@@ -97,9 +98,8 @@ function BranchStub({
 }
 
 /**
- * Flat trunk fill + side-only wood strokes.
- * Open top (into canopy) and open bottom (into wrap-root collar) —
- * no end caps / “nozzle” plates.
+ * Flat trunk fill + wood hairline on left, base, and right.
+ * Open top (into canopy) — no cap under the leaves.
  * `.tree-trunk` size stays exact for anchor measurement.
  */
 function Trunk({
@@ -124,10 +124,11 @@ function Trunk({
     stroke: TREE_WOOD_EDGE,
     strokeWidth: STROKE,
     strokeLinecap: "butt" as const,
+    strokeLinejoin: "miter" as const,
     vectorEffect: "non-scaling-stroke" as const,
   };
   return (
-    <g data-tree-trunk-join="open-ends">
+    <g data-tree-trunk-join="open-top">
       {/* Fill extends into canopy so sides continue under the leaves */}
       <rect
         x={x}
@@ -144,13 +145,65 @@ function Trunk({
         height={height}
         fill={fill}
       />
-      {/*
-        Left / right only — stop at trunk bottom (no overdraw into soil).
-        Collar sits under the stump via layering; do not extend past the join.
-      */}
-      <path d={`M ${x} ${y2} L ${x} ${y - 8}`} {...strokeProps} />
-      <path d={`M ${x2} ${y2} L ${x2} ${y - 8}`} {...strokeProps} />
+      {/* U: same rim as the sides, closed across the stump base. */}
+      <path
+        d={`M ${x} ${y - 8} L ${x} ${y2} L ${x2} ${y2} L ${x2} ${y - 8}`}
+        {...strokeProps}
+      />
     </g>
+  );
+}
+
+/**
+ * Outline fruit tree — vault capital cell.
+ * Same lobe + trunk language as the field TreeSVG, Lucide stroke weight.
+ */
+export function FarmTreeIcon({
+  size = 16,
+  strokeWidth = 2.25,
+}: {
+  size?: number;
+  strokeWidth?: number;
+}) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      aria-hidden="true"
+      data-farm-tree-icon="true"
+      style={{ display: "block", overflow: "visible" }}
+    >
+      <circle
+        cx="8.3"
+        cy="11.1"
+        r="3.55"
+        stroke="currentColor"
+        strokeWidth={strokeWidth}
+      />
+      <circle
+        cx="15.7"
+        cy="10.6"
+        r="3.25"
+        stroke="currentColor"
+        strokeWidth={strokeWidth}
+      />
+      <circle
+        cx="12"
+        cy="7.5"
+        r="4.15"
+        stroke="currentColor"
+        strokeWidth={strokeWidth}
+      />
+      <path
+        d="M11.15 15.1v6.2h1.7v-6.2"
+        stroke="currentColor"
+        strokeWidth={strokeWidth}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
   );
 }
 

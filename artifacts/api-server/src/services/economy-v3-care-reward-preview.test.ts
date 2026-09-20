@@ -22,12 +22,20 @@ import { computeEconomyV3TreeGrowth } from "./economy-v3-tree-growth";
 const NOW = 1_700_000_000_000;
 const ANCHOR = NOW - 3_600_000;
 
+const BACKED_SUN_10 = {
+  totalSeconds: 10,
+  freeSeconds: 0,
+  backedSeconds: 10,
+  portions: [{ seconds: 10, sourceK: 100_000 }],
+} as const;
+
 const CTX = {
   capital: 100_000,
   incomeAnchorAt: ANCHOR,
   nowMs: NOW,
   freshness: 1,
   ordinaryIncomeElapsedMs: 3_600_000,
+  sunEnergySnapshot: BACKED_SUN_10,
 } as const;
 
 function completeActivities(overrides?: {
@@ -77,7 +85,7 @@ describe("v3CareSkillToV2Score", () => {
 });
 
 describe("buildEconomyV3CareRewardPreview", () => {
-  it("unavailable before all three activities complete", () => {
+  it("unavailable before sun shovel is ready (status not ready/finished)", () => {
     const preview = buildEconomyV3CareRewardPreview(
       {
         status: "in_progress",
@@ -94,6 +102,8 @@ describe("buildEconomyV3CareRewardPreview", () => {
       available: false,
       xp: 0,
       apples: 0,
+      appleProgressAfter: 0,
+      treeStage: 1,
       treeGrowth: 0,
       income: { base: 0, bonus: 0, total: 0 },
     });
@@ -107,6 +117,11 @@ describe("buildEconomyV3CareRewardPreview", () => {
     );
     expect(preview.available).toBe(true);
     expect(preview.apples).toBe(0);
+    expect(preview.treeStage).toBe(1);
+    expect(preview.appleProgressAfter).toBeCloseTo(
+      (10 / 25) * (0.8 / 0.9) * 100,
+      8,
+    );
 
     const scores = {
       water: v3CareSkillToV2Score(activities.water.skill!),
@@ -115,37 +130,23 @@ describe("buildEconomyV3CareRewardPreview", () => {
     };
     const expectedXp = computeEconomyV2CycleXp(
       {
-        waterSeconds: 5,
+        waterSeconds: 0,
         sunSeconds: 10,
-        fertilizerSeconds: 15,
+        fertilizerSeconds: 0,
       },
-      scores,
-      { water: true, sun: true, fertilizer: true },
+      { water: 0, sun: scores.sun, fertilizer: 0 },
+      { water: false, sun: true, fertilizer: false },
     );
-    const parts = [
-      computeIncomeForOneGame({
-        capital: CTX.capital,
-        presetSeconds: 5,
-        skill: 0.5,
-        freshness: CTX.freshness,
-      }),
-      computeIncomeForOneGame({
-        capital: CTX.capital,
-        presetSeconds: 10,
-        skill: 0.8,
-        freshness: CTX.freshness,
-      }),
-      computeIncomeForOneGame({
-        capital: CTX.capital,
-        presetSeconds: 15,
-        skill: 1,
-        freshness: CTX.freshness,
-      }),
-    ];
+    const sunPart = computeIncomeForOneGame({
+      capital: CTX.capital,
+      presetSeconds: 10,
+      skill: 0.8,
+      freshness: CTX.freshness,
+    });
     const expectedIncome = {
-      base: Math.round((parts[0]!.base + parts[1]!.base + parts[2]!.base + Number.EPSILON) * 100) / 100,
-      bonus: Math.round((parts[0]!.bonus + parts[1]!.bonus + parts[2]!.bonus + Number.EPSILON) * 100) / 100,
-      total: Math.round((parts[0]!.total + parts[1]!.total + parts[2]!.total + Number.EPSILON) * 100) / 100,
+      base: Math.round((sunPart.base + Number.EPSILON) * 100) / 100,
+      bonus: Math.round((sunPart.bonus + Number.EPSILON) * 100) / 100,
+      total: Math.round((sunPart.total + Number.EPSILON) * 100) / 100,
     };
     expect(preview.xp).toBe(expectedXp);
     expect(preview.income).toEqual(expectedIncome);
@@ -183,6 +184,43 @@ describe("buildEconomyV3CareRewardPreview", () => {
     expect(sameCapitalDifferent.treeGrowth).toBe(at0.treeGrowth);
   });
 
+  it("mm and apples follow sun only", () => {
+    const weakSiblings = buildEconomyV3CareRewardPreview(
+      readyCycle(
+        completeActivities({ waterSkill: 0, sunSkill: 0.95, fertSkill: 0 }),
+      ),
+      CTX,
+    );
+    const strongSiblings = buildEconomyV3CareRewardPreview(
+      readyCycle(
+        completeActivities({ waterSkill: 1, sunSkill: 0.95, fertSkill: 1 }),
+      ),
+      CTX,
+    );
+    expect(weakSiblings.treeGrowth).toBe(strongSiblings.treeGrowth);
+    expect(weakSiblings.apples).toBe(0);
+    expect(strongSiblings.apples).toBe(0);
+    expect(weakSiblings.appleProgressAfter).toBeCloseTo(
+      (10 / 25) * (0.95 / 0.9) * 100,
+      8,
+    );
+    expect(strongSiblings.xp).toBe(weakSiblings.xp);
+    expect(strongSiblings.income.total).toBe(weakSiblings.income.total);
+  });
+
+  it("25s + 90% on Stage III awards 3 apples; leftover carries", () => {
+    const preview = buildEconomyV3CareRewardPreview(
+      readyCycle(
+        completeActivities({ sunPreset: 25, sunSkill: 0.9 }),
+      ),
+      { ...CTX, treeStage: 3, appleProgress: 40 },
+    );
+    expect(preview.available).toBe(true);
+    expect(preview.apples).toBe(3);
+    expect(preview.appleProgressAfter).toBeCloseTo(40, 8);
+    expect(preview.treeStage).toBe(3);
+  });
+
   it("available at status=finished", () => {
     const preview = buildEconomyV3CareRewardPreview(
       { ...readyCycle(), status: "finished" },
@@ -197,6 +235,25 @@ describe("buildEconomyV3CareRewardPreview", () => {
     const a = buildEconomyV3CareRewardPreview(cycle, CTX);
     const b = buildEconomyV3CareRewardPreview(cycle, { ...CTX });
     expect(a).toEqual(b);
+  });
+
+  it("free / missing sun origin pays 0 even if tree capital is 100k", () => {
+    const freeSnap = {
+      totalSeconds: 10,
+      freeSeconds: 10,
+      backedSeconds: 0,
+      portions: [{ seconds: 10, sourceK: 0 }],
+    };
+    const free = buildEconomyV3CareRewardPreview(readyCycle(), {
+      ...CTX,
+      sunEnergySnapshot: freeSnap,
+    });
+    const missing = buildEconomyV3CareRewardPreview(readyCycle(), {
+      ...CTX,
+      sunEnergySnapshot: undefined,
+    });
+    expect(free.income.total).toBe(0);
+    expect(missing.income.total).toBe(0);
   });
 
   it("different skill → different xp / income", () => {
@@ -215,23 +272,41 @@ describe("buildEconomyV3CareRewardPreview", () => {
     expect(high.income.bonus).toBeGreaterThan(low.income.bonus);
   });
 
-  it("different presetSeconds → different xp", () => {
+  it("different sun presetSeconds → different xp; siblings ignored", () => {
     const short = buildEconomyV3CareRewardPreview(
       readyCycle(
-        completeActivities({ waterPreset: 5, sunPreset: 5, fertPreset: 5 }),
+        completeActivities({ waterPreset: 25, sunPreset: 5, fertPreset: 25 }),
       ),
       CTX,
     );
     const long = buildEconomyV3CareRewardPreview(
       readyCycle(
-        completeActivities({ waterPreset: 25, sunPreset: 25, fertPreset: 25 }),
+        completeActivities({ waterPreset: 5, sunPreset: 25, fertPreset: 5 }),
       ),
       CTX,
     );
     expect(long.xp).toBeGreaterThan(short.xp);
   });
 
-  it("invalid / missing activity data → available=false", () => {
+  it("available at ready with only sun data", () => {
+    const preview = buildEconomyV3CareRewardPreview(
+      {
+        status: "ready",
+        allCompleted: true,
+        activities: {
+          water: { completed: false, presetSeconds: null, skill: null },
+          sun: { completed: true, presetSeconds: 10, skill: 0.8 },
+          fertilizer: { completed: false, presetSeconds: null, skill: null },
+        },
+      },
+      CTX,
+    );
+    expect(preview.available).toBe(true);
+    expect(preview.xp).toBeGreaterThan(0);
+    expect(preview.treeGrowth).toBeGreaterThan(0);
+  });
+
+  it("invalid / missing sun data → available=false; water/fertilizer ignored", () => {
     expect(
       buildEconomyV3CareRewardPreview(
         {
@@ -239,7 +314,7 @@ describe("buildEconomyV3CareRewardPreview", () => {
           allCompleted: true,
           activities: {
             water: { completed: true, presetSeconds: null, skill: 0.5 },
-            sun: { completed: true, presetSeconds: 5, skill: 0.5 },
+            sun: { completed: true, presetSeconds: null, skill: 0.5 },
             fertilizer: { completed: true, presetSeconds: 5, skill: 0.5 },
           },
         },
@@ -260,7 +335,7 @@ describe("buildEconomyV3CareRewardPreview", () => {
         },
         CTX,
       ).available,
-    ).toBe(false);
+    ).toBe(true);
 
     expect(
       buildEconomyV3CareRewardPreview(
@@ -293,7 +368,7 @@ describe("careCycle.rewardPreview snapshot wiring", () => {
     v2_ordinary_income_elapsed_ms: 3_600_000,
   };
 
-  it("absent until trio complete", () => {
+  it("absent until sun is recorded", () => {
     const snap = buildV3CareCycle(
       {
         v3_care_cycle_status: "in_progress",

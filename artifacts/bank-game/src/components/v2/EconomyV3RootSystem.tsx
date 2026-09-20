@@ -14,8 +14,8 @@ import {
   V3_ROOT_KINDS,
 } from "@/lib/v3Roots";
 import {
+  V3_ACTIVITY_CELL_WASH_COLORS,
   V3_ACTIVITY_ENERGY_COLORS,
-  V3_ACTIVITY_FILL_WASH_COLORS,
 } from "@/lib/v3ActivityColors";
 import { pulseV3ActivityReceive } from "@/lib/v3TransferFlight";
 import { commitV3TransferPendingOnce } from "@/lib/v3TransferCommit";
@@ -153,9 +153,9 @@ export const V3_ROOT_LABELS: Record<EconomyV3RootKind, string> = {
 export const V3_ROOT_FILL_COLORS: Record<EconomyV3RootKind, string> =
   V3_ACTIVITY_ENERGY_COLORS;
 
-/** Light interior wash — same as activity-button reserve fills. */
+/** Interior wash — same as the matching activity button fill. */
 export const V3_ROOT_WASH_COLORS: Record<EconomyV3RootKind, string> =
-  V3_ACTIVITY_FILL_WASH_COLORS;
+  V3_ACTIVITY_CELL_WASH_COLORS;
 
 export type V3RootVisualState =
   | "empty"
@@ -393,6 +393,8 @@ type Props = {
   metelkaLocked?: boolean;
   /** Tutorial: only this root is clickable; others stay waiting/frozen. */
   tutorialHighlightRoot?: EconomyV3RootKind | null;
+  /** Subset of stems to show (warehouse = fertilizer, factory = water). Default: all three. */
+  visibleKinds?: EconomyV3RootKind[];
   /** Apply normalized server snapshot after success (+ optional animation). */
   onTransferred?: (
     v3Roots: EconomyV3RootsState,
@@ -462,7 +464,7 @@ function EconomyV3RootColumn({
     ? V3_ROOT_METELKA_LOCKED_FILL
     : V3_ROOT_FILL_COLORS[kind];
   const washColor = metelkaLocked
-    ? "rgba(138, 132, 124, 0.45)"
+    ? "rgba(138, 132, 124, 0.38)"
     : V3_ROOT_WASH_COLORS[kind];
   const className = [
     "v3-root",
@@ -535,7 +537,7 @@ function EconomyV3RootColumn({
                     : undefined
                 }
               >
-                <RootCellGlyph kind={kind} segment={i} size={11} />
+                <RootCellGlyph kind={kind} segment={i} size={9} />
               </div>
             );
           })}
@@ -556,6 +558,7 @@ export default function EconomyV3RootSystem({
   transferEnabled = false,
   metelkaLocked = false,
   tutorialHighlightRoot = null,
+  visibleKinds,
   onTransferred,
   reducedMotion,
   transferFn,
@@ -637,6 +640,21 @@ export default function EconomyV3RootSystem({
     displaySnapshot.effectivePresetSeconds ??
     displaySnapshot.roots.water.capacitySeconds ??
     null;
+  const kinds =
+    visibleKinds === undefined ? [...V3_ROOT_KINDS] : visibleKinds;
+  const recCollect = recommendedV3RootToCollect(displaySnapshot);
+  const collectPulseKind =
+    tutorialHighlightRoot ??
+    (recCollect && kinds.includes(recCollect)
+      ? recCollect
+      : (kinds.find((k) => {
+          const root = displaySnapshot.roots[k];
+          if (!root || root.transferred === true) return false;
+          return (
+            Math.max(0, Math.floor(Number(root.seconds) || 0)) >=
+            V3_ROOT_COLLECT_PULSE_MIN_SECONDS
+          );
+        }) ?? null));
 
   async function handleTransfer(kind: EconomyV3RootKind) {
     const root = v3Roots!.roots[kind];
@@ -704,19 +722,21 @@ export default function EconomyV3RootSystem({
     <div
       className={[
         "v3-root-system",
+        kinds.length === 1 ? "v3-root-system--solo" : "",
         metelkaLocked ? "v3-root-system--metelka-locked" : "",
         metelkaLocked ? "roots--metelka-locked" : "",
       ]
         .filter(Boolean)
         .join(" ")}
       data-v3-root-system="true"
+      data-v3-root-system-solo={kinds.length === 1 ? "true" : undefined}
       data-v3-transfer-enabled={transferEnabled && !metelkaLocked ? "true" : "false"}
       data-v3-cycle-frozen={cycleFrozen ? "true" : "false"}
       data-v3-transferring={transferring ? transferring.kind : "false"}
       data-v3-roots-metelka-locked={metelkaLocked ? "true" : "false"}
     >
       <div className="v3-root-system-row">
-        {V3_ROOT_KINDS.map((kind) => {
+        {kinds.map((kind) => {
           const serverRoot = displaySnapshot.roots[kind];
           const root = resolveV3RootDisplayDuringTransfer(
             kind,
@@ -734,10 +754,6 @@ export default function EconomyV3RootSystem({
             !uiLocked &&
             canTransferV3Root(serverRoot, false, transferLocked) &&
             !isTransferring;
-          // Tutorial step / live recommend — blink only (same as activity buttons).
-          const collectPulseKind =
-            tutorialHighlightRoot ??
-            recommendedV3RootToCollect(displaySnapshot);
           const rootSeconds = Math.max(
             0,
             Math.floor(Number(serverRoot.seconds) || 0),

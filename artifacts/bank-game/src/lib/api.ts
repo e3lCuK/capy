@@ -35,6 +35,14 @@ export interface GameStateResponse {
   balances?: {
     balance: number;
     vaultBalance?: number;
+    farmCapital?: {
+      safe: number;
+      tree: number;
+      storage: number;
+      juice: number;
+      cleaner: number;
+      total: number;
+    };
     earned: number;
     totalDaysEarned: number;
     startDate: number;
@@ -63,6 +71,12 @@ export interface GameStateResponse {
     pendingStoredSessions: number;
     treeGrowthMM: number;
     treeGrowthRemainder: number;
+    /** Persisted development stage 1–5. Not derived live from mm. */
+    treeStage?: number;
+    /** Leftover Apple Progress toward the next whole apple [0, 100). */
+    appleProgress?: number;
+    warehouse?: import("@/lib/warehouse").WarehousePublicState;
+    factory?: import("@/lib/juiceProduction").FactoryPublicState;
     playerXP: number;
     playerLevel: number;
     xpHistory?: import("@/lib/engine").XpHistoryEntry[];
@@ -117,6 +131,19 @@ export type EconomyV2CareActivity = "water" | "sun" | "fertilizer";
 /** Economy v3 root kinds (same labels as Care activities). */
 export type EconomyV3RootKind = "water" | "sun" | "fertilizer";
 
+export interface EconomyV3EnergyOrigin {
+  freeSeconds: number;
+  backedSeconds: number;
+  portions: { seconds: number; sourceK: number }[];
+}
+
+export interface EconomyV3EnergySpendSnapshot {
+  totalSeconds: number;
+  freeSeconds: number;
+  backedSeconds: number;
+  portions: { seconds: number; sourceK: number }[];
+}
+
 export interface EconomyV3RootState {
   seconds: number;
   fullSegments: number;
@@ -126,12 +153,14 @@ export interface EconomyV3RootState {
   playableFromRoot: boolean;
   transferred: boolean;
   frozen: boolean;
+  origin?: EconomyV3EnergyOrigin;
 }
 
 export interface EconomyV3ActivityReserve {
   seconds: number;
   capacitySeconds: number;
   playable: boolean;
+  origin?: EconomyV3EnergyOrigin;
 }
 
 export interface EconomyV3CareAvailabilityEntry {
@@ -150,6 +179,7 @@ export interface EconomyV3CareSessionState {
   finishedAt: string | null;
   status: EconomyV3CareActivityStatus | null;
   skill: number | null;
+  energySnapshot?: EconomyV3EnergySpendSnapshot | null;
 }
 
 export type EconomyV3CareCycleStatus = "in_progress" | "ready" | "finished";
@@ -164,6 +194,8 @@ export interface EconomyV3CareRewardPreview {
   available: boolean;
   xp: number;
   apples: number;
+  appleProgressAfter?: number;
+  treeStage?: number;
   treeGrowth: number;
   income: {
     base: number;
@@ -203,6 +235,8 @@ export interface EconomyV3CareCycleState {
 export interface EconomyV3GenerationState {
   anchorAt: string | null;
   progress: number;
+  /** Fractional T(0) progress for K = 0 objects; independent of gold Excess. */
+  freeProgress?: number;
   /** Persisted round-robin cursor: 0=water, 1=sun, 2=fertilizer. */
   rrCursor?: number;
   /** Next root that will receive a generated unit (from rrCursor). */
@@ -506,6 +540,15 @@ export interface EconomyV2CareFinishResponse {
   energySeconds: number;
 }
 
+export interface AchievementClaimResult {
+  success: boolean;
+  rewardKind: import("@/lib/achievements").AchievementRewardKind;
+  amount: number;
+  applesAwarded: number;
+  totalApples: number;
+  warehouse?: import("@/lib/warehouse").WarehousePublicState;
+}
+
 export const api = {
   // Auth
   authMe: () => request<AuthUser>("/auth/me"),
@@ -609,6 +652,99 @@ export const api = {
       };
     }>("/game/tutorial/v3/plant-sprout", { method: "POST" }),
 
+  /** Set one object's capital; vault and other objects rebalance. */
+  assignFarmCapital: (input: {
+    object: "safe" | "tree" | "storage" | "juice" | "cleaner";
+    amount: number;
+  }) =>
+    request<{
+      assigned: true;
+      object: string;
+      amount: number;
+      farmCapital: {
+        safe: number;
+        tree: number;
+        storage: number;
+        juice: number;
+        cleaner: number;
+        total: number;
+      };
+      balances: {
+        balance: number;
+        vaultBalance: number;
+        earned: number;
+      };
+    }>("/game/farm-capital/assign", {
+      method: "POST",
+      body: JSON.stringify(input),
+    }),
+
+  /** Move 3 apples from the warehouse into the factory buffer. */
+  loadFactoryApples: (count: number = 3) =>
+    request<{
+      moved: true;
+      direction: "load";
+      count: number;
+      factory: import("@/lib/juiceProduction").FactoryPublicState;
+      warehouse: import("@/lib/warehouse").WarehousePublicState;
+    }>("/game/factory/load-apples", {
+      method: "POST",
+      body: JSON.stringify({ count }),
+    }),
+
+  /** Return 3 loaded apples from the factory buffer to the warehouse. */
+  unloadFactoryApples: (count: number = 3) =>
+    request<{
+      moved: true;
+      direction: "unload";
+      count: number;
+      factory: import("@/lib/juiceProduction").FactoryPublicState;
+      warehouse: import("@/lib/warehouse").WarehousePublicState;
+    }>("/game/factory/unload-apples", {
+      method: "POST",
+      body: JSON.stringify({ count }),
+    }),
+
+  /** Spend whole warehouse gears: 1 gear → +1 capacity. */
+  useWarehouseGears: (count: number = 1) =>
+    request<{
+      used: true;
+      spent: number;
+      warehouse: import("@/lib/warehouse").WarehousePublicState;
+    }>("/game/warehouse/use-gears", {
+      method: "POST",
+      body: JSON.stringify({ count }),
+    }),
+
+  /** Redistribute farm capital after tutorial (safe ↔ object). */
+  transferFarmCapital: (input: {
+    from: "safe" | "tree" | "storage" | "juice" | "cleaner";
+    to: "safe" | "tree" | "storage" | "juice" | "cleaner";
+    amount: number;
+  }) =>
+    request<{
+      transferred: true;
+      from: string;
+      to: string;
+      amount: number;
+      farmCapital: {
+        safe: number;
+        tree: number;
+        storage: number;
+        juice: number;
+        cleaner: number;
+        total: number;
+      };
+      balances: {
+        balance: number;
+        vaultBalance: number;
+        earned: number;
+      };
+    }>("/game/farm-capital/transfer", {
+      method: "POST",
+      body: JSON.stringify(input),
+    }),
+
   /** Tutorial: drag vault capital into the tree chest. */
   transferTutorialCapitalVault: () =>
     request<{
@@ -711,19 +847,16 @@ export const api = {
       { method: "POST", body: JSON.stringify({ action, skillScore, count }) },
     ),
 
-  buyShopItem: (itemId: string) =>
-    request<{ success: boolean; totalApples: number; purchasedItems: string[] }>(
-      "/game/shop/buy",
-      { method: "POST", body: JSON.stringify({ itemId }) },
-    ),
-
   claim: (type: "base" | "bonus") =>
     request<{ success: boolean; amount: number; treeGrowthMM: number; treeGrowthRemainder: number }>(
       "/game/session/claim",
       { method: "POST", body: JSON.stringify({ type }) },
     ),
 
-  claimAll: (applesCollected?: number) =>
+  claimAll: (
+    applesCollected?: number,
+    incomeObject?: "tree" | "storage" | "juice",
+  ) =>
     request<{
       success: boolean;
       totalAmount: number;
@@ -733,9 +866,26 @@ export const api = {
       treeGrowthRemainder: number;
       applesCollected?: number;
       totalApples?: number;
+      balance?: number;
+      vaultBalance?: number;
+      earned?: number;
+      farmCapital?: {
+        safe: number;
+        tree: number;
+        storage: number;
+        juice: number;
+        cleaner: number;
+        total: number;
+      };
     }>(
       "/game/session/claimAll",
-      { method: "POST", body: JSON.stringify({ applesCollected: applesCollected ?? 0 }) },
+      {
+        method: "POST",
+        body: JSON.stringify({
+          applesCollected: applesCollected ?? 0,
+          incomeObject,
+        }),
+      },
     ),
 
   forgotPassword: (email: string) =>
@@ -755,20 +905,14 @@ export const api = {
 
   getAchievements: () =>
     request<{
-      counts: {
-        total_sessions: number;
-        total_login_days: number;
-        total_water_drops: number;
-        total_sun_catches: number;
-        total_leaf_picks: number; // legacy name — fertilizer catch count from API/DB
-        tutorial_done: number; // 0|1 — unlocks «Пройти обучение»
-      };
+      counts: import("@/lib/achievements").AchievementCounts;
       claimed: string[];
       totalApples: number;
+      warehouse?: { used: number; capacity: number };
     }>("/game/achievements"),
 
   claimAchievement: (id: string) =>
-    request<{ success: boolean; applesAwarded: number; totalApples: number }>(
+    request<AchievementClaimResult>(
       "/game/achievements/claim",
       { method: "POST", body: JSON.stringify({ id }) },
     ),
@@ -992,6 +1136,39 @@ export const api = {
     }),
 
   /**
+   * Dev-only: mint free or capital-backed energy origin into a v3 root.
+   * Default +1 game-second. Backend is the source of truth for sourceK.
+   */
+  debugEconomyV3EnergyOrigin: (body: {
+    action: "addFreeEnergy" | "addBackedEnergy";
+    kind: EconomyV3RootKind;
+    seconds?: number;
+  }) =>
+    request<{
+      success: boolean;
+      v3Roots: EconomyV3RootsState;
+      kind: EconomyV3RootKind;
+      action: "addFreeEnergy" | "addBackedEnergy";
+      sourceK: number;
+      requestedSeconds: number;
+      appliedSeconds: number;
+      origin: EconomyV3EnergyOrigin;
+      farmK: { water: number; sun: number; fertilizer: number };
+      clamp?: {
+        requestedAddition: number;
+        appliedAddition: number;
+        discardedDebugAddition: number;
+        beforeSeconds: number;
+        afterSeconds: number;
+        capacitySeconds: number;
+      };
+      game: { v3Roots: EconomyV3RootsState };
+    }>("/game/debug/economy-v3/energy-origin", {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+
+  /**
    * Start one Metelka (excess) attempt. Production route (auth required).
    * Freezes source/preset/rate; does not deduct excess.
    */
@@ -1091,7 +1268,15 @@ export const api = {
       };
       moneyGained: number;
       xpGained: number;
-      balances: { balance: number; earned: number };
+      balances: { balance: number; vaultBalance?: number; earned: number };
+      farmCapital?: {
+        safe: number;
+        tree: number;
+        storage: number;
+        juice: number;
+        cleaner: number;
+        total: number;
+      };
       playerXp: number;
       playerLevel: number;
       metelkaPendingReward: {
@@ -1185,7 +1370,17 @@ export const api = {
       treeGrowthMM: number;
       pendingBaseReward: number;
       pendingBonusReward: number;
+      xp: number;
+      playerXp: number;
+      playerLevel: number;
       v3Roots: EconomyV3RootsState;
+      warehouse?: import("@/lib/warehouse").WarehousePublicState;
+      factory?: import("@/lib/juiceProduction").FactoryPublicState;
+      gearsAwarded?: number;
+      gearProgressAwarded?: number;
+      juiceAwarded?: number;
+      juiceDiscarded?: number;
+      juiceProgressAwarded?: number;
     }>("/game/v3/care/finish-activity", {
       method: "POST",
       body: JSON.stringify({ activity, skill, count }),
@@ -1202,7 +1397,7 @@ export const api = {
       body: JSON.stringify({ activity }),
     }),
 
-  /** Economy v3 Care — finish full cycle (after all three activities). */
+  /** Economy v3 Care — finish cycle after sun (shovel «Уход»). */
   finishV3CareCycle: () =>
     request<{
       finished: true;
@@ -1232,8 +1427,12 @@ export const api = {
       pendingBaseReward: number;
       pendingBonusReward: number;
       totalApples: number;
+      apples?: number;
+      appleProgress?: number;
+      treeStage?: number;
       treeGrowthMm: number;
       treeGrowthRemainder: number;
+      warehouse?: import("@/lib/warehouse").WarehousePublicState;
       v3Roots: EconomyV3RootsState;
     }>("/game/v3/care/claim-cycle", {
       method: "POST",
@@ -1259,7 +1458,6 @@ export interface LeaderboardPlayer {
   level: number;
   /** Distinct calendar days the player opened the game. */
   loginDays: number;
-  treeGrowthMM: number;
   lastSessionXp: number;
   isMe: boolean;
 }

@@ -1,17 +1,36 @@
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { describe, expect, it, beforeEach } from "vitest";
 import {
   adoptMetelkaFinancialLiveMs,
   freezeMetelkaFinancialLive,
   peekMetelkaFinancialLiveState,
   readMetelkaFinancialLiveMs,
+  reloadMetelkaFinancialLive,
   resetMetelkaFinancialLive,
 } from "./metelkaFinancialLive";
+
+const liveSrc = readFileSync(
+  join(dirname(fileURLToPath(import.meta.url)), "metelkaFinancialLive.ts"),
+  "utf8",
+);
+const pageSrc = readFileSync(
+  join(dirname(fileURLToPath(import.meta.url)), "../pages/GamePage.tsx"),
+  "utf8",
+);
 
 describe("metelkaFinancialLive — continuous, never rolls back", () => {
   beforeEach(() => {
     // Pin window is relative to this clock; tests use large nowMs so pin is expired
     // unless a test calls resetMetelkaFinancialLive(t0) itself.
     resetMetelkaFinancialLive(0);
+  });
+
+  it("persists Excess clocks across a closed browser and skips first-paint freeze", () => {
+    expect(liveSrc).toContain("localStorage");
+    expect(liveSrc).toContain("pendingBootServerAdopt");
+    expect(pageSrc).toContain("seenFinancialMintingRef");
   });
 
   it("starts from serverElapsed (0), not a wait-clock offset", () => {
@@ -302,5 +321,73 @@ describe("metelkaFinancialLive — continuous, never rolls back", () => {
     expect(freezeMetelkaFinancialLive(t0 + 5_200)).toBe(25_200);
     // Idle 3 minutes, then fill freeze again — must stay put.
     expect(freezeMetelkaFinancialLive(t0 + 180_000)).toBe(25_200);
+  });
+
+  it("F5: freeze before GET does not pin financial time at 0", () => {
+    const t0 = 11_000_000;
+    reloadMetelkaFinancialLive(t0);
+    expect(freezeMetelkaFinancialLive(t0)).toBe(0);
+    expect(
+      readMetelkaFinancialLiveMs({
+        serverElapsedMs: 180_000,
+        minting: true,
+        nowMs: t0 + 100,
+      }),
+    ).toBe(180_000);
+    expect(
+      readMetelkaFinancialLiveMs({
+        serverElapsedMs: 180_000,
+        minting: true,
+        nowMs: t0 + 5_100,
+      }),
+    ).toBe(185_000);
+  });
+
+  it("offline absence: first GET after a leftover freeze adopts server catch-up", () => {
+    const t0 = 13_000_000;
+    readMetelkaFinancialLiveMs({
+      serverElapsedMs: 40_000,
+      minting: true,
+      nowMs: t0,
+    });
+    expect(
+      readMetelkaFinancialLiveMs({
+        serverElapsedMs: 40_000,
+        minting: false,
+        nowMs: t0 + 1000,
+      }),
+    ).toBe(41_000);
+    reloadMetelkaFinancialLive(t0 + 1000);
+    const awayMs = 2 * 3600_000;
+    expect(
+      readMetelkaFinancialLiveMs({
+        serverElapsedMs: 41_000 + awayMs,
+        minting: true,
+        nowMs: t0 + 1000 + awayMs,
+      }),
+    ).toBe(41_000 + awayMs);
+  });
+
+  it("F5: restored live clock continues instead of a fresh 12:00", () => {
+    const t0 = 12_000_000;
+    readMetelkaFinancialLiveMs({
+      serverElapsedMs: 240_000,
+      minting: true,
+      nowMs: t0,
+    });
+    readMetelkaFinancialLiveMs({
+      serverElapsedMs: 240_000,
+      minting: true,
+      nowMs: t0 + 60_000,
+    });
+    reloadMetelkaFinancialLive(t0 + 60_000);
+    expect(freezeMetelkaFinancialLive(t0 + 60_000)).toBe(300_000);
+    expect(
+      readMetelkaFinancialLiveMs({
+        serverElapsedMs: 240_000,
+        minting: true,
+        nowMs: t0 + 60_500,
+      }),
+    ).toBe(300_000);
   });
 });

@@ -5,12 +5,18 @@ import {
   computeExcessGrossIncome,
   computeExcessPaidIncome,
   computeExcessPaymentFactor,
+  excessMintElapsedMsForLedgerSeconds,
   financialCycleDurationMsForCapital,
+  reconcileExcessElapsedMsWithLedgerSeconds,
+  reconcileExcessSecondsWithElapsedMs,
   splitMetelkaPaidFinancialCycles,
   V2_YEAR_DURATION_MS,
 } from "./economy-v2-excess-income";
 import { V2_SECONDS_PER_YEAR } from "./economy-v2-care-income";
-import { V2_REFERENCE_CAPITAL } from "./economy-v2";
+import {
+  V2_REFERENCE_CAPITAL,
+  V2_SECONDS_PER_ENERGY_AT_REFERENCE,
+} from "./economy-v2";
 
 const REF_CYCLE_MS = financialCycleDurationMsForCapital(V2_REFERENCE_CAPITAL);
 
@@ -161,5 +167,40 @@ describe("splitMetelkaPaidFinancialCycles", () => {
     expect(split.paidSeconds).toBe(5);
     expect(split.remainderElapsedMs).toBe(0);
     expect(split.remainderSeconds).toBe(0);
+  });
+});
+
+describe("reconcileExcessElapsedMsWithLedgerSeconds", () => {
+  const mintMs = V2_SECONDS_PER_ENERGY_AT_REFERENCE * 1000;
+
+  it("1 game-second of Excess implies 12 min wall", () => {
+    expect(excessMintElapsedMsForLedgerSeconds(1)).toBe(mintMs);
+    expect(excessMintElapsedMsForLedgerSeconds(360)).toBe(360 * mintMs);
+    expect(excessMintElapsedMsForLedgerSeconds(0)).toBe(0);
+  });
+
+  it("missing elapsed is lifted to the mint clock so Metelka can pay T=11", () => {
+    expect(reconcileExcessElapsedMsWithLedgerSeconds(0, 360)).toBe(360 * mintMs);
+    expect(reconcileExcessElapsedMsWithLedgerSeconds(45_000, 10)).toBe(10 * mintMs);
+  });
+
+  it("stored elapsed wins when it is already ahead of the mint floor", () => {
+    const stored = 5 * mintMs + 90_000;
+    expect(reconcileExcessElapsedMsWithLedgerSeconds(stored, 5)).toBe(stored);
+  });
+
+  it("2h 45m financial time lifts ~13.75 ledger seconds onto empty cells", () => {
+    const elapsedMs = (2 * 3600 + 45 * 60) * 1000;
+    expect(reconcileExcessSecondsWithElapsedMs(0, elapsedMs)).toBeCloseTo(
+      elapsedMs / mintMs,
+      8,
+    );
+    expect(reconcileExcessSecondsWithElapsedMs(0, elapsedMs)).toBeGreaterThan(
+      13,
+    );
+  });
+
+  it("does not reduce an already-ahead seconds ledger", () => {
+    expect(reconcileExcessSecondsWithElapsedMs(20, mintMs)).toBe(20);
   });
 });

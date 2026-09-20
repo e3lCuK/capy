@@ -11,7 +11,9 @@ import {
 } from "./economy-v3-effective-capacity";
 import {
   areAllV3RootsTransferred,
+  areV3EnergyColumnsFull,
   canAcceptV3OrdinaryRootUnit,
+  computeV3CapitalBackedExcessGate,
   computeV3OrdinaryFullState,
   isV3SharedPoolEnergyAtMaximum,
   shouldRouteV3GeneratedToExcess,
@@ -38,6 +40,11 @@ import {
   isEconomyV2TutorialActive,
   loadCapitalForUser,
 } from "./economy-v2-energy-settle";
+import {
+  farmCapitalTotal,
+  farmRootCapitals,
+  loadFarmCapitalForUser,
+} from "./economy-v3-farm-capital";
 import {
   buildEconomyV2ExcessFromRow,
   isExcessAvailable,
@@ -104,6 +111,7 @@ const V3_TRANSFER_SELECT = `
   v3_generation_frozen_at,
   v3_insurance_deadline_at,
   v3_generation_progress,
+  v3_free_generation_progress,
   v3_generation_rr_cursor,
   v3_first_transferred_root,
   v3_transferred_roots,
@@ -160,12 +168,17 @@ export async function transferEconomyV3Root(
 
     const locked = gameRow.rows[0] as EconomyV3RootsRow & {
       v2_excess_seconds?: unknown;
+      v2_excess_elapsed_ms?: unknown;
+      v2_excess_base_income?: unknown;
       streak_days?: unknown;
     };
     const capital = await loadCapitalForUser(
       client as EconomyV3DbClient,
       userId,
     );
+    const farm = await loadFarmCapitalForUser(client as EconomyV3DbClient, userId);
+    const rootCapitals = farmRootCapitals(farm.capital);
+    const excessCapital = farmCapitalTotal(farm.capital);
 
     const settled = await settleEconomyV3RootsInTransaction(
       client as EconomyV3DbClient,
@@ -173,6 +186,7 @@ export async function transferEconomyV3Root(
       locked,
       nowMs,
       capital,
+      { excessCapital, rootCapitals },
     );
 
     // Deadline race: settle already auto-transferred remaining roots (incl. this one).
@@ -324,6 +338,7 @@ export async function transferEconomyV3Root(
       ),
       generationProgress: settled.generationProgress,
       generationAnchorAt: settled.generationAnchorAt,
+      energyLedger: locked.v3_energy_ledger,
     });
 
     if (!transferred.ok) {
@@ -379,11 +394,13 @@ export async function transferEconomyV3Root(
            v3_generation_frozen_at = $11,
            v3_insurance_deadline_at = $12,
            v3_generation_progress = $13,
+           v3_free_generation_progress = $21,
            v3_generation_anchor_at = $14,
            v3_metelka_required = $15,
            v3_metelka_completed_for_cycle = $16,
            v2_excess_seconds = $17,
            v2_excess_elapsed_ms = $18,
+           v3_energy_ledger = $20::jsonb,
            v3_post_collect_pause = CASE
              WHEN $19::boolean THEN TRUE
              ELSE COALESCE(v3_post_collect_pause, FALSE)
@@ -414,6 +431,8 @@ export async function transferEconomyV3Root(
         excessAfter,
         normalizeExcessElapsedMs(settled.excessElapsedMs),
         transferred.cycleCompleted === true,
+        transferred.energyLedger,
+        settled.freeGenerationProgress,
       ],
     );
 
@@ -436,6 +455,7 @@ export async function transferEconomyV3Root(
         ? null
         : new Date(transferred.insuranceDeadlineAt);
     locked.v3_generation_progress = transferred.generationProgress;
+    locked.v3_free_generation_progress = settled.freeGenerationProgress;
     locked.v3_generation_anchor_at = new Date(transferred.generationAnchorAt);
     locked.v3_day_key = settled.dayKey;
     locked.v3_metelka_required = cycleAfterTransfer.required;
@@ -445,6 +465,7 @@ export async function transferEconomyV3Root(
     locked.v2_excess_elapsed_ms = normalizeExcessElapsedMs(
       settled.excessElapsedMs,
     );
+    locked.v3_energy_ledger = transferred.energyLedger;
 
     await client.query("COMMIT");
 
@@ -476,15 +497,41 @@ export async function transferEconomyV3Root(
       transferredRoots: transferred.transferredRoots,
       rootCapacitySeconds: effectivePresetSeconds,
     });
+    const capitalBackedGate = computeV3CapitalBackedExcessGate({
+      capital,
+      excessCapital,
+      rootCapitals,
+      rootWaterSeconds: transferred.rootWaterSeconds,
+      rootSunSeconds: transferred.rootSunSeconds,
+      rootFertilizerSeconds: transferred.rootFertilizerSeconds,
+      reserveWaterSeconds: transferred.reserveWaterSeconds,
+      reserveSunSeconds: transferred.reserveSunSeconds,
+      reserveFertilizerSeconds: transferred.reserveFertilizerSeconds,
+      rootCapacitySeconds: effectivePresetSeconds,
+      reservesFull: ordinaryGate.reservesFull,
+      transferredRoots: transferred.transferredRoots,
+    });
+    const energyColumnsFull = areV3EnergyColumnsFull({
+      rootWaterSeconds: transferred.rootWaterSeconds,
+      rootSunSeconds: transferred.rootSunSeconds,
+      rootFertilizerSeconds: transferred.rootFertilizerSeconds,
+      reserveWaterSeconds: transferred.reserveWaterSeconds,
+      reserveSunSeconds: transferred.reserveSunSeconds,
+      reserveFertilizerSeconds: transferred.reserveFertilizerSeconds,
+      rootCapacitySeconds: effectivePresetSeconds,
+      kinds: capitalBackedGate.backedKinds,
+    });
     const generatingExcess = shouldRouteV3GeneratedToExcess({
       ordinaryFull: ordinaryGate.ordinaryFull,
       ordinaryAcceptBlocked,
       // Trio-complete clears transferredRoots in pure transfer; treat that
-      // moment as "all transferred" so we pause unless reserves are full.
+      // moment as "all transferred" so we pause unless capital-backed is full.
       allRootsTransferred:
         transferred.cycleCompleted === true ||
         areAllV3RootsTransferred(transferred.transferredRoots),
+      energyColumnsFull,
       sharedPoolEnergyAtMaximum,
+      capitalBackedExcessReady: capitalBackedGate.ready,
     });
 
     const excessElapsedMs = normalizeExcessElapsedMs(settled.excessElapsedMs);
@@ -499,6 +546,7 @@ export async function transferEconomyV3Root(
 
     const snapshot = buildEconomyV3RootsPublicState(locked, {
       capital,
+      rootCapitals,
       streakDays: locked.streak_days,
       generatingExcess,
       excessAvailable: isExcessAvailable(excessAfter),

@@ -1,12 +1,8 @@
 /**
- * Economy v3 wait-timer — visible upper third of the three-part flask.
+ * Economy v3 wait-timer — standalone flask (not the capital ₽ button).
  *
- * Flask parts (bottom → top fill order):
- *   1. capital button bulb (CapitalChestUnderRoots)
- *   2. invisible mid behind the chest (CapitalChestUnderRoots)
- *   3. this SVG — visible upper + lid-cut foot on the chest lid
- *
- * Progress is sequential across the three parts (see splitV3HourglassProgress).
+ * Sequential fill still drives the chest capital bulb via CSS vars
+ * (see splitV3HourglassProgress). This SVG paints the full glass.
  */
 
 import { useId, useLayoutEffect, useRef, useState } from "react";
@@ -19,9 +15,8 @@ import {
 } from "@/lib/v3HourglassProgress";
 
 /**
- * Continuous hourglass silhouette in 80×140 viewBox.
- * Max bulb width ≈ full frame; neck ≈ 14 units at y=70 (mirror).
- * Only the band above the lid cut is painted here.
+ * Glass silhouette in 80×140. Wooden plates + pillars sit in the outer
+ * frame viewBox (see V3_HOURGLASS_FRAME_VIEW) around this path.
  */
 export const V3_HOURGLASS_OUTER_PATH =
   "M6 5 C2 5 2 22 8 42 C14 58 28 66 33 70 C28 74 14 82 8 98 C2 118 2 135 6 135 L74 135 C78 135 78 118 72 98 C66 82 52 74 47 70 C52 66 66 58 72 42 C78 22 78 5 74 5 Z";
@@ -29,6 +24,35 @@ export const V3_HOURGLASS_OUTER_PATH =
 export const V3_HOURGLASS_GLASS_PATH = V3_HOURGLASS_OUTER_PATH;
 
 export const V3_HOURGLASS_VIEW = { width: 80, height: V3_HG_VIEW_H } as const;
+
+/** Full painted flask including chest-wood plates and side posts (upright art). */
+export const V3_HOURGLASS_FRAME_VIEW = { width: 100, height: 168 } as const;
+export const V3_HOURGLASS_GLASS_OFFSET = { x: 10, y: 14 } as const;
+/** Laid on its side (clockwise 90°): timer left, energy right. */
+export const V3_HOURGLASS_LAID_VIEW = {
+  width: V3_HOURGLASS_FRAME_VIEW.height,
+  height: V3_HOURGLASS_FRAME_VIEW.width,
+} as const;
+export const V3_HOURGLASS_LAID_TRANSFORM = `translate(${V3_HOURGLASS_LAID_VIEW.width} 0) rotate(90)`;
+/** Left edge of the glass in the laid viewBox (timer bulb). Fill grows +X. */
+export const V3_HOURGLASS_LAID_GLASS_LEFT =
+  V3_HOURGLASS_LAID_VIEW.width -
+  (V3_HOURGLASS_GLASS_OFFSET.y + V3_HOURGLASS_VIEW.height);
+
+/** Same wood as V2CapitalChest (crate / basket language). */
+const WOOD = "#8b623e";
+const WOOD_BAND = "#5c3a1a";
+const WOOD_EDGE = "#5c3a1a";
+const WOOD_STROKE = 1.1;
+
+const PLATE_X = 6;
+const PLATE_W = 88;
+const PLATE_H = 14;
+/** Overlap the glass tips so the laid flask sits inside the end caps. */
+const PLATE_TOP_Y = V3_HOURGLASS_GLASS_OFFSET.y + 2;
+const PLATE_BOT_Y =
+  V3_HOURGLASS_GLASS_OFFSET.y + 135 - PLATE_H + 4;
+const PLATE_STRIPE_H = 3.2;
 
 /**
  * Capital face = bottom half of the lower bulb (the base), not the neck half.
@@ -45,31 +69,194 @@ export const V3_HOURGLASS_CAPITAL_BULB_VIEW = {
   height: 38,
 } as const;
 
-/** Default matches bank.css --v3-hourglass-tuck / --v3-hourglass-height. */
-export const V3_HOURGLASS_DEFAULT_LID_CUT_Y = v3HourglassLidCutY(46, 112);
+/** Default cut for sequential capital-bulb / flask fill split. */
+export const V3_HOURGLASS_DEFAULT_LID_CUT_Y = v3HourglassLidCutY(
+  (112 * 40) / 140,
+  112,
+);
 
-/** Keep lid-cut foot flush with the flask — stretch made green corners poke past the chest. */
-const LID_CUT_STRETCH_X = 1;
-const LID_CUT_EXTRA_PX = 0;
+function WoodPlate({
+  y,
+  which,
+}: {
+  y: number;
+  which: "plate-top" | "plate-bottom";
+}) {
+  const stripeY = y + (PLATE_H - PLATE_STRIPE_H) / 2;
+  const stripeX = PLATE_X + 10;
+  const stripeW = PLATE_W - 20;
+  return (
+    <g data-hourglass-wood={which}>
+      <rect
+        x={PLATE_X}
+        y={y}
+        width={PLATE_W}
+        height={PLATE_H}
+        rx={1.2}
+        fill={WOOD}
+        stroke={WOOD_EDGE}
+        strokeWidth={WOOD_STROKE}
+        vectorEffect="non-scaling-stroke"
+      />
+      {/*
+        Upright = thin bar along +X; after clockwise 90° this is a
+        vertical stripe on the left/right cap (chest-edge brown).
+      */}
+      <rect
+        data-hourglass-wood="plate-stripe"
+        x={stripeX}
+        y={stripeY}
+        width={stripeW}
+        height={PLATE_STRIPE_H}
+        rx={0.4}
+        fill={WOOD_EDGE}
+      />
+    </g>
+  );
+}
 
-/** Half-width of outer path at y (lower bulb). */
-function bulbHalfWidthAt(y: number): number {
-  const mid = V3_HOURGLASS_VIEW.width / 2;
-  if (y <= 98) {
-    const t = Math.min(1, Math.max(0, (y - 70) / 28));
-    const u = 1 - t;
-    const x =
-      u * u * u * 33 +
-      3 * u * u * t * 28 +
-      3 * u * t * t * 14 +
-      t * t * t * 8;
-    return mid - x;
+const PILLAR_W = 8;
+const PILLAR_X_LEFT = 7.5;
+const PILLAR_X_RIGHT = 84.5;
+/**
+ * Both edges of each rail follow the glass neck, offset by PILLAR_W,
+ * so the stick stays one width and pinches inside and outside.
+ */
+const PILLAR_NOTCH = 12;
+const GLASS_BULB_X = 8;
+const GLASS_WAIST_X = 33;
+const GLASS_PINCH = GLASS_WAIST_X - GLASS_BULB_X;
+
+function woodYFromGlass(glassY: number): number {
+  return V3_HOURGLASS_GLASS_OFFSET.y + glassY;
+}
+
+function woodXFromGlass(
+  glassX: number,
+  xBase: number,
+  inward: number,
+  notch: number,
+): number {
+  const t = (glassX - GLASS_BULB_X) / GLASS_PINCH;
+  return Math.round((xBase + inward * t * notch) * 100) / 100;
+}
+
+/** Glass-neck cubics, X-scaled. `down` = bulb→waist→bulb; `up` reverses. */
+function woodNeckCubics(
+  xBase: number,
+  inward: number,
+  notch: number,
+  dir: "down" | "up",
+): [string, string] {
+  const x = (gx: number) => woodXFromGlass(gx, xBase, inward, notch);
+  const y = woodYFromGlass;
+  if (dir === "down") {
+    return [
+      `C ${x(14)} ${y(58)} ${x(28)} ${y(66)} ${x(33)} ${y(70)}`,
+      `C ${x(28)} ${y(74)} ${x(14)} ${y(82)} ${x(8)} ${y(98)}`,
+    ];
   }
-  const t = Math.min(1, Math.max(0, (y - 98) / 37));
-  const u = 1 - t;
-  const x =
-    u * u * u * 8 + 3 * u * u * t * 2 + 3 * u * t * t * 2 + t * t * t * 6;
-  return mid - x;
+  return [
+    `C ${x(14)} ${y(82)} ${x(28)} ${y(74)} ${x(33)} ${y(70)}`,
+    `C ${x(28)} ${y(66)} ${x(14)} ${y(58)} ${x(8)} ${y(42)}`,
+  ];
+}
+
+function woodPillarPath(side: "left" | "right", y: number, height: number): string {
+  const y1 = y + height;
+  const xOuter = side === "left" ? PILLAR_X_LEFT : PILLAR_X_RIGHT + PILLAR_W;
+  const xInner = side === "left" ? PILLAR_X_LEFT + PILLAR_W : PILLAR_X_RIGHT;
+  const inward = side === "left" ? 1 : -1;
+  const yNeck0 = woodYFromGlass(42);
+  const yNeck1 = woodYFromGlass(98);
+  const [innerUpper, innerLower] = woodNeckCubics(
+    xInner,
+    inward,
+    PILLAR_NOTCH,
+    "down",
+  );
+  const [outerLower, outerUpper] = woodNeckCubics(
+    xOuter,
+    inward,
+    PILLAR_NOTCH,
+    "up",
+  );
+  return [
+    `M ${xOuter} ${y}`,
+    `L ${xInner} ${y}`,
+    `L ${xInner} ${yNeck0}`,
+    innerUpper,
+    innerLower,
+    `L ${xInner} ${y1}`,
+    `L ${xOuter} ${y1}`,
+    `L ${xOuter} ${yNeck1}`,
+    outerLower,
+    outerUpper,
+    "Z",
+  ].join(" ");
+}
+
+function woodPillarGrain(side: "left" | "right", y: number, height: number): string {
+  const y0 = y + 10;
+  const y1 = y + height - 10;
+  const x = side === "left" ? PILLAR_X_LEFT + PILLAR_W / 2 : PILLAR_X_RIGHT + PILLAR_W / 2;
+  const inward = side === "left" ? 1 : -1;
+  const yNeck0 = Math.max(y0, woodYFromGlass(42));
+  const [cUpper, cLower] = woodNeckCubics(x, inward, PILLAR_NOTCH, "down");
+  return [
+    `M ${x} ${y0}`,
+    `L ${x} ${yNeck0}`,
+    cUpper,
+    cLower,
+    `L ${x} ${y1}`,
+  ].join(" ");
+}
+
+function HourglassWoodFrame({ layer }: { layer: "back" | "front" }) {
+  if (layer === "front") {
+    return (
+      <g data-hourglass-wood="plates">
+        <WoodPlate y={PLATE_TOP_Y} which="plate-top" />
+        <WoodPlate y={PLATE_BOT_Y} which="plate-bottom" />
+      </g>
+    );
+  }
+
+  const pillarY = PLATE_TOP_Y + 5;
+  const pillarH = PLATE_BOT_Y + PLATE_H - pillarY - 5;
+  return (
+    <g data-v3-hourglass-wood="true" aria-hidden="true">
+      <path
+        data-hourglass-wood="pillar-left"
+        d={woodPillarPath("left", pillarY, pillarH)}
+        fill={WOOD}
+        stroke={WOOD_EDGE}
+        strokeWidth={WOOD_STROKE}
+        strokeLinejoin="round"
+        vectorEffect="non-scaling-stroke"
+      />
+      <path
+        data-hourglass-wood="pillar-right"
+        d={woodPillarPath("right", pillarY, pillarH)}
+        fill={WOOD}
+        stroke={WOOD_EDGE}
+        strokeWidth={WOOD_STROKE}
+        strokeLinejoin="round"
+        vectorEffect="non-scaling-stroke"
+      />
+      <g
+        stroke={WOOD_BAND}
+        strokeWidth="1.05"
+        fill="none"
+        strokeLinecap="round"
+        opacity="0.55"
+        vectorEffect="non-scaling-stroke"
+      >
+        <path d={woodPillarGrain("left", pillarY, pillarH)} />
+        <path d={woodPillarGrain("right", pillarY, pillarH)} />
+      </g>
+    </g>
+  );
 }
 
 type Props = {
@@ -91,24 +278,17 @@ export default function V3WaitTimerHourglass({
   const rootRef = useRef<HTMLDivElement>(null);
   const rawId = useId();
   const uid = rawId.replace(/:/g, "");
-  const clipId = `v3-hg-clip-${uid}`;
-  const lidClipId = `v3-hg-lid-cut-${uid}`;
-  const bodyClipId = `v3-hg-body-${uid}`;
-
+  const laidClipId = `v3-hg-clip-${uid}-laid`;
   const [cutY, setCutY] = useState(V3_HOURGLASS_DEFAULT_LID_CUT_Y);
-  const [pxToVb, setPxToVb] = useState(V3_HOURGLASS_VIEW.width / 64);
 
   const segments = splitV3HourglassProgress({ barProgress, cutY });
   const fillPct = Math.round(segments.overall * 100);
-  const upperFill = segments.upper;
-  const vh = cutY;
-  const fillHeight = vh * upperFill;
-  const fillY = vh - fillHeight;
+  const fillW = V3_HOURGLASS_VIEW.height * segments.overall;
 
-  // Drive the three flask segments from one overall progress.
+  // Drive flask + chest capital-bulb fills from one overall progress.
   useLayoutEffect(() => {
     const host = rootRef.current?.closest(
-      "[data-v3-capital-chest-host]",
+      "[data-v3-underground-wipe], [data-v3-capital-flask-host], [data-v3-capital-chest-host]",
     ) as HTMLElement | null;
     if (!host) return;
     host.style.setProperty("--v3-hg-fill", segmentFillPct(segments.overall));
@@ -129,18 +309,7 @@ export default function V3WaitTimerHourglass({
     if (Number.isFinite(tuck) && height > 0) {
       setCutY(v3HourglassLidCutY(tuck, height));
     }
-    const paintW = root?.getBoundingClientRect().width ?? 0;
-    if (paintW > 0) {
-      setPxToVb(V3_HOURGLASS_VIEW.width / paintW);
-    }
   }, []);
-
-  const mid = V3_HOURGLASS_VIEW.width / 2;
-  const half = Math.max(1, bulbHalfWidthAt(cutY));
-  const stretchX = LID_CUT_STRETCH_X + (LID_CUT_EXTRA_PX * pxToVb) / half;
-  // Lid line sits on the body cut — same stroke weight as the flask rim.
-  const y0 = cutY - 0.4;
-  const lidFootD = `M 0 ${y0} L ${V3_HOURGLASS_VIEW.width} ${y0}`;
 
   return (
     <div
@@ -156,11 +325,10 @@ export default function V3WaitTimerHourglass({
       data-timer-shape="hourglass"
       data-timer-fill-pct={String(fillPct)}
       data-v3-hourglass-part="upper"
-      data-v3-hourglass-lid-cut="true"
     >
       <svg
         className="v3-root-wait-timer-hourglass"
-        viewBox={`0 0 ${V3_HOURGLASS_VIEW.width} ${cutY}`}
+        viewBox={`0 0 ${V3_HOURGLASS_LAID_VIEW.width} ${V3_HOURGLASS_LAID_VIEW.height}`}
         width="100%"
         height="100%"
         aria-hidden="true"
@@ -169,59 +337,47 @@ export default function V3WaitTimerHourglass({
         overflow="visible"
       >
         <defs>
-          <clipPath id={clipId}>
-            <path d={V3_HOURGLASS_OUTER_PATH} />
-          </clipPath>
-          {/* Upper flask only — nothing below the lid line. */}
-          <clipPath id={bodyClipId}>
-            <rect
-              x={0}
-              y={0}
-              width={V3_HOURGLASS_VIEW.width}
-              height={Math.max(0, y0)}
-            />
-          </clipPath>
-          <clipPath id={lidClipId}>
+          <clipPath id={laidClipId}>
             <path
               d={V3_HOURGLASS_OUTER_PATH}
-              transform={`translate(${mid} ${cutY}) scale(${stretchX} 1) translate(${-mid} ${-cutY})`}
+              transform={`${V3_HOURGLASS_LAID_TRANSFORM} translate(${V3_HOURGLASS_GLASS_OFFSET.x} ${V3_HOURGLASS_GLASS_OFFSET.y})`}
             />
           </clipPath>
         </defs>
-
-        <g clipPath={`url(#${bodyClipId})`}>
-          <path
-            className="v3-root-wait-timer-hourglass__shell"
-            d={V3_HOURGLASS_OUTER_PATH}
-          />
-
-          <g clipPath={`url(#${clipId})`}>
-            <rect
-              className="v3-root-wait-timer-capsule__fill"
-              data-timer-fill="true"
-              data-v3-hourglass-fill="upper"
-              x={0}
-              width={V3_HOURGLASS_VIEW.width}
-              y={fillY}
-              height={fillHeight}
+        <g transform={V3_HOURGLASS_LAID_TRANSFORM}>
+          <HourglassWoodFrame layer="back" />
+          <g
+            transform={`translate(${V3_HOURGLASS_GLASS_OFFSET.x} ${V3_HOURGLASS_GLASS_OFFSET.y})`}
+          >
+            <path
+              className="v3-root-wait-timer-hourglass__shell"
+              d={V3_HOURGLASS_OUTER_PATH}
             />
           </g>
-
-          <path
-            className="v3-root-wait-timer-hourglass__rim"
-            d={V3_HOURGLASS_OUTER_PATH}
-            fill="none"
+        </g>
+        <g clipPath={`url(#${laidClipId})`}>
+          <rect
+            className="v3-root-wait-timer-capsule__fill"
+            data-timer-fill="true"
+            data-timer-fill-dir="ltr"
+            data-v3-hourglass-fill="upper"
+            x={V3_HOURGLASS_LAID_GLASS_LEFT}
+            y={0}
+            width={fillW}
+            height={V3_HOURGLASS_LAID_VIEW.height}
           />
         </g>
-
-        {/* Lid-cut line — same non-scaling stroke as the flask rim. */}
-        <g clipPath={`url(#${lidClipId})`}>
-          <path
-            className="v3-root-wait-timer-hourglass__lid-foot"
-            data-hourglass-lid-cut="true"
-            d={lidFootD}
-            fill="none"
-          />
+        <g transform={V3_HOURGLASS_LAID_TRANSFORM}>
+          <g
+            transform={`translate(${V3_HOURGLASS_GLASS_OFFSET.x} ${V3_HOURGLASS_GLASS_OFFSET.y})`}
+          >
+            <path
+              className="v3-root-wait-timer-hourglass__rim"
+              d={V3_HOURGLASS_OUTER_PATH}
+              fill="none"
+            />
+          </g>
+          <HourglassWoodFrame layer="front" />
         </g>
       </svg>
 
@@ -236,7 +392,22 @@ export default function V3WaitTimerHourglass({
         >
           <Zap strokeWidth={2.25} fill="none" aria-hidden="true" />
         </span>
-        <span className="v3-root-wait-timer-capsule__time">{timeLabel}</span>
+      </div>
+      <div
+        className="v3-root-wait-timer-lower"
+        data-timer-lower="true"
+        aria-hidden="true"
+      >
+        <span
+          className="v3-root-wait-timer-capsule__time"
+          data-timer-hours={
+            timeLabel.includes("д") || timeLabel.split(":").length >= 3
+              ? "true"
+              : undefined
+          }
+        >
+          {timeLabel}
+        </span>
       </div>
       {onHelpClick ? (
         <button

@@ -34,7 +34,7 @@ describe("tutorial capital vault / plant sprout", () => {
     ).toMatch(/капитал/i);
     expect(flowSrc).not.toContain("TUTORIAL_CAPITAL_ENERGY_EXPLAIN_MS");
     expect(pageSrc).toContain("capitalTransferPhase");
-    expect(pageSrc).toContain("v3-capital-chest-host--no-capital");
+    expect(pageSrc).toContain("v3-capital-flask-host--no-capital");
     expect(pageSrc).toContain('capitalTransferPhase === "drag-vault"');
     expect(pageSrc).toContain("tutorial-intro-next");
     expect(pageSrc).toContain('setCapitalTransferPhase("drag-vault")');
@@ -89,7 +89,8 @@ describe("tutorial capital vault / plant sprout", () => {
   it("GamePage wires plant pad, vault widget, and APIs", () => {
     expect(pageSrc).toContain("VaultWidget");
     expect(pageSrc).toContain("VaultCapitalHelpModal");
-    expect(pageSrc).toContain("onHelpClick=");
+    expect(pageSrc).toContain('data-field-vault-btn="true"');
+    expect(pageSrc).toContain('enterFieldMode("vault")');
     expect(pageSrc).toContain("totalCapital=");
     expect(pageSrc).toContain("vaultBalance + Math.max(0, Number(balances.balance)");
     // Not on welcome / plant-sprout — only from capital-transfer onward.
@@ -116,32 +117,26 @@ describe("tutorial capital vault / plant sprout", () => {
     expect(formatVaultChestLabel(0, 100_000)).toBe("0/100к");
   });
 
-  it("vault keeps classic gold safe chrome", () => {
+  it("vault field art is the isometric raster; no 0/100к caption", () => {
     const vaultSrc = readFileSync(
       join(here, "../components/VaultWidget.tsx"),
       "utf8",
     );
-    expect(vaultSrc).toContain('const FLASK_GOLD = "#c9920a"');
-    expect(vaultSrc).not.toContain('const COLOR = "#2f5c0e"');
-    expect(vaultSrc).toContain("VaultSafeSvg");
-    expect(vaultSrc).toContain("vault-badge-amount");
-    expect(vaultSrc).toContain('data-vault-amount="true"');
-    expect(vaultSrc).not.toContain("vault-safe-bottom-cut");
-    // Crop flush to painted shell — no empty SVG pad under the safe.
-    expect(vaultSrc).toContain('viewBox="7.5 11.5 41 33.3"');
-    // Same flask caption type as apple / mm counters.
-    expect(vaultSrc).toContain('className="field-caption-value vault-badge-amount"');
+    expect(vaultSrc).toContain("vault-field.png");
+    expect(vaultSrc).toContain('className="vault-field-art"');
+    expect(vaultSrc).toContain("vaultFieldArtImageStyle");
+    expect(vaultSrc).not.toContain("VaultSafeSvg");
+    expect(vaultSrc).not.toContain("vault-badge-svg");
+    expect(vaultSrc).not.toContain("vault-badge-amount");
+    expect(vaultSrc).not.toContain("data-vault-amount");
     const cssSrc = readFileSync(join(here, "../bank.css"), "utf8");
-    // Same under-icon gap as «УРОВЕНЬ» (.lvl-badge-caption).
+    expect(cssSrc).toContain(".vault-field-host");
     expect(cssSrc).toMatch(
-      /\.lvl-badge-caption\s*\{[^}]*bottom:\s*5px/s,
+      /\.vault-field-host\s*\{[\s\S]*?--field-iso-vault-bottom/,
     );
+    expect(cssSrc).toContain(".vault-field-art");
     expect(cssSrc).toMatch(
-      /\.vault-badge-amount\s*\{[^}]*bottom:\s*5px/s,
-    );
-    // Aspect-matched box so letterboxing cannot reopen a gap under the safe.
-    expect(cssSrc).toMatch(
-      /\.vault-badge-svg[^{]*\{[^}]*height:\s*45px/s,
+      /\.vault-badge-wrap\s*\{[\s\S]*?height:\s*44px/,
     );
   });
 });

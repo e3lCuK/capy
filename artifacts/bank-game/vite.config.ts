@@ -21,7 +21,7 @@ function resolveGitSha(): string {
   }
 }
 
-/** Commit count on HEAD — auto patch after `BETA V0.3`. */
+/** Commit count on HEAD — auto patch after `BETA V0.4`. */
 function resolveGitPushCount(): number {
   try {
     const raw = execSync("git rev-list --count HEAD", {

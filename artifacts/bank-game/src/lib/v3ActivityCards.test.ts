@@ -251,7 +251,7 @@ describe("resolveV3ActivityCard — per-kind reserves", () => {
     expect(ok.playable).toBe(true);
   });
 
-  it("completed activity is separate from disabled/available", () => {
+  it("completed sun journal locks the sun card; water journal is ignored", () => {
     const snap = baseV3({
       reserves: {
         water: { seconds: 10, capacitySeconds: 20, playable: true },
@@ -263,10 +263,11 @@ describe("resolveV3ActivityCard — per-kind reserves", () => {
       },
       careCycleActivities: {
         water: { completed: true, presetSeconds: 5, skill: 0.4 },
+        sun: { completed: true, presetSeconds: 5, skill: 0.4 },
       },
     });
-    expect(resolveV3ActivityCard("water", snap).uiState).toBe("completed");
-    expect(resolveV3ActivityCard("sun", snap).uiState).toBe("available");
+    expect(resolveV3ActivityCard("water", snap).uiState).toBe("available");
+    expect(resolveV3ActivityCard("sun", snap).uiState).toBe("completed");
   });
 
   it("active v3 session locks other cards and the active card", () => {
@@ -357,9 +358,9 @@ describe("GamePage wiring (7G reserves + 7H start)", () => {
     // Empty reserve: icon only — hide «0 с» until seconds are credited.
     expect(pageSrc).toContain("v3Card.reserveSeconds > 0");
     expect(pageSrc).toContain("Seconds only after reserve accrues");
-    // Metelka cleaning: hide seconds + recommend pulse on frozen grey trio.
+    // Metelka cleaning: Care trio unmounted; row shows Metelka only.
     expect(pageSrc).toContain("!excessCleaning");
-    expect(pageSrc).toContain("Metelka cleaning: icon-only frozen grey");
+    expect(pageSrc).toContain("Metelka cleaning: Care trio unmounted (Metelka only).");
     expect(pageSrc).toContain("shouldClearStaleV3CareUiAfterTutorial");
     // Diverge / spent-ghost rows keep the seconds label after «Уход».
     expect(pageSrc).toContain("divergeReserveSeconds");
@@ -529,16 +530,24 @@ describe("v3ActivityReserveFillPercent — continuous visual height", () => {
     expect(fillSrc).toContain("requestAnimationFrame");
     expect(pageSrc).toContain('muted={');
     expect(pageSrc).toContain('uiState === "disabled"');
-    // completed takes priority in resolveV3ActivityCard before disabled
+    // Filling interior = activity wash (--ac-wash), same as Metelka grey.
+    expect(pageSrc).toContain("v3ActivityChromeVars");
+    expect(cssSrc).toMatch(
+      /\.action-btn-fill\s*\{[\s\S]*?background:\s*var\(--ac-wash/,
+    );
+    expect(cssSrc).toMatch(
+      /\.v3-activity-reserve-fill\s*\{[\s\S]*?background:\s*var\(\s*--ac-wash/,
+    );
+    // sun journal completed takes priority in resolveV3ActivityCard before disabled
     expect(
       resolveV3ActivityCard(
-        "water",
+        "sun",
         baseV3({
           careCycleActivities: {
-            water: { completed: true, presetSeconds: 5, skill: 0.5 },
+            sun: { completed: true, presetSeconds: 5, skill: 0.5 },
           },
           careAvailability: {
-            water: { reserveSeconds: 0, playable: false, maxPresetSeconds: 0 },
+            sun: { reserveSeconds: 0, playable: false, maxPresetSeconds: 0 },
           },
         }),
       ).uiState,
@@ -554,7 +563,7 @@ describe("v3ActivityReserveFillPercent — continuous visual height", () => {
     // Server-ready keeps activity cards off; shovel waits for care_button / converge.
     expect(pageSrc).toContain("v3ServerWantsCareShovel");
     expect(pageSrc).toContain("showCareShovelUi = showCareButton");
-    expect(pageSrc).toContain("!v3ServerWantsCareShovel");
+    expect(pageSrc).toContain("shouldMountCareReadyRow");
     // Result fill / action-btn-done only while pending ack/finish or completed.
     expect(pageSrc).toContain("v3ShowResultFill");
     expect(pageSrc).toContain("v3PendingAck === btn.key");

@@ -249,9 +249,9 @@ describe("Economy v3 primary roots UI (8C)", () => {
     expect(cssSrc).toMatch(
       /\.game-area \.v3-root-anchor\s*\{[\s\S]*?top:\s*auto/,
     );
-    // Bottom-up energy: logical seg0 at tip via column-reverse (not top-down column).
+    // Sky energy: horizontal cells, seg0 on the left (LTR fill).
     expect(cssSrc).toMatch(
-      /\.v3-root-segments\s*\{[\s\S]*?flex-direction:\s*column-reverse/,
+      /\.v3-root-segments\s*\{[\s\S]*?flex-direction:\s*row/,
     );
     expect(cssSrc).toMatch(
       /\.v3-root-system-row\s*\{[\s\S]*?display:\s*flex/,
@@ -260,7 +260,7 @@ describe("Economy v3 primary roots UI (8C)", () => {
       /\.v3-root-system-row\s*\{[\s\S]*?flex-direction:\s*row/,
     );
     expect(cssSrc).toMatch(
-      /\.v3-root-system-row\s*\{[\s\S]*?align-items:\s*flex-start/,
+      /\.v3-root-system-row\s*\{[\s\S]*?align-items:\s*center/,
     );
     // Not a single-point absolute petal fan (three columns in a row).
     expect(cssSrc).toMatch(
@@ -277,7 +277,7 @@ describe("Economy v3 primary roots UI (8C)", () => {
     expect(pageSrc).toContain("game-area--v3-roots");
     expect(pageSrc).not.toContain("v3-earth-veil");
     expect(cssSrc).toMatch(
-      /\.game-area--v3-roots\s*\{[\s\S]*?--v2-scene-lift:\s*300px/,
+      /\.game-area--v3-roots\s*\{[\s\S]*?--v2-scene-lift:\s*0px/,
     );
     expect(cssSrc).not.toMatch(/\.v3-root--\w+ \.v3-root-trajectory\s*\{[^}]*transform:/);
     expect(cssSrc).not.toMatch(/--v3-fan-spread/);
@@ -296,7 +296,7 @@ describe("Economy v3 primary roots UI (8C)", () => {
     expect(row).not.toMatch(/justify-content:\s*space-between/);
     expect(row).not.toMatch(/justify-content:\s*space-around/);
     expect(row).not.toMatch(/justify-content:\s*space-evenly/);
-    expect(row).toMatch(/gap:\s*10px/);
+    expect(row).toMatch(/gap:\s*var\(--v3-stack-gap/);
     expect(row).toMatch(/width:\s*fit-content/);
     expect(row).not.toMatch(/width:\s*100%/);
     expect(cssSrc).toMatch(
@@ -309,23 +309,15 @@ describe("Economy v3 primary roots UI (8C)", () => {
     expect(cssSrc).toMatch(
       /\.game-area \.v3-root-anchor\s*\{[\s\S]*?width:\s*fit-content/,
     );
-    // Segment box unchanged (22×15, gap 2, column-reverse fill).
+    // Horizontal cells: 15×button-height, LTR row, same sky-row gap.
     expect(cssSrc).toMatch(
-      /\.v3-root-segments\s*\{[\s\S]*?flex-direction:\s*column-reverse[\s\S]*?gap:\s*2px[\s\S]*?width:\s*22px/,
+      /\.v3-root-segments\s*\{[\s\S]*?flex-direction:\s*row[\s\S]*?gap:\s*2px/,
     );
     expect(cssSrc).toMatch(
-      /\.v3-root-segment\s*\{[\s\S]*?height:\s*15px[\s\S]*?width:\s*22px/,
+      /\.v3-root-segment\s*\{[\s\S]*?width:\s*15px[\s\S]*?height:\s*var\(--action-btn-size/,
     );
-    // Hit column width unchanged; negative margin pulls stems to ~10px edge gap.
-    expect(cssSrc).toMatch(/\.v3-root\s*\{[\s\S]*?width:\s*52px/);
-    expect(cssSrc).toMatch(/\.v3-root\s*\{[\s\S]*?margin:\s*0\s+-15px/);
-    // ≤430 / ≤360 keep compact gap + buried tuck (no wider spread).
-    expect(cssSrc).toMatch(
-      /@media \(max-width:\s*430px\)[\s\S]*?\.v3-root-system-row\s*\{[\s\S]*?gap:\s*10px/,
-    );
-    expect(cssSrc).toMatch(
-      /@media \(max-width:\s*360px\)[\s\S]*?\.v3-root-system-row\s*\{[\s\S]*?gap:\s*8px/,
-    );
+    expect(cssSrc).toMatch(/\.v3-root\s*\{[\s\S]*?width:\s*auto/);
+    expect(cssSrc).toMatch(/\.v3-root\s*\{[\s\S]*?margin:\s*0;/);
     expect(cssSrc).toMatch(
       /@media \(max-width:\s*360px\)[\s\S]*?--v3-root-anchor-tuck:\s*-60px/,
     );
@@ -341,23 +333,20 @@ describe("Economy v3 primary roots UI (8C)", () => {
     );
     expect(pageSrc).not.toContain("hideEnergyTimer={false}");
     expect(pageSrc).toContain("<V3RootWaitTimer");
-    expect(pageSrc).toContain("frozen={excessCleaning}");
+    expect(pageSrc).toContain("frozen={flaskFrozen}");
+    expect(pageSrc).not.toContain("field-visibility-btn");
+    expect(pageSrc).not.toContain("EyeOff");
+    expect(pageSrc).toContain("v3-sky-hud-close-btn");
+    expect(pageSrc).toContain("skyHudCloseAnimate");
+    expect(pageSrc).toContain("setSkyHudClosed");
     expect(pageSrc).toContain(
-      "useUndergroundRootsScene && tutorialDone && !excessCleaning",
-    );
-    expect(pageSrc).toContain("field-visibility-btn");
-    expect(pageSrc).toContain(
-      "if (excessCleaning) setUndergroundRootsMasked(false)",
-    );
-    // Eye control: cream shell, no rim, short height.
-    expect(cssSrc).toMatch(
-      /\.field-visibility-btn\s*\{[\s\S]*?border:\s*none/,
+      "if (excessCleaning) {",
     );
     expect(cssSrc).toMatch(
-      /\.field-visibility-btn\s*\{[\s\S]*?height:\s*20px/,
+      /\.v3-sky-hud-close-btn\s*\{[\s\S]*?border:\s*none/,
     );
     expect(cssSrc).toMatch(
-      /\.field-visibility-btn\s*\{[\s\S]*?background:\s*var\(--field-caption-bg/,
+      /\.v3-sky-hud-close-btn\s*\{[\s\S]*?background:\s*var\(--field-caption-bg/,
     );
   });
 

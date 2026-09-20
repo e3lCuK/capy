@@ -13,13 +13,19 @@ const soilSrc = readFileSync(
 );
 const cssSrc = readFileSync(join(here, "../bank.css"), "utf8");
 
-describe("grass↔soil join is the brown earth's top edge", () => {
-  it("paints brown lip + grass + stroke in the ground SVG", () => {
-    expect(bgSrc).toContain("bg-soil-lip");
+describe("grass band has no soil lip or join stroke", () => {
+  it("paints grass through the bottom of the ground SVG", () => {
     expect(bgSrc).toContain("bg-surface-earth");
-    expect(bgSrc).toContain("bg-soil-join-line");
-    expect(bgSrc).toContain("GROUND_JOIN_WAVE");
-    expect(bgSrc).toContain('vectorEffect="non-scaling-stroke"');
+    expect(bgSrc).toContain("GROUND_H = 220");
+    expect(bgSrc).toContain('GRASS = "#a0c250"');
+    expect(bgSrc).not.toContain("GRASS_HORIZON");
+    expect(bgSrc).not.toContain("GRASS_LAND");
+    expect(bgSrc).not.toContain('M0,20 Q215,6 430,20');
+    expect(cssSrc).toContain("--v3-ground-height: 220px");
+    expect(cssSrc).toContain("--v3-field-lift: 72px");
+    expect(bgSrc).not.toContain("bg-soil-lip");
+    expect(bgSrc).not.toContain("bg-soil-join-line");
+    expect(bgSrc).not.toContain("GROUND_JOIN_WAVE");
   });
 
   it("does not use a separately positioned join overlay", () => {

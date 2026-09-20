@@ -17,10 +17,11 @@ export type MetelkaPendingRewardUi = {
   claimedAt: number | null;
 };
 
-/** Auto-claim Metelka coin if the player leaves it untouched (same as Care shovel). */
-export const METELKA_COIN_AUTO_CLAIM_MS = 60_000;
+/** Auto-claim Metelka coin quickly — it sits on the yard house, easy to miss. */
+export const METELKA_COIN_AUTO_CLAIM_MS = 800;
 
 const XP_SHOWN_PREFIX = "metelka-xp-shown:";
+const SHOVEL_CONFIRMED_PREFIX = "metelka-shovel-ok:";
 
 /** In-tab fallback when sessionStorage is unavailable (SSR / private mode / tests). */
 const xpShownMemory = new Set<string>();
@@ -30,6 +31,13 @@ export function isMetelkaPendingRewardActive(
 ): boolean {
   // Coin is for money claim — hide when total rounds to 0 (XP may still animate).
   return pending?.active === true && Number(pending.totalAmount) > 0;
+}
+
+/** Active pending still needs claim — money, XP, or both. */
+export function isMetelkaPendingClaimable(
+  pending: MetelkaPendingRewardUi | null | undefined,
+): boolean {
+  return pending?.active === true && metelkaPendingClaimToken(pending) != null;
 }
 
 export function metelkaPendingClaimToken(
@@ -84,15 +92,60 @@ export function unmarkMetelkaXpAnimationShown(claimToken: string): void {
   }
 }
 
+const shovelConfirmedMemory = new Set<string>();
+
+export function metelkaShovelConfirmedStorageKey(claimToken: string): string {
+  return `${SHOVEL_CONFIRMED_PREFIX}${claimToken}`;
+}
+
+export function hasMetelkaShovelConfirmed(claimToken: string): boolean {
+  if (shovelConfirmedMemory.has(claimToken)) return true;
+  if (typeof sessionStorage === "undefined") return false;
+  try {
+    return sessionStorage.getItem(metelkaShovelConfirmedStorageKey(claimToken)) === "1";
+  } catch {
+    return false;
+  }
+}
+
+export function markMetelkaShovelConfirmed(claimToken: string): void {
+  shovelConfirmedMemory.add(claimToken);
+  if (typeof sessionStorage === "undefined") return;
+  try {
+    sessionStorage.setItem(metelkaShovelConfirmedStorageKey(claimToken), "1");
+  } catch {
+    // private mode / quota — memory Set still guards this tab
+  }
+}
+
+/**
+ * After Metelka cleaning: the yard button is «Уход» until the player presses it.
+ * Only then XP / coin appear (same gate as Care shovel after sun).
+ */
+export function shouldRenderMetelkaAsShovel(
+  pending: MetelkaPendingRewardUi | null | undefined,
+): boolean {
+  if (pending?.active !== true) return false;
+  const token = metelkaPendingClaimToken(pending);
+  if (token == null) return false;
+  return !hasMetelkaShovelConfirmed(token);
+}
+
 /** @internal test helper */
 export function clearMetelkaXpAnimationShownForTests(): void {
   xpShownMemory.clear();
+  shovelConfirmedMemory.clear();
   if (typeof sessionStorage === "undefined") return;
   try {
     const keys: string[] = [];
     for (let i = 0; i < sessionStorage.length; i += 1) {
       const k = sessionStorage.key(i);
-      if (k && k.startsWith(XP_SHOWN_PREFIX)) keys.push(k);
+      if (
+        k &&
+        (k.startsWith(XP_SHOWN_PREFIX) || k.startsWith(SHOVEL_CONFIRMED_PREFIX))
+      ) {
+        keys.push(k);
+      }
     }
     for (const k of keys) sessionStorage.removeItem(k);
   } catch {
@@ -109,6 +162,8 @@ export function shouldShowMetelkaFinishXpAnimation(
 ): boolean {
   // XP may play even when money rounds to 0 (no coin).
   if (pending?.active !== true) return false;
+  // Wait for «Уход» — same as Care after sun.
+  if (shouldRenderMetelkaAsShovel(pending)) return false;
   const token = metelkaPendingClaimToken(pending);
   if (token == null) return false;
   const xp = Math.floor(Number(pending.xpAmount) || 0);

@@ -3,6 +3,8 @@ import {
   remainingMsInFinancialCycle,
   resolveV3FinancialCycleSeconds,
   resolveV3FinancialFlaskDisplay,
+  adoptGreyFlaskElapsedOrigin,
+  projectGreyFlaskElapsedMs,
 } from "./v3FinancialFlask";
 
 describe("v3FinancialFlask — grey flask countdown from financial phase", () => {
@@ -46,6 +48,26 @@ describe("v3FinancialFlask — grey flask countdown from financial phase", () =>
     });
     expect(two.elapsedSeconds).toBe(2);
     expect(two.timeLabel).toBe("11:58");
+  });
+
+  it("grey flask origin projects wall time between polls and does not roll back", () => {
+    const t0 = 1_000_000;
+    const adopted = adoptGreyFlaskElapsedOrigin(
+      { elapsedMs: 0, atMs: 0 },
+      5_000,
+      t0,
+    );
+    expect(adopted).toEqual({ elapsedMs: 5_000, atMs: t0 });
+    expect(projectGreyFlaskElapsedMs(adopted, t0 + 2_000)).toBe(7_000);
+    expect(projectGreyFlaskElapsedMs(adopted, t0 + 2_000, true)).toBe(5_000);
+
+    const later = adoptGreyFlaskElapsedOrigin(adopted, 5_000, t0 + 2_000);
+    expect(later).toEqual(adopted);
+    expect(projectGreyFlaskElapsedMs(later, t0 + 3_000)).toBe(8_000);
+
+    const catchUp = adoptGreyFlaskElapsedOrigin(adopted, 20_000, t0 + 3_000);
+    expect(catchUp.elapsedMs).toBe(20_000);
+    expect(catchUp.atMs).toBe(t0 + 3_000);
   });
 
   it("counts down within the cycle; fill rises as remaining shrinks", () => {

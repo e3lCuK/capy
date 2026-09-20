@@ -10,6 +10,7 @@ describe("v3HourglassProgress", () => {
 
   it("maps lid cut from tuck/height like the live hourglass", () => {
     expect(cutY).toBeCloseTo(140 * (1 - 46 / 112), 5);
+    expect(v3HourglassLidCutY((112 * 40) / 140, 112)).toBeCloseTo(100, 5);
   });
 
   it("fills button → mid → upper sequentially", () => {

@@ -7,16 +7,18 @@
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
 import { Clock } from "lucide-react";
-import type { EconomyV3RootKind } from "@/lib/api";
 import {
+  fallbackV3TransferFlightPoints,
   formatV3TransferSecondsLabel,
+  measureDvorishcheExcessTransferFlight,
   measureV3TransferFlight,
   resolveV3TransferFlightHost,
+  type V3TransferFlightKind,
   type V3TransferFlightPoints,
 } from "@/lib/v3TransferFlight";
 
 type Props = {
-  kind: EconomyV3RootKind;
+  kind: V3TransferFlightKind;
   /** Whole seconds transferred — drives the `+X с` floater. */
   seconds?: number;
   /** Flight duration in ms — should match parent transfer anim window. */
@@ -25,6 +27,15 @@ type Props = {
 };
 
 const MEASURE_RETRY_FRAMES = 8;
+
+function measureFlight(
+  kind: V3TransferFlightKind,
+  hostRect: Pick<DOMRect, "left" | "top"> | null,
+): V3TransferFlightPoints | null {
+  return kind === "excess"
+    ? measureDvorishcheExcessTransferFlight(document, hostRect)
+    : measureV3TransferFlight(kind, document, hostRect);
+}
 
 export default function V3TransferFlight({
   kind,
@@ -47,9 +58,8 @@ export default function V3TransferFlight({
     const tryMeasure = () => {
       if (cancelled) return;
       const host = resolveV3TransferFlightHost();
-      const next = measureV3TransferFlight(
+      const next = measureFlight(
         kind,
-        document,
         host?.getBoundingClientRect() ?? null,
       );
       if (next) {
@@ -59,15 +69,23 @@ export default function V3TransferFlight({
       frames += 1;
       if (frames < MEASURE_RETRY_FRAMES) {
         raf = window.requestAnimationFrame(tryMeasure);
+        return;
       }
+      // Stem/card not in layout yet — still play the cream pill so collect
+      // is never a silent snap.
+      setPoints(
+        fallbackV3TransferFlightPoints(
+          kind,
+          host?.getBoundingClientRect() ?? null,
+        ),
+      );
     };
 
     tryMeasure();
     const onResize = () => {
       const host = resolveV3TransferFlightHost();
-      const next = measureV3TransferFlight(
+      const next = measureFlight(
         kind,
-        document,
         host?.getBoundingClientRect() ?? null,
       );
       if (next) setPoints(next);

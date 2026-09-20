@@ -12,8 +12,8 @@ import {
 } from "@/lib/v3Roots";
 import { isEconomyV3GameCycleEnabled } from "@/lib/v3GameCycle";
 import { normalizeV2Excess } from "@/components/v2/EconomyV2EnergyDebugControls";
-import { clearTutorialFastFillUsed, clearTutorialWaitClock } from "@/lib/tutorialWaitClock";
-import { clearTutorialCompensationClock } from "@/lib/tutorialCompensationClock";
+import { clearPersistedEconomyClocks } from "@/lib/persistedEconomyClocks";
+import { hydrateAppleProgress } from "@/lib/appleProgressStorage";
 import RostokTreeIcon from "@/components/RostokTreeIcon";
 import GamePage from "@/pages/GamePage";
 import OnboardingPage from "@/pages/OnboardingPage";
@@ -36,11 +36,9 @@ function AppShell() {
       setLoading(true);
       const data = await api.getState();
       if (!data.exists) {
-        // Account wipe / first run — drop F5-persisted wait deadline from the
-        // previous life so the new ~12:00 capsule does not resume at 10:xx.
-        clearTutorialWaitClock();
-        clearTutorialFastFillUsed();
-        clearTutorialCompensationClock();
+        // Account wipe / first run — drop F5 flask + Metelka clocks too.
+        // Otherwise T(0) resumes at ~56:00 and grey flask at ~4h (T=5 leftover).
+        clearPersistedEconomyClocks();
         setOnboarding(true);
         setLoading(false);
         return;
@@ -71,6 +69,8 @@ function AppShell() {
         v3AutoTransfer: normalizeEconomyV3AutoTransfer(
           data.game!.v3AutoTransfer,
         ),
+        appleProgress: hydrateAppleProgress(data.game!.appleProgress),
+        warehouse: data.game!.warehouse,
       },
       history,
       incomeByPreset: data.incomeByPreset ?? [],
@@ -93,9 +93,7 @@ function AppShell() {
 
   async function handleOnboardingComplete(capital: number) {
     try {
-      clearTutorialWaitClock();
-      clearTutorialFastFillUsed();
-      clearTutorialCompensationClock();
+      clearPersistedEconomyClocks();
       await api.initAccount(capital);
     } catch (err: any) {
       if (err?.status === 401) {

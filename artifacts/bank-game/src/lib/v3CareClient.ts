@@ -33,6 +33,38 @@ export function minigameScoreToV3Skill(scoreRaw: unknown): number {
   return coerceMinigameSkillScore(scoreRaw) / 100;
 }
 
+/** XP = round(100 × T / 25 × Skill) — same as server computeV3ActivityXp. */
+export function computeV3ActivityXp(
+  presetSeconds: number,
+  skill01: number,
+): number {
+  const T = Math.max(0, Number(presetSeconds) || 0);
+  const skill = Number(skill01);
+  const s = Number.isFinite(skill) ? Math.min(1, Math.max(0, skill)) : 0;
+  return Math.max(0, Math.round(((100 * T) / 25) * s));
+}
+
+/**
+ * Water / fertilizer XP for the shovel popup. Prefer the live session
+ * (just finished); fall back to the cycle journal (F5).
+ */
+export function resolveV3ProductionActivityXp(input: {
+  activity: EconomyV3RootKind;
+  v3Roots: EconomyV3RootsState | null | undefined;
+}): number {
+  if (input.activity === "sun") return 0;
+  const session = input.v3Roots?.careSession;
+  const journal = input.v3Roots?.careCycle?.activities?.[input.activity];
+  const fromSession = session?.activity === input.activity;
+  const preset = fromSession
+    ? Number(session?.presetSeconds ?? journal?.presetSeconds ?? 0)
+    : Number(journal?.presetSeconds ?? 0);
+  const skill = fromSession
+    ? Number(session?.skill ?? journal?.skill ?? 0)
+    : Number(journal?.skill ?? 0);
+  return computeV3ActivityXp(preset, skill);
+}
+
 /** Server preset for start-activity — never invent locally. */
 export function resolveV3CareStartPresetSeconds(
   activity: EconomyV3RootKind,
@@ -56,9 +88,8 @@ export function isV3CareSessionBlocking(
 }
 
 /**
- * Care blocked while Metelka must be cleared first.
- * SoT: server `metelkaCycle.careLocked`, or local excessAvailable / session.active.
- * Pending Metelka coin alone does not block.
+ * Care blocked only while a Metelka session is running.
+ * Excess waiting in the ledger does not lock Care (yard is a separate view).
  */
 export function careBlockedByMetelka(input: {
   excess?: EconomyV2ExcessState | null;
@@ -66,7 +97,6 @@ export function careBlockedByMetelka(input: {
 }): boolean {
   if (input.v3Roots?.metelkaCycle?.careLocked === true) return true;
   if (input.excess?.session?.active === true) return true;
-  if (input.excess?.excessAvailable === true) return true;
   return false;
 }
 
@@ -75,10 +105,9 @@ export const ROOTS_COLLECTION_INCOMPLETE_HINT =
   "Сначала соберите энергию корня";
 
 /**
- * Mid root-transfer trio (1st…2nd collect): Care stays locked until all three
- * roots are transferred — same gate as the tutorial root-teaching phase.
- * After the 3rd transfer the server clears freeze + transferredRoots; a stale
- * full list (length 3) must not keep Care grey.
+ * Mid root-transfer (1st…2nd collect). Care is no longer blocked on this —
+ * a playable reserve can start its activity after any single collect.
+ * Kept as a snapshot helper (freeze / transferredRoots) for tests and Metelka.
  */
 export function isV3RootCollectionIncomplete(
   v3Roots: EconomyV3RootsState | null | undefined,
@@ -96,6 +125,9 @@ export function canStartV3CareActivity(input: {
   busy: boolean;
   /** Optional excess snapshot — same SoT as Metelka card / careLocked. */
   excess?: EconomyV2ExcessState | null;
+  /** Post-tutorial factory water needs at least 3 warehouse apples. */
+  tutorialDone?: boolean;
+  warehouseApples?: number;
 }): boolean {
   if (input.busy) return false;
   if (
@@ -106,10 +138,12 @@ export function canStartV3CareActivity(input: {
   ) {
     return false;
   }
-  if (isV3RootCollectionIncomplete(input.v3Roots)) return false;
   if (isV3CareSessionBlocking(input.v3Roots)) return false;
   const { activity, v3Roots } = input;
-  if (v3Roots.careCycle?.activities?.[activity]?.completed === true) {
+  if (
+    activity === "sun" &&
+    v3Roots.careCycle?.activities?.sun?.completed === true
+  ) {
     return false;
   }
   const avail = v3Roots.careAvailability?.[activity];
@@ -121,6 +155,13 @@ export function canStartV3CareActivity(input: {
       : seconds >= V3_CARE_PLAYABLE_MIN_SECONDS;
   if (!playable || seconds < V3_CARE_PLAYABLE_MIN_SECONDS) return false;
   if (resolveV3CareStartPresetSeconds(activity, v3Roots) == null) return false;
+  if (
+    activity === "water" &&
+    input.tutorialDone === true &&
+    Math.max(0, Math.floor(Number(input.warehouseApples) || 0)) < 3
+  ) {
+    return false;
+  }
   return true;
 }
 
@@ -283,6 +324,38 @@ export function resolveV3CareShovelAction(
   return "none";
 }
 
+/**
+ * Live factory / warehouse: after the minigame, keep the completed session
+ * until the player presses «Уход» (same gate as sun on the Care field).
+ * Tutorial still auto-acks water / fertilizer so the trio can continue.
+ */
+export function shouldAutoAckV3CareActivity(
+  activity: EconomyV3RootKind,
+  tutorialDone: boolean,
+): boolean {
+  if (activity === "sun") return true;
+  return tutorialDone !== true;
+}
+
+/** Sun cycle shovel, or live water/fertilizer pending-ack «Уход». */
+export function shouldRenderV3ActivityAsShovel(
+  kind: EconomyV3RootKind,
+  v3Roots: EconomyV3RootsState | null | undefined,
+  tutorialDone: boolean,
+): boolean {
+  if (kind === "sun") return resolveV3CareShovelAction(v3Roots) !== "none";
+  if (tutorialDone !== true) return false;
+  const session = v3Roots?.careSession;
+  return session?.activity === kind && session?.status === "completed";
+}
+
+/** Sun cube becomes «Уход»; water / fertilizer stay in the same row. */
+export function shouldRenderV3SunAsShovel(
+  v3Roots: EconomyV3RootsState | null | undefined,
+): boolean {
+  return shouldRenderV3ActivityAsShovel("sun", v3Roots, true);
+}
+
 /** Reward preview after finish-cycle (status finished, not yet claimed). */
 export function shouldShowV3RewardPreview(
   v3Roots: EconomyV3RootsState | null | undefined,
@@ -332,6 +405,8 @@ export type V3CareSessionScoreUi = {
   base: number;
   bonus: number;
   mm: number;
+  /** Whole apples this sun claim added — not the post-ack preview. */
+  apples?: number;
 };
 
 /** Minigame fill 0–100 (or 0–1) → skill ∈ [0, 1]. */
@@ -433,7 +508,7 @@ export function pickV3CareCycleForGrowth(
 }
 
 /**
- * Integer mm to show after the growth timer for this Care claim.
+ * Integer mm to show on the +мм accrual beat for this Care claim.
  * Uses claim.treeGrowth, journal formula, and absolute treeGrowthMm − current.
  */
 export function resolveV3CareGrowthMmDelta(input: {
@@ -487,6 +562,7 @@ export function sessionScoresFromV3RewardPreview(
       Math.max(0, Math.floor(Number(preview.treeGrowth) || 0)),
       growthMmFromV3CareCycle(cycle),
     ),
+    apples: Math.max(0, Math.floor(Number(preview.apples) || 0)),
   };
 }
 
@@ -495,6 +571,7 @@ export function sessionScoresFromV3Claim(
     xp: number;
     treeGrowth: number;
     treeGrowthMm?: number;
+    apples?: number;
     income?: { base: number; bonus: number; total: number };
     pendingBaseReward?: number;
     pendingBonusReward?: number;
@@ -515,15 +592,49 @@ export function sessionScoresFromV3Claim(
       currentTreeGrowthMm,
       cycle,
     }),
+    apples: Math.max(0, Math.floor(Number(claim.apples) || 0)),
   };
 }
 
-/** Preview apples are server-only (currently 0). */
+/** Whole apples this sun claim will add (leftover included). */
 export function applesFromV3RewardPreview(
   preview: EconomyV3CareRewardPreview | null | undefined,
 ): number {
   if (!preview || !preview.available) return 0;
   return Math.max(0, Math.floor(Number(preview.apples) || 0));
+}
+
+/**
+ * Sprite count after claim. Prefer the award frozen on scores — ack clears
+ * the cycle journal, so reading rewardPreview afterwards is always 0.
+ */
+export function applesFromV3CareScores(
+  scores: Pick<V3CareSessionScoreUi, "apples"> | null | undefined,
+  preview?: EconomyV3CareRewardPreview | null,
+): number {
+  if (scores?.apples != null && Number.isFinite(Number(scores.apples))) {
+    return Math.max(0, Math.floor(Number(scores.apples)));
+  }
+  return applesFromV3RewardPreview(preview);
+}
+
+/**
+ * Tree sprites for this sun claim.
+ * Whole apples → that many tokens. Leftover-only (bar moved, 0 whole) → 1
+ * presentation apple so the wave is not coin-only. Sky fill waits for the
+ * apple click. Click still does not change total_apples.
+ */
+export function resolveCareAppleSpriteCount(input: {
+  wholeApples: unknown;
+  progressBefore: unknown;
+  progressAfter: unknown;
+}): number {
+  const whole = Math.max(0, Math.floor(Number(input.wholeApples) || 0));
+  if (whole > 0) return whole;
+  const before = Number(input.progressBefore);
+  const after = Number(input.progressAfter);
+  if (!Number.isFinite(before) || !Number.isFinite(after)) return 0;
+  return Math.abs(after - before) > 1e-6 ? 1 : 0;
 }
 
 export type V3CareFinishCycleResponse = {

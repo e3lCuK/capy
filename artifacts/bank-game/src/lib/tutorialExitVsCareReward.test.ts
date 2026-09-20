@@ -105,9 +105,16 @@ describe("tutorial exit vs Care reward animation", () => {
     expect(pageSrc).toContain("setShowApples(false)");
     expect(pageSrc).toContain("setShowIncomePopup(false)");
     expect(pageSrc).toContain("pendingXpRef.current = null");
-    // After «Уход»: pause → smooth diverge → inactive ghost; after apple+coin: longer finish hold.
+    // After «Уход»: v3 keeps the activity row (no shovel→trio split); legacy still diverges.
     expect(pageSrc).toContain("TUTORIAL_CARE_GHOST_DELAY_MS");
     expect(pageSrc).toContain("beginCareShovelDiverge()");
+    expect(pageSrc).toContain("never split shovel→trio");
+    expect(tutRewards).toContain("if (useV3)");
+    expect(tutRewards).toContain("setTutorialActivitiesExhausted(true)");
+    expect(tutRewards).toContain("setShowActivityGhost(true)");
+    expect(tutRewards).toMatch(
+      /if \(useV3\) \{\s*setTutorialActivitiesExhausted\(true\);\s*setShowActivityGhost\(true\);\s*\} else \{/,
+    );
     expect(pageSrc).toContain("TUTORIAL_REWARD_TO_FINISH_MS");
     // Spent cubes stay muted through congrats (no active flash).
     expect(pageSrc).toContain("tutorialActivitiesExhausted");
@@ -117,20 +124,20 @@ describe("tutorial exit vs Care reward animation", () => {
 
 
 
-  it("tutorial chrome: eye / gear / apple / mm / level badges gated", () => {
-    expect(pageSrc).toContain(
-      "useUndergroundRootsScene && tutorialDone && !excessCleaning",
-    );
-    // Gear appears only after tutorial (same gate family as eye).
+  it("tutorial chrome: gear / sky close / apple / mm / level badges gated", () => {
+    expect(pageSrc).toContain("v3-sky-hud-close-btn");
+    expect(pageSrc).toContain("{tutorialDone && (");
+    // Gear appears only after tutorial.
     const gearGate = pageSrc.indexOf("{tutorialDone && (");
     const gearHost = pageSrc.indexOf('data-settings-gear="true"');
     expect(gearGate).toBeGreaterThan(-1);
     expect(gearHost).toBeGreaterThan(gearGate);
     expect(pageSrc).toContain("tutorialDone || tutorialShowAppleBadge");
-    expect(pageSrc).toContain("tutorialDone || tutorialShowGrowthBadge");
+    expect(pageSrc).toContain("setTutorialShowGrowthBadge(true)");
     // Level widget appears with Care XP flash (tutorialShowLevelBadge), not only apples.
-    // Vault stays in field-level-host even when level is hidden.
+    // Vault sits in front of the tree, not under the level slot.
     expect(pageSrc).toContain("data-field-level-host=\"true\"");
+    expect(pageSrc).toContain('data-vault-field-host="true"');
     expect(pageSrc).toContain(
       "tutorialDone || tutorialShowLevelBadge || tutorialShowAppleBadge",
     );
@@ -165,9 +172,17 @@ describe("tutorial exit vs Care reward animation", () => {
     expect(pageSrc).toContain("handleTutorialCareRewards");
     // Shovel wiring: v3 always uses Care shovel handler (no silent tutorial-finish fallback).
     expect(pageSrc).toContain("void handleV3CareShovelClick()");
-    expect(pageSrc).toMatch(
-      /if\s*\(\s*useV3\s*\)\s*\{\s*\r?\n\s*void handleV3CareShovelClick\(\)/,
-    );
+    expect(pageSrc).toContain("shouldRenderV3ActivityAsShovel");
+    expect(pageSrc).toContain("confirmMetelkaShovel()");
+    const pressFn =
+      pageSrc.match(
+        /pressCareShovelRef\.current = \(\) => \{[\s\S]*?handleGoToRewards\(\);\s*\}/,
+      )?.[0] ?? "";
+    expect(pressFn).toContain("if (useV3)");
+    expect(pressFn).toContain("void handleV3CareShovelClick()");
+    expect(pressFn).toContain('shouldRenderV3ActivityAsShovel("water"');
+    expect(pressFn).toContain('shouldRenderV3ActivityAsShovel("fertilizer"');
+    expect(pressFn).toContain("confirmMetelkaShovel()");
   });
 
   it("18. dismiss: tutorialDone before chrome clear (no level/basket blink)", () => {

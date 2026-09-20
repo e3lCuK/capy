@@ -10,6 +10,12 @@ import type { EconomyV2DbClient } from "./economy-v2-energy-settle";
 import {
   type MetelkaPendingRewardPublic,
 } from "./economy-v2-excess-metelka-pending";
+import {
+  creditFarmIncome,
+  loadFarmCapitalForUser,
+  toFarmCapitalPublic,
+  type FarmCapitalPublic,
+} from "./economy-v3-farm-capital";
 
 export type ClaimMetelkaPendingRewardResult = {
   success: true;
@@ -23,7 +29,8 @@ export type ClaimMetelkaPendingRewardResult = {
   };
   moneyGained: number;
   xpGained: number;
-  balances: { balance: number; earned: number };
+  balances: { balance: number; vaultBalance: number; earned: number };
+  farmCapital: FarmCapitalPublic;
   playerXp: number;
   playerLevel: number;
   metelkaPendingReward: MetelkaPendingRewardPublic;
@@ -209,13 +216,7 @@ export async function claimMetelkaPendingReward(
     }
 
     if (totalAmount > 0) {
-      await client.query(
-        `UPDATE accounts
-         SET active_balance = active_balance + $2,
-             active_earned = active_earned + $2
-         WHERE user_id = $1`,
-        [String(userId), totalAmount],
-      );
+      await creditFarmIncome(client, userId, totalAmount);
       const earnedDate = new Date(nowMs).toLocaleDateString("ru-RU");
       await client.query(
         `INSERT INTO income_history(user_id, amount, type, earned_date)
@@ -224,10 +225,7 @@ export async function claimMetelkaPendingReward(
       );
     }
 
-    const acc = await client.query(
-      `SELECT active_balance, active_earned FROM accounts WHERE user_id = $1`,
-      [String(userId)],
-    );
+    const farm = await loadFarmCapitalForUser(client, userId);
 
     const metelkaPendingReward: MetelkaPendingRewardPublic = {
       active: false,
@@ -256,9 +254,11 @@ export async function claimMetelkaPendingReward(
       moneyGained: totalAmount,
       xpGained: xpAmount,
       balances: {
-        balance: parseMoney(acc.rows[0]?.active_balance),
-        earned: parseMoney(acc.rows[0]?.active_earned),
+        balance: farm.capital.tree,
+        vaultBalance: farm.capital.safe,
+        earned: farm.earned,
       },
+      farmCapital: toFarmCapitalPublic(farm.capital),
       // Use computed post-UPDATE totals — do not re-parse a stale pre-update snapshot.
       playerXp: nextXp,
       playerLevel: nextLevel,

@@ -33,12 +33,32 @@ describe("Capital chest under Economy v3 roots", () => {
     expect(stackIdx).toBeGreaterThan(-1);
     expect(rootsPrimaryIdx).toBeGreaterThan(-1);
     expect(hostIdx).toBeGreaterThan(-1);
-    // Flex stack owns placement; roots then capital-hourglass chest host.
+    // Sky row: chest → flask → energy → activity (flex order + actions slot).
+    expect(pageSrc).toContain('data-v3-sky-row="true"');
+    expect(pageSrc).toContain('data-v3-sky-actions-slot="true"');
     expect(stackIdx).toBeLessThan(rootsPrimaryIdx);
-    expect(rootsPrimaryIdx).toBeLessThan(hostIdx);
-    expect(pageSrc).toContain("v3-capital-chest-host--with-hourglass");
+    const flaskIdx = pageSrc.indexOf('data-v3-capital-flask-host="true"');
+    expect(flaskIdx).toBeGreaterThan(-1);
+    expect(rootsPrimaryIdx).toBeLessThan(flaskIdx);
+    expect(flaskIdx).toBeLessThan(hostIdx);
+    expect(cssSrc).toMatch(
+      /\.v3-underground-wipe-layer \.v3-capital-chest-host\s*\{[\s\S]*?order:\s*1/,
+    );
+    expect(cssSrc).toMatch(
+      /\.v3-underground-wipe-layer \.v3-capital-flask-host\s*\{[\s\S]*?order:\s*2/,
+    );
+    expect(cssSrc).toMatch(
+      /\.v3-underground-wipe-layer \.v3-root-anchor\s*\{[\s\S]*?order:\s*3/,
+    );
+    expect(pageSrc).toContain('part="flask"');
+    expect(pageSrc).toContain('part="chest"');
+    expect(pageSrc).toContain("showSkyChest");
+    expect(pageSrc).toContain("{showSkyChest ? (");
+    expect(pageSrc).toContain("v3-capital-flask-host");
+    expect(pageSrc).toContain('data-v3-capital-flask-host="true"');
+    expect(pageSrc).not.toContain("v3-capital-chest-host--with-hourglass");
 
-    const rootAnchorBlock = pageSrc.slice(rootsPrimaryIdx, hostIdx);
+    const rootAnchorBlock = pageSrc.slice(rootsPrimaryIdx, flaskIdx);
     expect(rootAnchorBlock).toContain("EconomyV3RootSystem");
     expect(rootAnchorBlock).not.toContain("CapitalChestUnderRoots");
     expect(rootAnchorBlock).not.toContain("<RootEnergyLayer");
@@ -58,10 +78,10 @@ describe("Capital chest under Economy v3 roots", () => {
     );
     // Chest host is not nested under root-anchor in CSS selectors for positioning.
     expect(cssSrc).not.toMatch(
-      /\.v3-root-anchor[\s\S]{0,80}\.v3-capital-chest-host/,
+      /\.v3-root-anchor\s+\.v3-capital-chest-host/,
     );
     expect(cssSrc).not.toMatch(
-      /\.v3-root-anchor[\s\S]{0,120}\.v3-capital-chest-layer--body/,
+      /\.v3-root-anchor\s+\.v3-capital-chest-layer--body/,
     );
   });
 
@@ -84,39 +104,37 @@ describe("Capital chest under Economy v3 roots", () => {
     expect(html).toContain('data-v3-hourglass-part="mid"');
     expect(html).toContain('data-v3-hourglass-fill="mid"');
     expect(html).toContain('data-v3-hourglass-fill="button"');
-    // Lid-cut foot is part of the upper hourglass SVG.
-    expect(html).toContain('data-v3-hourglass-lid-cut="true"');
-    expect(html).toContain('data-hourglass-lid-cut="true"');
     expect(html).not.toContain("v3-hourglass-lid-cut-slot");
     expect(html).toContain('data-capital-label="true"');
-    expect(html).toContain("v3-capital-badge--in-bulb");
-    expect(html).toContain("v3-capital-badge__bulb");
+    expect(html).toContain("field-caption-badge--capital");
+    expect(html).toContain("v3-capital-badge");
     expect(html).toContain("v3-capital-badge__fill");
-    expect(html).toContain("M8 103 C2 118");
+    expect(html).not.toContain("v3-capital-badge__bulb");
     expect(html).toContain("field-caption-value");
     expect(html).toContain(value);
     expect(html).toContain("₽");
   });
 
   it("capital hit target opens accrual history (wired from GamePage)", () => {
-    expect(pageSrc).toContain("tutorialDone && !vaultCapitalDragging");
+    expect(pageSrc).toContain("showSkyChest");
     expect(pageSrc).toContain("setVaultCapitalDragging");
-    expect(pageSrc).toContain("setShowDepositInfo(true)");
+    expect(pageSrc).toContain("setShowDepositInfo");
     expect(pageSrc).toContain("sessionHistory");
     expect(pageSrc).toContain("Начисления появятся после первой сессии");
     expect(pageSrc).toContain('inc-modal-brand-name">История</span>');
-    expect(pageSrc).not.toContain("История начислений");
+    expect(pageSrc).toContain('data-field-history-btn="true"');
+    expect(pageSrc).toContain("setShowDepositInfo(true)");
     expect(pageSrc).not.toContain("Активности и избыток");
     expect(pageSrc).not.toContain("inc-modal-brand-icon");
     expect(pageSrc).not.toContain("incomeByPreset");
     expect(pageSrc).not.toContain("progress-row-deposit");
     expect(pageSrc).not.toContain("<Wallet");
     expect(underRootsSrc).toContain("data-capital-chest-hit");
-    expect(underRootsSrc).toContain("v3-capital-badge--in-bulb");
+    expect(underRootsSrc).toContain("field-caption-badge--capital");
     expect(underRootsSrc).toContain('bump ? "v3-capital-badge--bump" : ""');
     // Tutorial: badge is a span (no capital click) — bump attr still present.
     expect(underRootsSrc).toContain('data-value-bump={bump ? "true" : "false"}');
-    expect(cssSrc).toContain("v3-capital-badge--in-bulb");
+    expect(cssSrc).toContain("v3-capital-badge");
     expect(cssSrc).toContain(".v3-capital-badge--bump");
     expect(cssSrc).toContain("v3-capital-badge-bump");
     expect(cssSrc).toContain("v3-capital-chest-host--income-flash");
@@ -130,8 +148,15 @@ describe("Capital chest under Economy v3 roots", () => {
     expect(cssSrc).toContain("--capital-label-fs");
     expect(cssSrc).toContain("max-width: 80%");
     expect(cssSrc).toContain("var(--v3-flask-font-size, 11px)");
+    expect(cssSrc).toContain("clamp(7.5px, 2.2cqi, 9px)");
     expect(cssSrc).toMatch(
-      /\.v3-capital-badge--in-bulb\s*\{[\s\S]*?container-type:\s*inline-size/,
+      /\.v3-capital-badge\s*\{[\s\S]*?padding:\s*0\.28em 0\.64em/,
+    );
+    expect(cssSrc).toMatch(
+      /\.v3-capital-badge\s*\{[\s\S]*?border-radius:\s*999px|\.field-caption-badge\s*\{[\s\S]*?border-radius:\s*999px/,
+    );
+    expect(cssSrc).toMatch(
+      /\.v3-capital-badge\s*\{[\s\S]*?solid\s+var\(--v3-flask-rim/,
     );
     const html = renderToStaticMarkup(
       createElement(CapitalChestUnderRoots, {
@@ -179,7 +204,7 @@ describe("Capital chest under Economy v3 roots", () => {
     expect(fallback).toContain("capital={balances.balance}");
     expect(fallback).not.toContain("incomeChestFeedback");
     expect(fallback).not.toContain("CapitalChestUnderRoots");
-    expect(pageSrc.match(/<CapitalChestUnderRoots/g)?.length).toBe(1);
+    expect(pageSrc.match(/<CapitalChestUnderRoots/g)?.length).toBe(2);
     expect(pageSrc.match(/<RootEnergyLayer/g)?.length).toBe(1);
   });
 
@@ -200,41 +225,75 @@ describe("Capital chest under Economy v3 roots", () => {
     expect(cssSrc).not.toContain("v3-earth-veil");
   });
 
-  it("v3 scene stacks chest below roots with taller underground band", () => {
+  it("v3 scene keeps earth on the floor (no dungeon lift)", () => {
     expect(pageSrc).toContain("game-area--v3-roots");
     expect(pageSrc).not.toContain("v3-earth-veil");
     expect(cssSrc).toMatch(
-      /\.game-area--v3-roots\s*\{[\s\S]*?--v2-scene-lift:\s*300px/,
+      /\.game-area--v3-roots\s*\{[\s\S]*?--v2-scene-lift:\s*0px/,
     );
     expect(cssSrc).toMatch(
       /\.game-area--v3-roots\s*\{[\s\S]*?--v3-root-crown-bury:\s*8px/,
     );
-    expect(cssSrc).toContain("--v3-hourglass-height");
+    expect(cssSrc).toMatch(
+      /--v3-hourglass-height:\s*var\(--v3-chest-height\)/,
+    );
+    expect(pageSrc).toContain("<SkyEconomyCloud");
+    const skyRowIdx = pageSrc.indexOf('data-v3-sky-row="true"');
+    const cloudIdx = pageSrc.indexOf("<SkyEconomyCloud");
+    expect(skyRowIdx).toBeGreaterThan(-1);
+    expect(cloudIdx).toBeGreaterThan(skyRowIdx);
+    expect(pageSrc).toContain('data-v3-sky-hud-close="true"');
+    const actionsIdx = pageSrc.indexOf('data-v3-sky-actions-slot');
+    const appleIdx = pageSrc.indexOf("data-v3-sky-apple-progress");
+    const closeIdx = pageSrc.indexOf('data-v3-sky-hud-close="true"');
+    const panelEnd = pageSrc.indexOf("</motion.div>", closeIdx);
+    expect(appleIdx).toBeGreaterThan(actionsIdx);
+    expect(closeIdx).toBeGreaterThan(appleIdx);
+    expect(panelEnd).toBeGreaterThan(closeIdx);
+    expect(cloudIdx).toBeLessThan(actionsIdx);
+    expect(cssSrc).toMatch(
+      /\.game-area--v3-roots \.v3-sky-row\s*\{[\s\S]*?top:\s*var\(--v3-sky-top\)/,
+    );
+    expect(cssSrc).toMatch(
+      /\.game-area--v3-roots \.session-actions-wrap\s*\{[\s\S]*?top:\s*var\(--v3-sky-top\)/,
+    );
   });
 
-  it("excess greys flask + capital; financial clock keeps running during Metelka", () => {
+  it("excess greys flask + capital; Metelka freezes the grey flask label", () => {
     expect(pageSrc).toContain("excessUiGrey");
     expect(pageSrc).toContain("shouldGreyV3ExcessFlask");
     expect(pageSrc).toContain("ordinaryFull");
     expect(pageSrc).toContain("excessAvailable");
     expect(pageSrc).toContain("generatingExcess");
     expect(pageSrc).toContain("v3-capital-chest-host--metelka-frozen");
+    expect(pageSrc).toContain("v3-capital-flask-host--metelka-frozen");
     expect(pageSrc).toContain("isV3CareCycleHoldingExcess");
     expect(pageSrc).toContain("tutorialDone,");
-    expect(pageSrc).toContain("financialMode={excessUiGrey}");
-    expect(pageSrc).toContain("frozen={excessCleaning}");
+    expect(pageSrc).toContain("financialMode={flaskGrey}");
+    expect(pageSrc).toContain("excessElapsedMs={excessLiveElapsedMs}");
+    expect(pageSrc).toContain("dvorishcheGreyFlaskMinting");
+    expect(pageSrc).toContain("frozen={flaskFrozen}");
     expect(pageSrc).not.toContain("frozen={excessUiGrey}");
-    // Grey flask must ignore cleaning freeze (no idle gap while Metelka runs).
+    expect(pageSrc).toContain("excessCleaning,");
+    // Grey flask holds the label during Metelka; live elapsed still projects.
     const timerSrc = readFileSync(
       join(here, "../components/v2/V3RootWaitTimer.tsx"),
       "utf8",
     );
-    expect(timerSrc).toContain("holdFrozen = frozen && !financialMode");
+    expect(timerSrc).toContain("holdFrozen = frozen === true");
+    expect(timerSrc).toContain("if (financialMode)");
+    expect(timerSrc).toContain("Keep projecting while grey even if cleaning freezes the label.");
     expect(cssSrc).toContain(
-      ".game-area--v3-roots .v3-capital-chest-host--metelka-frozen",
+      ".game-area--v3-roots .v3-capital-flask-host--metelka-frozen",
     );
     expect(cssSrc).toMatch(
-      /\.v3-capital-chest-host--metelka-frozen\s*\{[\s\S]*?--v3-flask-fill:\s*rgba\(138,\s*132,\s*124/,
+      /\.v3-capital-flask-host--metelka-frozen[\s\S]*?\{[\s\S]*?--v3-flask-fill:\s*color-mix\(in srgb,\s*var\(--v3-flask-rim\) 42%/,
+    );
+    expect(cssSrc).toMatch(
+      /\.v3-capital-flask-host--metelka-frozen[\s\S]*?\{[\s\S]*?--v3-flask-rim:\s*#44403c/,
+    );
+    expect(cssSrc).toMatch(
+      /\.v3-capital-flask-host--metelka-frozen[\s\S]*?hourglass__shell[\s\S]*?fill:\s*#fff8ec/,
     );
     expect(cssSrc).toContain("--v3-flask-capital: #c9920a");
   });
@@ -246,8 +305,8 @@ describe("Capital chest under Economy v3 roots", () => {
     const html = renderToStaticMarkup(
       createElement(CapitalChestUnderRoots, { capital: 100 }),
     );
-    // Flush crop: thin lid peak 26 → bottom 79 → height 53.
-    expect(html).toContain('viewBox="0 26 200 53"');
+    // Flush crop to painted crate (left 48 → right 152, lid peak 26 → base 79).
+    expect(html).toContain('viewBox="48 26 104 53"');
     expect(html).toContain('preserveAspectRatio="none"');
   });
 });

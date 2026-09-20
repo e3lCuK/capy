@@ -133,7 +133,11 @@ function v3ReadoutsEqual(
     a.generatingExcess === b.generatingExcess &&
     a.excessAvailable === b.excessAvailable &&
     a.metelkaRequired === b.metelkaRequired &&
-    a.metelkaPhase === b.metelkaPhase
+    a.metelkaPhase === b.metelkaPhase &&
+    (a.farmK?.water ?? 0) === (b.farmK?.water ?? 0) &&
+    (a.farmK?.sun ?? 0) === (b.farmK?.sun ?? 0) &&
+    (a.farmK?.fertilizer ?? 0) === (b.farmK?.fertilizer ?? 0) &&
+    JSON.stringify(a.origins ?? null) === JSON.stringify(b.origins ?? null)
   );
 }
 

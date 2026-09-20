@@ -172,7 +172,7 @@ describe("v3 Care final reward animation queue", () => {
     expect(pageSrc).toContain("claimApplesAndIncome");
     expect(pageSrc).toContain("animateGrowth(");
     expect(pageSrc).toContain("if (!tutorialDone) return;");
-    // Live claim must not apply treeGrowthMM before the growth-timer spectacle.
+    // Live claim must not apply treeGrowthMM before the +мм spectacle.
     const claimFnGrowth = pageSrc.match(
       /async function claimV3CareCycleOnce\([\s\S]*?\n  async function handleV3CareShovelClick/,
     )?.[0] ?? "";
@@ -197,6 +197,7 @@ describe("v3 Care final reward animation queue", () => {
       base: 2,
       bonus: 1,
       mm: 3,
+      apples: 0,
     });
     // mm from server treeGrowth only — never 1₽→1мм from income / pending.
     expect(
@@ -225,9 +226,15 @@ describe("v3 Care final reward animation queue", () => {
     expect(pageSrc).toContain("claimed.treeGrowthMm");
     expect(pageSrc).toContain("scoresForQueue");
     expect(pageSrc).toContain("deferTreeGrowthUntilSpectacleRef");
+    expect(pageSrc).toContain("applesFromV3CareScores");
+    const goToRewards =
+      pageSrc.match(
+        /function handleGoToRewards\([\s\S]*?const redApples = applesFromV3CareScores/,
+      )?.[0] ?? "";
+    expect(goToRewards).toContain("applesFromV3CareScores");
   });
 
-  it("10. claimAll / coin never writes treeGrowthMM; mm only after growth timer", () => {
+  it("10. claimAll / coin never writes treeGrowthMM; mm only on accrual beat", () => {
     const claimAll =
       pageSrc.match(
         /async function handleClaimAll\(applesCollected = 0\) \{[\s\S]*?\n  \}/,
@@ -239,8 +246,10 @@ describe("v3 Care final reward animation queue", () => {
       pageSrc.match(
         /function handleGoToRewards\([\s\S]*?\n  \}/,
       )?.[0] ?? "";
-    expect(goToRewards).toContain("after growth timer: apply мм");
+    expect(goToRewards).toContain("Apply мм + left-of-tree +N мм accrual");
     expect(goToRewards).toContain("treeGrowthMM: toMM");
+    expect(goToRewards).toContain("playGrowthThenRewards");
+    expect(goToRewards).not.toContain("setGrowthCountdown");
     expect(goToRewards).toMatch(
       /setShowMmPopup\(true\)[\s\S]*?setShowApples\(true\)/,
     );

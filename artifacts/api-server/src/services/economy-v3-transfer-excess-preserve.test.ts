@@ -27,11 +27,11 @@ describe("transfer overflow ADDs to excess; prior excess preserved", () => {
     );
   });
 
-  it("source: auto-transfer path ADDs discard into excess", () => {
+  it("source: insurance thaw does not auto-collect cell energy into excess", () => {
     expect(settleSrc).toContain(
-      "Overflow from auto-transfer ADDs to excess; never clears prior ledger.",
+      "thaws insurance freeze when due without collecting",
     );
-    expect(settleSrc).toMatch(
+    expect(settleSrc).not.toMatch(
       /settled\.excessSeconds\s*\+\s*autoDiscard/,
     );
   });

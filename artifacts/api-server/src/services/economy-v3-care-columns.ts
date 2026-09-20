@@ -8,7 +8,10 @@ export const V3_CARE_SESSION_SELECT_COLUMNS = `
   v3_care_activity_started_at,
   v3_care_activity_status,
   v3_care_activity_skill,
-  v3_care_activity_finished_at
+  v3_care_activity_finished_at,
+  v3_care_activity_energy_snapshot,
+  v3_energy_ledger,
+  v3_care_cycle_energy_snapshots
 `;
 
 export const V3_CARE_CYCLE_SELECT_COLUMNS = `

@@ -29,7 +29,12 @@ describe("Care converge animation — Framer Motion merge into «Уход»", ()
     expect(css).toMatch(
       /\.care-btn > svg\s*\{[\s\S]*?drop-shadow\(0 1px 0 rgba\(255,\s*255,\s*255,\s*0\.55\)/,
     );
-    expect(page).toContain("careTrioConvergeTransition");
+    // Activity-as-shovel (полив / свет / удобрение) uses that field's wash,
+    // not the brown «Уход» interior. `.care-btn` defaults --ac-wash to brown;
+    // the shovel cube must inline both chrome vars and the fill background.
+    expect(page).toContain("v3ActivityAsShovel");
+    expect(page).toContain("style={activityChrome as React.CSSProperties}");
+    expect(page).toContain('background: activityChrome["--ac-wash"]');
     expect(page).toContain('data-care-shovel-converge={merging ? "true"');
     expect(page).toContain("MotionConfig reducedMotion=\"never\"");
   });
@@ -78,11 +83,12 @@ describe("Care converge animation — Framer Motion merge into «Уход»", ()
     expect(page).toContain("careTrioDivergeInitial");
     expect(page).toContain("session-actions--diverging");
     expect(page).toContain("CARE_DIVERGE_MS");
-    // Live Care + tutorial both call diverge instead of bare setShowActivityGhost(true)
+    // Legacy Care still splits; v3 sun-as-shovel must not (Care field is sun-only).
     expect(page).toMatch(
-      /setTimeout\(\(\) => beginCareShovelDiverge\(\),\s*800\)/,
+      /if \(useV3\) \{\s*setShowActivityGhost\(true\);\s*\} else \{\s*const ghostTimer = setTimeout\(\(\) => beginCareShovelDiverge\(\),\s*800\)/,
     );
     expect(page).toContain("TUTORIAL_CARE_GHOST_DELAY_MS");
+    expect(page).toContain("never split shovel→trio");
   });
 
   it("9. diverge cubes are already inactive (used) — muted ghost shell", () => {

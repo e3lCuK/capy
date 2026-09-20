@@ -8,11 +8,11 @@ import TreeRewardToken from "@/components/v2/TreeRewardToken";
 
 type Props = {
   /** Tree overlay size — same as Care apples overlay (STAGE_DIMS). */
-  overlayWidth: number;
-  overlayHeight: number;
+  overlayWidth?: number;
+  overlayHeight?: number;
   /** Coin slot on the tree (Care uses index 3 of APPLE_POSITIONS). */
-  xPct: number;
-  yPct: number;
+  xPct?: number;
+  yPct?: number;
   /** Pixel radius — Care coin uses Math.round(APPLE_SIZES[stage] * 1.3). */
   radius: number;
   claiming: boolean;
@@ -20,37 +20,55 @@ type Props = {
   error?: string | null;
   /** Credit / API claim — called on click. */
   onClaim: () => void;
+  /** Yard icon: sit in the dvorishche coin slot, not on the tree. */
+  placement?: "tree" | "dvorishche";
 };
 
 export default function MetelkaRewardCoin({
-  overlayWidth,
-  overlayHeight,
-  xPct,
-  yPct,
+  overlayWidth = 40,
+  overlayHeight = 40,
+  xPct = 50,
+  yPct = 50,
   radius,
   claiming,
   disabled = false,
   error = null,
   onClaim,
+  placement = "tree",
 }: Props) {
   const busy = claiming || disabled;
+  const onYard = placement === "dvorishche";
 
-  const tokenStyle = {
-    width: radius * 2,
-    height: radius * 2,
-    left: `${xPct}%`,
-    top: `${yPct}%`,
-    marginLeft: -radius,
-    marginTop: -radius,
-  };
+  const tokenStyle = onYard
+    ? {
+        width: radius * 2,
+        height: radius * 2,
+        left: 0,
+        top: 0,
+        marginLeft: 0,
+        marginTop: 0,
+      }
+    : {
+        width: radius * 2,
+        height: radius * 2,
+        left: `${xPct}%`,
+        top: `${yPct}%`,
+        marginLeft: -radius,
+        marginTop: -radius,
+      };
 
   return (
     <>
       <div
         className="tree-apples-overlay tree-apples-overlay-active"
         data-metelka-reward-coin="true"
+        data-metelka-reward-placement={placement}
         data-metelka-reward-claiming={claiming ? "true" : "false"}
-        style={{ width: overlayWidth, height: overlayHeight }}
+        style={
+          onYard
+            ? { width: radius * 2, height: radius * 2 }
+            : { width: overlayWidth, height: overlayHeight }
+        }
       >
         <motion.div
           role="button"

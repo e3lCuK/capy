@@ -132,32 +132,19 @@ export function completeV3MetelkaCycleFlags(input: {
 }
 
 /**
- * Care blocked while Metelka must be cleared first:
- * - excessAvailable (Metelka start card would show)
- * - active Metelka session
- *
- * Pending Metelka coin alone does NOT block Care once excess is spent
- * and the session is closed.
+ * Care blocked only while a Metelka session is running.
+ * Excess in the ledger is a yard view, not a Care lock.
  */
 export function isCareBlockedByMetelka(input: {
   excessAvailable: boolean;
   metelkaSessionActive: boolean;
 }): boolean {
-  return (
-    input.excessAvailable === true || input.metelkaSessionActive === true
-  );
+  return input.metelkaSessionActive === true;
 }
 
 /**
- * Root → reserve transfer stays locked while Metelka is actionable or running
- * (product order: excess → Metelka → then transfer).
- *
- * Unlocked after Metelka finish (`completedForCycle`) even if the reward coin
- * is still pending. Locked while the session is active, or while the Metelka
- * start card is up (`excessAvailable`).
- *
- * Not locked during `roots_full_waiting_excess` alone — otherwise roots stay
- * unclickable with no Metelka CTA until excess reaches the threshold.
+ * Root → reserve transfer stays locked while Metelka cleaning is running.
+ * Excess waiting in the ledger does not lock transfer.
  */
 export function isV3RootTransferLockedByMetelka(input: {
   required: boolean;
@@ -165,9 +152,7 @@ export function isV3RootTransferLockedByMetelka(input: {
   excessAvailable: boolean;
   metelkaSessionActive: boolean;
 }): boolean {
-  if (input.metelkaSessionActive === true) return true;
-  if (input.completedForCycle === true) return false;
-  return input.excessAvailable === true;
+  return input.metelkaSessionActive === true;
 }
 
 /**

@@ -4,6 +4,7 @@ import {
   coerceV3CareSkill,
   computeCareCoeffForPreset,
   computeCycleCareCoeff,
+  computeEconomyV3SunApples,
   computeEconomyV3TreeGrowth,
   computeLongCare,
   V3_LONG_CARE_MAX,
@@ -42,7 +43,7 @@ describe("computeLongCare", () => {
 });
 
 describe("computeEconomyV3TreeGrowth", () => {
-  it("uses T = sum of three presets (min 15 / max 75)", () => {
+  it("uses T = sun preset only (min 5 / max 25)", () => {
     const min = computeEconomyV3TreeGrowth({
       water: { presetSeconds: 5, skill: 1 },
       sun: { presetSeconds: 5, skill: 1 },
@@ -53,7 +54,7 @@ describe("computeEconomyV3TreeGrowth", () => {
     expect(min.skill).toBe(1);
     expect(min.care).toBeCloseTo(1.2, 12);
     expect(min.longCare).toBe(1);
-    expect(min.growthMm).toBeCloseTo(15 * 1 * 1.2 * 1, 12);
+    expect(min.growthMm).toBeCloseTo(5 * 1 * 1.2 * 1, 12);
     expect(min.awardedMm).toBe(Math.floor(min.growthMm));
 
     const max = computeEconomyV3TreeGrowth({
@@ -64,7 +65,24 @@ describe("computeEconomyV3TreeGrowth", () => {
     });
     expect(max.T).toBe(V3_TREE_GROWTH_T_MAX);
     expect(max.care).toBeCloseTo(1.0, 12);
-    expect(max.growthMm).toBeCloseTo(75 * 1 * 1 * 1, 12);
+    expect(max.growthMm).toBeCloseTo(25 * 1 * 1 * 1, 12);
+  });
+
+  it("ignores water and fertilizer skill / preset", () => {
+    const a = computeEconomyV3TreeGrowth({
+      water: { presetSeconds: 5, skill: 0 },
+      sun: { presetSeconds: 10, skill: 0.8 },
+      fertilizer: { presetSeconds: 25, skill: 0 },
+      longCareCycles: 0,
+    });
+    const b = computeEconomyV3TreeGrowth({
+      water: { presetSeconds: 25, skill: 1 },
+      sun: { presetSeconds: 10, skill: 0.8 },
+      fertilizer: { presetSeconds: 5, skill: 1 },
+      longCareCycles: 0,
+    });
+    expect(a.awardedMm).toBe(b.awardedMm);
+    expect(a.growthMm).toBeCloseTo(10 * 0.8 * 1.15 * 1, 12);
   });
 
   it("treats minigame percents 0–100 as skill 0–1", () => {
@@ -85,7 +103,7 @@ describe("computeEconomyV3TreeGrowth", () => {
     expect(fromPct.awardedMm).toBe(fromUnit.awardedMm);
   });
 
-  it("scales with average Skill", () => {
+  it("scales with sun Skill", () => {
     const zero = computeEconomyV3TreeGrowth({
       water: { presetSeconds: 10, skill: 0 },
       sun: { presetSeconds: 10, skill: 0 },
@@ -139,7 +157,7 @@ describe("computeEconomyV3TreeGrowth", () => {
     expect(veteran.growthMm).toBeGreaterThan(base.growthMm);
     expect(veteran.longCare).toBeLessThanOrEqual(V3_LONG_CARE_MAX);
     // Formula has no capital argument — growth is action-driven only.
-    expect(base.growthMm).toBeCloseTo(30 * 1 * 1.15 * 1, 12);
+    expect(base.growthMm).toBeCloseTo(10 * 1 * 1.15 * 1, 12);
   });
 
   it("does not equal 1₽→1mm income floor", () => {
@@ -149,13 +167,21 @@ describe("computeEconomyV3TreeGrowth", () => {
       fertilizer: { presetSeconds: 15, skill: 1 },
       longCareCycles: 0,
     });
-    // Arbitrary income floor must not define mm.
     const fakeIncomeFloor = Math.floor(12.34);
     expect(g.awardedMm).not.toBe(fakeIncomeFloor);
-    expect(g.growthMm).toBeCloseTo(
-      30 * ((0.5 + 0.8 + 1) / 3) * ((1.2 + 1.15 + 1.1) / 3) * 1,
-      10,
-    );
+    expect(g.growthMm).toBeCloseTo(10 * 0.8 * 1.15 * 1, 10);
+  });
+});
+
+describe("computeEconomyV3SunApples", () => {
+  it("uses sun skill bands 90 / 70 / else", () => {
+    expect(computeEconomyV3SunApples(0)).toBe(1);
+    expect(computeEconomyV3SunApples(0.69)).toBe(1);
+    expect(computeEconomyV3SunApples(0.7)).toBe(2);
+    expect(computeEconomyV3SunApples(0.89)).toBe(2);
+    expect(computeEconomyV3SunApples(0.9)).toBe(3);
+    expect(computeEconomyV3SunApples(1)).toBe(3);
+    expect(computeEconomyV3SunApples(90)).toBe(3);
   });
 });
 

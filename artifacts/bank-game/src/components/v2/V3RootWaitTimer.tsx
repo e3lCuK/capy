@@ -3,21 +3,36 @@
  * Uses absolute nextWholeSecondAt / secondsUntilNextWholeSecond (~12:00 cycle).
  * Always visible (idle empty glass when no active countdown).
  *
- * Excess / grey flask: countdown of the financial cycle phased by whole
- * excessElapsed seconds (1s → 11:59), not the gold wait remaining.
- * Metelka cleaning must NOT freeze financial accrual (no idle gap).
+ * Excess / grey flask: countdown to the next excess T (12 min per ledger
+ * second through T=5, then T_excess stretch). Transfer onto Metelka does
+ * not reset this clock. Seconds 1…5: label is 12:00 − financial elapsed
+ * (same clock as debug). It only holds while Metelka is in play.
+ * When excess IS minting, the gold flask holds at 11:59 (yard round-trip
+ * must not restart the gold wait).
  */
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { EconomyV3RootsState } from "@/lib/api";
-import { resolveV3FinancialFlaskDisplay } from "@/lib/v3FinancialFlask";
-import { readMetelkaFinancialLiveMs } from "@/lib/metelkaFinancialLive";
+import { secondsPerGameSecondForCapital } from "@/lib/metelkaDebugRewardPreview";
+import { resolveV3ExcessTFlaskDisplay } from "@/lib/v3ExcessTFlask";
+import {
+  adoptGreyFlaskElapsedOrigin,
+  projectGreyFlaskElapsedMs,
+} from "@/lib/v3FinancialFlask";
 import {
   captureV3RootWaitTimer,
   mergeV3RootWaitTimerSnapshot,
+  resolveGoldFlaskExcessFreeze,
   resolveV3RootWaitTimerDisplay,
+  shouldPinGoldFlaskExcessFreeze,
+  V3_ROOT_WAIT_HANDOFF_PROTECT_MS,
+  v3RootWaitTimerClockKey,
   type V3RootWaitTimerSnapshot,
 } from "@/lib/v3RootWaitTimer";
+import {
+  loadV3RootWaitClocks,
+  persistV3RootWaitClocks,
+} from "@/lib/v3RootWaitTimerClockStorage";
 import V3WaitTimerHourglass from "./V3WaitTimerHourglass";
 
 type Props = {
@@ -27,10 +42,14 @@ type Props = {
   nowMs: number;
   frozen?: boolean;
   /**
-   * Excess-phase (stone grey): drive label/fill from financial elapsed, never
-   * from the gold generation wait-clock.
+   * Excess-phase (stone grey): countdown to the next T from ledger + Metelka
+   * reserve, never from the gold generation wait-clock.
    */
   financialMode?: boolean;
+  /** Production excess ledger (game-seconds). */
+  excessSeconds?: number;
+  /** Seconds already collected onto the Metelka button. */
+  metelkaReserveSeconds?: number;
   /** Production excessElapsedMs (server); live-projected while minting. */
   excessElapsedMs?: number;
   /** When true, project financial elapsed between polls. */
@@ -62,6 +81,8 @@ export default function V3RootWaitTimer({
   nowMs,
   frozen = false,
   financialMode = false,
+  excessSeconds = 0,
+  metelkaReserveSeconds = 0,
   excessElapsedMs = 0,
   financialMinting = false,
   handoffDeadlineAtMs = null,
@@ -71,35 +92,95 @@ export default function V3RootWaitTimer({
 }: Props) {
   const refreshingRef = useRef(false);
   const prevSnapshotRef = useRef<V3RootWaitTimerSnapshot | null>(null);
+  const clocksByKeyRef = useRef<Map<string, V3RootWaitTimerSnapshot | null>>(
+    loadV3RootWaitClocks(Date.now()),
+  );
+  const clockKeyRef = useRef<string | null>(null);
   const handoffSeededRef = useRef(false);
+  const handoffProtectUntilMsRef = useRef<number | null>(null);
   const [frozenNowMs, setFrozenNowMs] = useState<number | null>(null);
   const [frozenHold, setFrozenHold] = useState<FrozenHold | null>(null);
-  const protectHandoff =
-    handoffDeadlineAtMs != null &&
-    Number.isFinite(handoffDeadlineAtMs) &&
-    handoffDeadlineAtMs > nowMs - 2000;
+  const greyOriginRef = useRef({ elapsedMs: 0, atMs: 0 });
+  const [greyTickMs, setGreyTickMs] = useState(0);
+  const lastExcessSecondsRef = useRef(excessSeconds);
 
-  // Financial excess keeps minting during Metelka — never hold the grey flask.
-  const holdFrozen = frozen && !financialMode;
+  // Freeze when parent says so — grey peek, Metelka session, or gold 11:59.
+  // Live minting in the yard (not playing) passes frozen=false (grey ticks).
+  // During Metelka the label holds; financial elapsed still projects for the jump.
+  const holdFrozen = frozen === true;
+  const goldHoldRef = useRef<FrozenHold | null>(null);
 
   useEffect(() => {
     if (holdFrozen) {
+      const pinAt = Date.now();
+      greyOriginRef.current = {
+        elapsedMs: projectGreyFlaskElapsedMs(
+          greyOriginRef.current,
+          pinAt,
+          false,
+        ),
+        atMs: pinAt,
+      };
       setFrozenNowMs((prev) => prev ?? nowMs);
-    } else {
-      setFrozenNowMs(null);
-      setFrozenHold(null);
+      return;
     }
-  }, [holdFrozen, nowMs]);
+    setFrozenNowMs(null);
+    setFrozenHold(null);
+    if (!financialMode) {
+      goldHoldRef.current = null;
+    }
+  }, [holdFrozen, financialMode, nowMs]);
 
-  // Excess phase: drop gold-merge memory immediately so we never paint a
-  // leftover generation / tutorial deadline on the grey flask.
-  useLayoutEffect(() => {
-    if (financialMode) {
-      prevSnapshotRef.current = null;
-    }
+  // Grey flask ticks on its own wall clock. Parent `now` / minting flags used
+  // to freeze the label until F5 because readMetelkaFinancialLiveMs only
+  // advances while minting=true.
+  useEffect(() => {
+    if (!financialMode || holdFrozen) return;
+    setGreyTickMs(Date.now());
+    const id = window.setInterval(() => setGreyTickMs(Date.now()), 250);
+    return () => window.clearInterval(id);
+  }, [financialMode, holdFrozen]);
+
+  useEffect(() => {
+    if (financialMode) return;
+    greyOriginRef.current = { elapsedMs: 0, atMs: 0 };
+    setGreyTickMs(0);
   }, [financialMode]);
 
+  // Excess phase: stash gold clocks in clocksByKeyRef; do not wipe them when
+  // the flask goes grey (yard) or the player switches objects.
+  useLayoutEffect(() => {
+    if (financialMode && prevSnapshotRef.current) {
+      const goldKey = v3RootWaitTimerClockKey({
+        financialMode: false,
+        capital,
+      });
+      clocksByKeyRef.current.set(goldKey, prevSnapshotRef.current);
+      persistV3RootWaitClocks(clocksByKeyRef.current);
+    }
+  }, [financialMode, capital]);
+
   const displayNowMs = holdFrozen && frozenNowMs != null ? frozenNowMs : nowMs;
+  const financialNowMs =
+    financialMode && !holdFrozen && greyTickMs > 0 ? greyTickMs : displayNowMs;
+
+  const clockKey = v3RootWaitTimerClockKey({ financialMode, capital });
+  let protectClockRestore = false;
+  if (clockKeyRef.current !== clockKey) {
+    if (
+      clockKeyRef.current != null &&
+      prevSnapshotRef.current?.source === "cycle"
+    ) {
+      clocksByKeyRef.current.set(clockKeyRef.current, prevSnapshotRef.current);
+      persistV3RootWaitClocks(clocksByKeyRef.current);
+    }
+    prevSnapshotRef.current = clocksByKeyRef.current.get(clockKey) ?? null;
+    clockKeyRef.current = clockKey;
+    goldHoldRef.current = null;
+    protectClockRestore =
+      prevSnapshotRef.current != null &&
+      prevSnapshotRef.current.deadlineAtMs > displayNowMs + 2000;
+  }
 
   if (
     !financialMode &&
@@ -109,6 +190,8 @@ export default function V3RootWaitTimer({
     Number.isFinite(handoffDeadlineAtMs)
   ) {
     handoffSeededRef.current = true;
+    handoffProtectUntilMsRef.current =
+      displayNowMs + V3_ROOT_WAIT_HANDOFF_PROTECT_MS;
     prevSnapshotRef.current = {
       source: "cycle",
       deadlineAtMs: Math.trunc(handoffDeadlineAtMs),
@@ -120,27 +203,57 @@ export default function V3RootWaitTimer({
     };
   }
 
+  const protectHandoff =
+    handoffProtectUntilMsRef.current != null &&
+    displayNowMs < handoffProtectUntilMsRef.current;
+
   const financialLiveMs = financialMode
-    ? readMetelkaFinancialLiveMs({
-        serverElapsedMs: excessElapsedMs,
+    ? (() => {
+        if (lastExcessSecondsRef.current !== excessSeconds) {
+          lastExcessSecondsRef.current = excessSeconds;
+          const pinAt = financialNowMs > 0 ? financialNowMs : Date.now();
+          greyOriginRef.current = {
+            elapsedMs: projectGreyFlaskElapsedMs(
+              greyOriginRef.current,
+              pinAt,
+              false,
+            ),
+            atMs: pinAt,
+          };
+        }
+        greyOriginRef.current = adoptGreyFlaskElapsedOrigin(
+          greyOriginRef.current,
+          excessElapsedMs,
+          financialNowMs,
+        );
         // Keep projecting while grey even if cleaning freezes the label.
-        minting: financialMinting,
-        nowMs: displayNowMs,
-      })
+        return projectGreyFlaskElapsedMs(
+          greyOriginRef.current,
+          financialNowMs,
+          holdFrozen,
+        );
+      })()
+    : 0;
+  const greyOriginElapsedMs = financialMode
+    ? greyOriginRef.current.elapsedMs
     : 0;
 
   const financialTimer = useMemo(() => {
     if (!financialMode) return null;
-    return resolveV3FinancialFlaskDisplay({
+    return resolveV3ExcessTFlaskDisplay({
+      excessSeconds,
+      reserveSeconds: metelkaReserveSeconds,
       excessElapsedMs: financialLiveMs,
-      cycleDurationSeconds: v3Roots?.generation?.cycleDurationSeconds,
-      capital,
+      // Origin snapshot — not the live parent value — so T≥5 burns wall
+      // seconds between 5s polls instead of jumping 5s at a time.
+      serverElapsedMs: greyOriginElapsedMs,
     });
   }, [
     financialMode,
+    excessSeconds,
+    metelkaReserveSeconds,
     financialLiveMs,
-    capital,
-    v3Roots?.generation?.cycleDurationSeconds,
+    greyOriginElapsedMs,
   ]);
 
   const snapshot = useMemo(() => {
@@ -156,14 +269,16 @@ export default function V3RootWaitTimer({
       prev: prevSnapshotRef.current,
       next: captured,
       nowMs: displayNowMs,
-      protectTutorialHandoff: protectHandoff,
+      protectTutorialHandoff: protectHandoff || protectClockRestore,
     });
   }, [
     financialMode,
     tutorialDone,
     capital,
+    clockKey,
     displayNowMs,
     protectHandoff,
+    protectClockRestore,
     v3Roots,
     v3Roots?.enabled,
     v3Roots?.generation?.accumulating,
@@ -171,16 +286,33 @@ export default function V3RootWaitTimer({
     v3Roots?.generation?.secondsUntilNextWholeSecond,
     v3Roots?.generation?.cycleDurationSeconds,
     v3Roots?.generation?.progress,
+    v3Roots?.generation?.freeProgress,
   ]);
+
+  const careHoldExcess =
+    v3Roots?.careCycle?.status === "in_progress" &&
+    v3Roots?.careCycle?.holdExcess === true;
+  const pinGoldExcess =
+    shouldPinGoldFlaskExcessFreeze({ careHoldExcess }) && capital > 0;
 
   useLayoutEffect(() => {
     if (financialMode) return;
+    // Capacity Excess gold freeze (11:59): drop leftover so F5 / unfreeze
+    // start a fresh T(K). Care-hold keeps the mid-cycle save.
+    if (holdFrozen && pinGoldExcess) {
+      clocksByKeyRef.current.delete(clockKey);
+      persistV3RootWaitClocks(clocksByKeyRef.current);
+      prevSnapshotRef.current = null;
+      return;
+    }
     // Never wipe a seeded tutorial handoff with a null capture gap —
     // that flashed idle "—:—" for a frame after dismiss.
     if (snapshot != null) {
       prevSnapshotRef.current = snapshot;
+      clocksByKeyRef.current.set(clockKey, snapshot);
+      persistV3RootWaitClocks(clocksByKeyRef.current);
     }
-  }, [snapshot, financialMode]);
+  }, [snapshot, financialMode, holdFrozen, pinGoldExcess, clockKey]);
 
   const liveTimer = financialTimer
     ? {
@@ -195,14 +327,80 @@ export default function V3RootWaitTimer({
         nowMs: displayNowMs,
       });
 
+  const objectCycleSeconds = secondsPerGameSecondForCapital(capital);
+  const freezeCycleSeconds =
+    Number.isFinite(objectCycleSeconds) && objectCycleSeconds >= 2
+      ? objectCycleSeconds
+      : v3Roots?.generation?.cycleDurationSeconds;
+
   useEffect(() => {
-    if (!holdFrozen || frozenHold != null) return;
+    if (!holdFrozen) return;
+
+    if (financialMode) {
+      const leftoverGold = goldHoldRef.current != null;
+      goldHoldRef.current = null;
+      if (frozenHold != null && !leftoverGold) return;
+      if (liveTimer.kind !== "countdown") return;
+      setFrozenHold({
+        timeLabel: liveTimer.timeLabel,
+        barProgress: liveTimer.barProgress,
+      });
+      return;
+    }
+
+    // Capital-backed capacity excess: pin T(K)−1s (100k → 11:59), never the
+    // leftover 10:xx from the cycle that filled the last object / tutorial handoff.
+    if (pinGoldExcess) {
+      const pinned = resolveGoldFlaskExcessFreeze({
+        cycleDurationSeconds: freezeCycleSeconds,
+      });
+      goldHoldRef.current = pinned;
+      if (
+        frozenHold?.timeLabel !== pinned.timeLabel ||
+        frozenHold?.barProgress !== pinned.barProgress
+      ) {
+        setFrozenHold(pinned);
+      }
+      return;
+    }
+
+    if (goldHoldRef.current) {
+      if (frozenHold !== goldHoldRef.current) {
+        setFrozenHold(goldHoldRef.current);
+      }
+      return;
+    }
+    const progress = Number(v3Roots?.generation?.progress);
+    const resetCycle = !Number.isFinite(progress) || progress < 0.002;
+    if (resetCycle) {
+      const pinned = resolveGoldFlaskExcessFreeze({
+        cycleDurationSeconds: freezeCycleSeconds,
+      });
+      goldHoldRef.current = pinned;
+      setFrozenHold(pinned);
+      return;
+    }
+    if (frozenHold != null) {
+      goldHoldRef.current = frozenHold;
+      return;
+    }
     if (liveTimer.kind !== "countdown") return;
-    setFrozenHold({
+    const hold = {
       timeLabel: liveTimer.timeLabel,
       barProgress: liveTimer.barProgress,
-    });
-  }, [holdFrozen, frozenHold, liveTimer]);
+    };
+    goldHoldRef.current = hold;
+    setFrozenHold(hold);
+  }, [
+    holdFrozen,
+    financialMode,
+    frozenHold,
+    liveTimer,
+    pinGoldExcess,
+    freezeCycleSeconds,
+    v3Roots?.generation?.progress,
+    v3Roots?.generation?.cycleDurationSeconds,
+  ]);
 
   const timer =
     holdFrozen && frozenHold
@@ -218,7 +416,7 @@ export default function V3RootWaitTimer({
         : IDLE_TIMER;
 
   useEffect(() => {
-    // Gold wait only: financial mode has no “deadline hit → settle roots”.
+    // Gold wait: deadline 0 → settle roots.
     if (financialMode || !snapshot || holdFrozen || !tutorialDone) return;
     const display = resolveV3RootWaitTimerDisplay({ snapshot, nowMs });
     if (display.kind !== "countdown" || display.seconds > 0) return;
@@ -238,13 +436,36 @@ export default function V3RootWaitTimer({
     onRefreshState,
   ]);
 
+  useEffect(() => {
+    // Grey flask: persist the 12-min tick as remaining hits 0 so the column
+    // gains the game-second instead of the label snapping back to 12:00.
+    if (!financialMode || holdFrozen || !tutorialDone) return;
+    if (!financialTimer || financialTimer.targetLedger == null) return;
+    if (financialTimer.remainingSeconds > 1) return;
+    if (refreshingRef.current) return;
+    refreshingRef.current = true;
+    void Promise.resolve(onRefreshState())
+      .catch(() => {})
+      .finally(() => {
+        refreshingRef.current = false;
+      });
+  }, [
+    financialMode,
+    holdFrozen,
+    tutorialDone,
+    financialTimer,
+    onRefreshState,
+  ]);
+
   return (
     <div
       className={`v3-root-wait-timer${
         !holdFrozen && "pulse" in timer && timer.pulse
           ? " v3-root-wait-timer--pulse"
           : ""
-      }${holdFrozen ? " v3-root-wait-timer--frozen" : ""}`}
+      }${holdFrozen ? " v3-root-wait-timer--clock-held" : ""}${
+        holdFrozen && financialMode ? " v3-root-wait-timer--frozen" : ""
+      }`}
       data-v3-root-wait-timer="true"
       data-testid="v3-root-wait-timer"
       data-timer-kind={

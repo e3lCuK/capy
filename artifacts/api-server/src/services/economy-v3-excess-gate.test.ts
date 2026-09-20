@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { V2_SECONDS_PER_ENERGY_AT_REFERENCE } from "./economy-v2";
 import { splitGeneratedIntoOrdinaryAndExcess } from "./economy-v2-excess";
 import {
+  areV3EnergyColumnsFull,
   computeV3OrdinaryFullState,
   isV3CareCycleHoldingExcess,
   shouldPauseV3GenerationForCarePhase,
@@ -417,6 +418,51 @@ describe("shouldSuppressV3ExcessForCarePhase / shouldPauseV3GenerationForCarePha
         careCycleStatus: "in_progress",
         careHoldExcess: false,
         ordinaryFull: false,
+      }),
+    ).toBe(true);
+  });
+
+  it("full energy columns (root or button) do not suppress Care excess", () => {
+    expect(
+      shouldSuppressV3ExcessForCarePhase({
+        careCycleStatus: "in_progress",
+        careHoldExcess: false,
+        ordinaryFull: false,
+        energyColumnsFull: true,
+      }),
+    ).toBe(false);
+    expect(
+      areV3EnergyColumnsFull({
+        rootWaterSeconds: 0,
+        rootSunSeconds: 0,
+        rootFertilizerSeconds: 25,
+        reserveWaterSeconds: 25,
+        reserveSunSeconds: 25,
+        reserveFertilizerSeconds: 0,
+        rootCapacitySeconds: 25,
+      }),
+    ).toBe(true);
+    expect(
+      areV3EnergyColumnsFull({
+        rootWaterSeconds: 15,
+        rootSunSeconds: 15,
+        rootFertilizerSeconds: 15,
+        reserveWaterSeconds: 10,
+        reserveSunSeconds: 10,
+        reserveFertilizerSeconds: 10,
+        rootCapacitySeconds: 25,
+      }),
+    ).toBe(false);
+    expect(
+      areV3EnergyColumnsFull({
+        rootWaterSeconds: 0,
+        rootSunSeconds: 0,
+        rootFertilizerSeconds: 0,
+        reserveWaterSeconds: 0,
+        reserveSunSeconds: 25,
+        reserveFertilizerSeconds: 0,
+        rootCapacitySeconds: 25,
+        kinds: ["sun"],
       }),
     ).toBe(true);
   });

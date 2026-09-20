@@ -55,6 +55,12 @@ import {
   
     treeGrowthMm: numeric("tree_growth_mm").notNull().default("0"),
     treeGrowthRemainder: numeric("tree_growth_remainder").notNull().default("0"),
+    /** Persisted development stage 1–5. Not derived live from tree_growth_mm. */
+    treeStage: smallint("tree_stage").notNull().default(1),
+    /** Leftover Apple Progress toward the next whole apple [0, 100). */
+    appleProgress: numeric("apple_progress").notNull().default("0"),
+    /** Stage frozen at sun session start for the current Care cycle. */
+    v3CareSunSessionStage: smallint("v3_care_sun_session_stage"),
   
     createdAt: timestamp("created_at").notNull().defaultNow(),
     updatedAt: timestamp("updated_at").notNull().defaultNow(),

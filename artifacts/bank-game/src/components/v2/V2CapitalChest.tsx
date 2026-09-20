@@ -23,8 +23,8 @@ export function formatV2ChestCapital(balance: number): string {
   return `${Math.floor(balance).toLocaleString("ru-RU")} ₽`;
 }
 
-/** Same as `--v3-flask-font-size` — capital fit never exceeds this cap. */
-export const CAPITAL_FACE_MAX_FS = 11;
+/** Same as `--v3-flask-font-size` clamp max — capital fit never exceeds this cap. */
+export const CAPITAL_FACE_MAX_FS = 9;
 export const CAPITAL_FACE_MIN_FS = 6.5;
 /**
  * Inner oval width at the capital label (badge clientWidth).
@@ -94,14 +94,16 @@ export function fitCapitalFontSize(
   );
 }
 
-/** Push fitted type onto the chest host so timer + Zap inherit the same size. */
+/** Push fitted type onto the chest + wipe layer so timer + Zap inherit the same size. */
 export function publishCapitalFaceFontSize(
   badge: HTMLElement,
   fsPx: number,
 ): void {
   const value = `${fsPx.toFixed(2)}px`;
   badge.style.setProperty(CAPITAL_FACE_FS_VAR, value);
-  const host = badge.closest("[data-v3-capital-chest-host]");
+  const host = badge.closest(
+    "[data-v3-underground-wipe], [data-v3-capital-flask-host], [data-v3-capital-chest-host]",
+  );
   if (host instanceof HTMLElement) {
     host.style.setProperty(CAPITAL_FACE_FS_VAR, value);
   }
@@ -298,7 +300,7 @@ function ChestCapitalLabel({
   label: string;
   bump: boolean;
 }) {
-  /* Leave room for pill padding (same chrome as .tree-growth-badge / .apple-basket-badge). */
+  /* Leave room for pill padding (same chrome as field captions). */
   const fontSize = fitCapitalFontSize(label, LABEL_MAX_W * 0.86);
   const textW = estimateLabelWidth(label, fontSize);
   const padX = Math.max(3.2, fontSize * 0.55);

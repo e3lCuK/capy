@@ -5,6 +5,8 @@
  * capital/elapsed/baseIncome → mark active. Does NOT deduct ledgers on start.
  * Incomplete financial-cycle tail is excluded from the paid snapshot so it
  * stays on live ledgers and keeps accruing (finish deducts only paid share).
+ * t_excess is floored to the 12-min Excess mint clock so a fat seconds ledger
+ * with missing elapsed cannot start a 0₽ game that refunds T to the stem.
  */
 
 import { pool } from "@workspace/db";
@@ -22,6 +24,7 @@ import {
 import {
   normalizeExcessBaseIncome,
   normalizeExcessElapsedMs,
+  reconcileExcessElapsedMsWithLedgerSeconds,
   splitMetelkaPaidFinancialCycles,
 } from "./economy-v2-excess-income";
 import { createExcessWebLayoutSeed } from "./economy-v2-excess-webs";
@@ -31,6 +34,11 @@ import {
   type EconomyV2DbClient,
   type LockedEnergyRow,
 } from "./economy-v2-energy-settle";
+import { isEconomyV3RootsEnabled } from "./economy-v3-feature";
+import {
+  farmCapitalTotal,
+  loadFarmCapitalForUser,
+} from "./economy-v3-farm-capital";
 
 export class EconomyV2ExcessSessionError extends Error {
   readonly status: number;
@@ -191,13 +199,16 @@ export async function startEconomyV2ExcessSession(
 
   return withExcessSessionTransaction(async (client) => {
     const row = await lockExcessSessionRow(client, userId);
-    const capital = await loadCapitalForUser(client, userId);
+    const treeCapital = await loadCapitalForUser(client, userId);
+    const capital = isEconomyV3RootsEnabled()
+      ? farmCapitalTotal((await loadFarmCapitalForUser(client, userId)).capital)
+      : treeCapital;
     const settled = await settleEconomyV2EnergyInTransaction(
       client,
       userId,
       row,
       nowMs,
-      capital,
+      treeCapital,
     );
 
     if (asBool(row.v2_excess_session_active)) {
@@ -226,9 +237,14 @@ export async function startEconomyV2ExcessSession(
 
     // Gameplay T / rate / webs from the full live ledger; money uses only
     // complete financial cycles. Partial cycle stays on live ledgers.
+    // Lift t_excess up to the 12-min Excess mint clock so a fat seconds
+    // ledger with missing elapsed cannot start a 0₽ game that refunds T.
     const snap = computeExcessSessionSnapshot(settled.excessSeconds);
     const paid = splitMetelkaPaidFinancialCycles({
-      excessElapsedMs: settled.excessElapsedMs,
+      excessElapsedMs: reconcileExcessElapsedMsWithLedgerSeconds(
+        settled.excessElapsedMs,
+        settled.excessSeconds,
+      ),
       excessSeconds: settled.excessSeconds,
       excessBaseIncome: settled.excessBaseIncome,
       capital,

@@ -4,7 +4,11 @@
  */
 
 import type { EconomyV3RootsState } from "@/lib/api";
-import { isV3SharedPoolEnergyAtMaximum } from "@/lib/v3Roots";
+import {
+  isV3CapitalBackedExcessReady,
+  isV3SharedPoolEnergyAtMaximum,
+} from "@/lib/v3Roots";
+import type { FarmCapitalPublic } from "@/lib/farmCapital";
 
 export type V3RootsRefreshDecision = {
   refresh: boolean;
@@ -19,6 +23,7 @@ export function shouldRefreshV3RootsFromClock(
   v3Roots: EconomyV3RootsState | null | undefined,
   nowMs: number,
   lastRefreshAtMs = 0,
+  farmCapital?: FarmCapitalPublic | null,
 ): V3RootsRefreshDecision {
   if (!v3Roots || v3Roots.enabled !== true) {
     return { refresh: false, reason: "none" };
@@ -35,11 +40,18 @@ export function shouldRefreshV3RootsFromClock(
     }
   }
 
-  // Keep settling while energy is at shared-pool max (excess minting), even
-  // during transfer-freeze — otherwise financial time stays 0 until F5.
+  // Keep settling while capital-backed Excess is minting, even during
+  // transfer-freeze — otherwise financial time stays 0 until F5.
+  // K=0 factory/storage keep T(0) while gold is paused (Care wait).
+  const zeroCapitalEnergyLive =
+    farmCapital != null &&
+    ((Number(farmCapital.juice) || 0) <= 0 ||
+      (Number(farmCapital.storage) || 0) <= 0);
   if (
     (gen.accumulating === true ||
+      zeroCapitalEnergyLive ||
       v3Roots.excessGate?.generatingExcess === true ||
+      isV3CapitalBackedExcessReady(v3Roots, farmCapital) ||
       isV3SharedPoolEnergyAtMaximum(v3Roots)) &&
     since >= 5000
   ) {
@@ -51,13 +63,15 @@ export function shouldRefreshV3RootsFromClock(
 
 /**
  * After a transfer commit, excess / financial time may need a fresh getState.
- * ordinaryFull alone is too narrow — energy on buttons also starts excess.
+ * ordinaryFull alone is too narrow — capital-backed fullness starts excess.
  */
 export function shouldRefreshV3ExcessAfterTransfer(
   v3Roots: EconomyV3RootsState | null | undefined,
+  farmCapital?: FarmCapitalPublic | null,
 ): boolean {
   if (!v3Roots || v3Roots.enabled !== true) return false;
   if (v3Roots.excessGate?.ordinaryFull === true) return true;
   if (v3Roots.excessGate?.generatingExcess === true) return true;
+  if (isV3CapitalBackedExcessReady(v3Roots, farmCapital)) return true;
   return isV3SharedPoolEnergyAtMaximum(v3Roots);
 }

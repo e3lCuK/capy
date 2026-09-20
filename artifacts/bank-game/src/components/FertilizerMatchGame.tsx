@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef } from "react";
 import GameTimer from "./GameTimer";
-import FertilizerIcon from "./FertilizerIcon";
-import FertilizerGranuleIcon from "./FertilizerGranuleIcon";
+import FertilizerIcon, { WarehouseGearIcon } from "./FertilizerIcon";
+import FertilizerGranuleIcon, { GearTileIcon } from "./FertilizerGranuleIcon";
 import {
   V3_ACTIVITY_ACCENT_COLORS,
   V3_ACTIVITY_FILL_WASH_COLORS,
@@ -10,7 +10,7 @@ import { minigameResultLabel, minigameSkillPercent, fertilizerMaxMatchesForDurat
 
 /**
  * Match-3 fertilizer activity (former leaf collector).
- * Tiles: solid chestnut-shaped granules in distinct flat colors.
+ * Tiles: warehouse = filled cogs; tutorial Care = chestnut granules.
  */
 
 interface Props {
@@ -18,6 +18,8 @@ interface Props {
   bonusSeconds?: number;
   /** Economy v2: absolute duration in whole seconds (overrides 15 + bonus). */
   durationSec?: number;
+  /** Warehouse field: gears instead of fertilizer pellets. */
+  gears?: boolean;
 }
 
 const GRID = 5;
@@ -135,9 +137,26 @@ function makeGrid(): Grid {
   return g;
 }
 
-export default function FertilizerMatchGame({ onComplete, bonusSeconds = 0, durationSec }: Props) {
+export default function FertilizerMatchGame({
+  onComplete,
+  bonusSeconds = 0,
+  durationSec,
+  gears = false,
+}: Props) {
   const resolvedSec = durationSec != null ? Math.max(1, Math.floor(durationSec)) : 15 + bonusSeconds;
   const totalMs = resolvedSec * 1000;
+  const hudIcon = gears ? (
+    <WarehouseGearIcon
+      size={20}
+      color={V3_ACTIVITY_ACCENT_COLORS.fertilizer}
+    />
+  ) : (
+    <FertilizerIcon
+      size={20}
+      filled={false}
+      color={V3_ACTIVITY_ACCENT_COLORS.fertilizer}
+    />
+  );
   const maxMatches = fertilizerMaxMatchesForDuration(resolvedSec);
   const [grid, setGrid] = useState<Grid>(() => makeGrid());
   const [selected, setSelected] = useState<[number, number] | null>(null);
@@ -306,11 +325,7 @@ export default function FertilizerMatchGame({ onComplete, bonusSeconds = 0, dura
           trackColor={FERT_TIMER_TRACK}
         />
         <div className="mini-game-counter">
-          <FertilizerIcon
-            size={20}
-            filled={false}
-            color={V3_ACTIVITY_ACCENT_COLORS.fertilizer}
-          />
+          {hudIcon}
           <span className="mini-game-counter-val">{matchCount}</span>
         </div>
       </div>
@@ -330,8 +345,16 @@ export default function FertilizerMatchGame({ onComplete, bonusSeconds = 0, dura
                 disabled={gameOver}
               >
                 {cell && (
-                  <div className="m3-tile m3-tile--granule">
-                    <FertilizerGranuleIcon size={34} color={TILE_BG[cell]} />
+                  <div
+                    className={`m3-tile ${
+                      gears ? "m3-tile--gear" : "m3-tile--granule"
+                    }`}
+                  >
+                    {gears ? (
+                      <GearTileIcon size={34} color={TILE_BG[cell]} />
+                    ) : (
+                      <FertilizerGranuleIcon size={34} color={TILE_BG[cell]} />
+                    )}
                   </div>
                 )}
               </button>
@@ -348,11 +371,18 @@ export default function FertilizerMatchGame({ onComplete, bonusSeconds = 0, dura
           onClick={() => handleContinue(result.skillScore, result.matchCount)}
         >
           <span className="mini-game-result-emoji" aria-hidden="true">
-            <FertilizerIcon
-              size={42}
-              filled={false}
-              color={V3_ACTIVITY_ACCENT_COLORS.fertilizer}
-            />
+            {gears ? (
+              <WarehouseGearIcon
+                size={42}
+                color={V3_ACTIVITY_ACCENT_COLORS.fertilizer}
+              />
+            ) : (
+              <FertilizerIcon
+                size={42}
+                filled={false}
+                color={V3_ACTIVITY_ACCENT_COLORS.fertilizer}
+              />
+            )}
           </span>
           <p className="mini-game-result-count" style={{ color: FERT_TIMER }}>
             Собрано: {result.matchCount}

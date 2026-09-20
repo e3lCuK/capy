@@ -31,6 +31,7 @@ describe("field level host (top-left of play field)", () => {
     expect(stackIdx).toBeGreaterThan(-1);
     expect(xpIdx).toBeGreaterThan(stackIdx);
     expect(vaultIdx).toBeGreaterThan(xpIdx);
+    expect(pageSrc).toContain('data-vault-field-host="true"');
     expect(cssSrc).toContain(".field-level-badge-stack");
     expect(cssSrc).toMatch(
       /\.field-level-xp-popup\s*\{[^}]*top:\s*calc\(100%\s*\+\s*1px\)/s,
@@ -55,5 +56,37 @@ describe("field level host (top-left of play field)", () => {
   it("settings gear floats on the field (no topbar)", () => {
     expect(pageSrc).toContain('data-field-settings="true"');
     expect(pageSrc).not.toContain("data-topbar-settings");
+  });
+
+  it("tree stages, rating, vault, and income history sit under the level diamond", () => {
+    expect(pageSrc).toContain('data-tree-stages-btn="true"');
+    expect(pageSrc).toContain("field-level-stages-btn");
+    expect(pageSrc).toContain('data-field-rating-btn="true"');
+    expect(pageSrc).toContain("field-level-rating-btn");
+    expect(pageSrc).not.toContain('data-field-shop-btn="true"');
+    expect(pageSrc).not.toContain("field-level-shop-btn");
+    expect(pageSrc).toContain('data-field-vault-btn="true"');
+    expect(pageSrc).toContain("field-level-vault-btn");
+    expect(pageSrc).toContain('data-field-history-btn="true"');
+    expect(pageSrc).toContain("field-level-history-btn");
+    expect(pageSrc).toContain('aria-label="История начислений"');
+    expect(pageSrc).toContain("setShowDepositInfo(true)");
+    expect(pageSrc).toContain("<ScrollText");
+    const hostIdx = pageSrc.indexOf('data-field-level-host="true"');
+    const stagesIdx = pageSrc.indexOf('data-tree-stages-btn="true"');
+    const ratingIdx = pageSrc.indexOf('data-field-rating-btn="true"');
+    const vaultHelpIdx = pageSrc.indexOf('data-field-vault-btn="true"');
+    const historyIdx = pageSrc.indexOf('data-field-history-btn="true"');
+    const vaultIdx = pageSrc.indexOf('data-vault-field-host="true"');
+    expect(stagesIdx).toBeGreaterThan(hostIdx);
+    expect(ratingIdx).toBeGreaterThan(stagesIdx);
+    expect(vaultHelpIdx).toBeGreaterThan(ratingIdx);
+    expect(historyIdx).toBeGreaterThan(vaultHelpIdx);
+    expect(vaultIdx).toBeGreaterThan(historyIdx);
+    expect(cssSrc).toMatch(
+      /\.field-level-host \.field-level-history-btn\s*\{[^}]*pointer-events:\s*auto/s,
+    );
+    expect(cssSrc).toContain(".field-level-history-notif");
+    expect(cssSrc).toMatch(/\.game-gear-btn\s*\{[\s\S]*?border:\s*none/);
   });
 });

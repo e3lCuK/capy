@@ -11,8 +11,8 @@ import {
 const pageSrc = readFileSync(resolve(__dirname, "../pages/GamePage.tsx"), "utf8");
 
 describe("app version badge", () => {
-  it("left badge is BETA V0.3.{git commit count}; hash stays on the right", () => {
-    expect(APP_VERSION_LABEL).toBe("BETA V0.3");
+  it("left badge is BETA V0.4.{git commit count}; hash stays on the right", () => {
+    expect(APP_VERSION_LABEL).toBe("BETA V0.4");
     expect(APP_VERSION).toBe(`${APP_VERSION_LABEL}.${APP_PUSH_COUNT}`);
     expect(pageSrc).toContain("{APP_VERSION}");
     expect(pageSrc).toContain("{APP_GIT_SHA}");

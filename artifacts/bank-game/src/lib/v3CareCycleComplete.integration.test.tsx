@@ -218,6 +218,7 @@ describe("v3 Care full cycle — live completion scenario", () => {
       base: 4,
       bonus: 1,
       mm: 5,
+      apples: 0,
     });
   });
 

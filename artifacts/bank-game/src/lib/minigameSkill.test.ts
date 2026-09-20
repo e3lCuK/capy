@@ -110,10 +110,15 @@ describe("minigames wire skill to opportunities", () => {
     );
     expect(water).toContain("waterCanSpawnAt");
     expect(water).toContain("minigameSkillPercent(catches, spawned)");
+    expect(water).toContain('dropColor:   "#ef4444"');
+    expect(water).not.toContain("dropColor:   V3_ACTIVITY_ACCENT_COLORS.water");
     expect(sun).toContain("minigameSkillPercent(catches, spawned)");
     expect(sun).not.toContain("SKILL_DENOM");
     expect(fert).toContain("minigameSkillPercent(m, maxMatches)");
     expect(fert).toContain("fertilizerMaxMatchesForDuration");
+    expect(fert).toContain("GearTileIcon");
+    expect(fert).toContain("m3-tile--gear");
+    expect(fert).toContain("gears ?");
     expect(fert).not.toContain("MAX_MATCHES_AT_15_SEC");
   });
 });

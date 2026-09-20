@@ -1,7 +1,6 @@
 import type { EconomyV2ExcessState, EconomyV3RootsState } from "@/lib/api";
 import { isExcessCleaningMode } from "@/lib/excessCleaningCountdown";
 import { isExcessResultAvailable } from "@/lib/excessResultUi";
-import { shouldShowMetelkaCardWithV3Gate } from "@/lib/v3MetelkaUi";
 
 export type CareActivityCompletedFlags = {
   water: boolean;
@@ -66,13 +65,6 @@ export function careCycleBlocksMetelka(input: {
   return false;
 }
 
-function excessAvailableForMetelka(
-  excess?: EconomyV2ExcessState | null,
-  v3Roots?: EconomyV3RootsState | null,
-): boolean {
-  return shouldShowMetelkaCardWithV3Gate({ excess, v3Roots });
-}
-
 export type CareReadyRowMode =
   | "care"
   | "metelka"
@@ -80,19 +72,57 @@ export type CareReadyRowMode =
   | "result";
 
 /**
- * Ready-row (`CareActionsRow`) mode. Metelka only when Care is not mid-cycle
- * and not waiting for «Уход». With v3 enabled, also requires roots-full cycle.
+ * Ready-row (`CareActionsRow`) vs post-care ghost / shovel.
+ * Yard view never mounts the Care trio — Metelka stays even during income flash.
  */
+export function shouldMountCareReadyRow(input: {
+  dvorishcheMode: boolean;
+  warehouseMode?: boolean;
+  factoryMode?: boolean;
+  vaultMode?: boolean;
+  sessionUiActive: boolean;
+  showCompletionStage: boolean;
+  showRewards: boolean;
+  showSpentActivityGhost: boolean;
+  showCareShovelUi: boolean;
+  v3ServerWantsCareShovel: boolean;
+  tutorialCompleteStep: boolean;
+  /**
+   * v3: «Уход» is the sun slot on the Care field (only sun after tutorial).
+   * Keep this row through claim/rewards — never swap to the legacy shovel→trio
+   * split (that would flash water + fertilizer on the tree field).
+   */
+  keepV3ActivityRowForShovel?: boolean;
+}): boolean {
+  if (input.vaultMode) return false;
+  if (input.dvorishcheMode || input.warehouseMode || input.factoryMode) {
+    return true;
+  }
+  if (input.keepV3ActivityRowForShovel) {
+    return !input.sessionUiActive;
+  }
+  return (
+    !input.sessionUiActive &&
+    !input.showCompletionStage &&
+    !input.showRewards &&
+    !input.showSpentActivityGhost &&
+    !input.showCareShovelUi &&
+    !input.v3ServerWantsCareShovel &&
+    !input.tutorialCompleteStep
+  );
+}
+
+/** Ready-row (`CareActionsRow`) mode. Metelka in the yard; Care otherwise. */
 export function resolveCareReadyRowMode(input: {
   excess?: EconomyV2ExcessState | null;
   careBlocksMetelka: boolean;
   v3Roots?: EconomyV3RootsState | null;
+  dvorishcheMode?: boolean;
 }): CareReadyRowMode {
-  const { excess, careBlocksMetelka, v3Roots } = input;
+  const { excess, dvorishcheMode } = input;
   if (isExcessResultAvailable(excess)) return "result";
   if (isExcessCleaningMode(excess)) return "cleaning";
-  if (careBlocksMetelka) return "care";
-  if (excessAvailableForMetelka(excess, v3Roots)) return "metelka";
+  if (dvorishcheMode) return "metelka";
   return "care";
 }
 
@@ -134,4 +164,17 @@ export function shouldRestoreCareShovelOnRecovery(input: {
   hasUnclaimedPending: boolean;
 }): boolean {
   return input.allCompleted || input.hasUnclaimedPending;
+}
+
+/**
+ * Last tree token is an income coin only when Care actually paid ₽.
+ * Free energy (K=0 / debug add without capital) must not spawn a coin.
+ */
+export function careRewardIncomeCoinSlots(
+  base: number,
+  bonus: number = 0,
+): number {
+  const money =
+    Math.max(0, Number(base) || 0) + Math.max(0, Number(bonus) || 0);
+  return money > 0 ? 1 : 0;
 }

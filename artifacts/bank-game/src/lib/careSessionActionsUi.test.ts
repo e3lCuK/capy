@@ -7,8 +7,10 @@ import {
   isWaitingForCareShovel,
   resolveCareReadyRowMode,
   shouldExitPostCareUi,
+  shouldMountCareReadyRow,
   shouldRestoreCareShovelOnRecovery,
   shouldShowCareShovelButton,
+  careRewardIncomeCoinSlots,
 } from "./careSessionActionsUi";
 
 const excessAvailable: EconomyV2ExcessState = {
@@ -153,7 +155,42 @@ describe("careSessionActionsUi — Care shovel vs activities vs Metelka", () => 
     );
   });
 
-  it("6. after Care chrome cleared, excess may show Metelka", () => {
+  it("5c. yard view keeps Metelka row during income flash (no Care trio ghost)", () => {
+    const careGhost = {
+      sessionUiActive: false,
+      showCompletionStage: false,
+      showRewards: false,
+      showSpentActivityGhost: true,
+      showCareShovelUi: false,
+      v3ServerWantsCareShovel: false,
+      tutorialCompleteStep: false,
+    };
+    expect(
+      shouldMountCareReadyRow({ ...careGhost, dvorishcheMode: false }),
+    ).toBe(false);
+    expect(
+      shouldMountCareReadyRow({ ...careGhost, dvorishcheMode: true }),
+    ).toBe(true);
+    expect(
+      shouldMountCareReadyRow({ ...careGhost, dvorishcheMode: false, warehouseMode: true }),
+    ).toBe(true);
+    expect(
+      shouldMountCareReadyRow({ ...careGhost, dvorishcheMode: false, factoryMode: true }),
+    ).toBe(true);
+    expect(
+      shouldMountCareReadyRow({ ...careGhost, dvorishcheMode: false, vaultMode: true }),
+    ).toBe(false);
+    const page = readFileSync(
+      new URL("../pages/GamePage.tsx", import.meta.url),
+      "utf8",
+    );
+    expect(page).toContain("shouldMountCareReadyRow");
+    expect(page).toContain("dvorishcheMode: viewMode === \"dvorishche\"");
+    expect(page).toContain("warehouseMode: viewMode === \"warehouse\"");
+    expect(page).toContain("factoryMode: viewMode === \"factory\"");
+  });
+
+  it("6. after Care chrome cleared, Metelka only in the yard view", () => {
     const blocks = careCycleBlocksMetelka({
       careInProgress: false,
       allActivitiesDone: false,
@@ -167,6 +204,13 @@ describe("careSessionActionsUi — Care shovel vs activities vs Metelka", () => 
       resolveCareReadyRowMode({
         excess: excessAvailable,
         careBlocksMetelka: blocks,
+      }),
+    ).toBe("care");
+    expect(
+      resolveCareReadyRowMode({
+        excess: excessAvailable,
+        careBlocksMetelka: blocks,
+        dvorishcheMode: true,
       }),
     ).toBe("metelka");
   });
@@ -223,5 +267,89 @@ describe("careSessionActionsUi — Care shovel vs activities vs Metelka", () => 
         hasUnclaimedPending: false,
       }),
     ).toBe(false);
+  });
+
+  it("9. v3 keeps the activity row when sun is «Уход»", () => {
+    const shovel = {
+      sessionUiActive: false,
+      showCompletionStage: true,
+      showRewards: false,
+      showSpentActivityGhost: false,
+      showCareShovelUi: true,
+      v3ServerWantsCareShovel: true,
+      tutorialCompleteStep: true,
+      keepV3ActivityRowForShovel: true,
+    };
+    expect(shouldMountCareReadyRow({ ...shovel, dvorishcheMode: false })).toBe(
+      true,
+    );
+    expect(
+      shouldMountCareReadyRow({
+        ...shovel,
+        keepV3ActivityRowForShovel: false,
+        dvorishcheMode: false,
+      }),
+    ).toBe(false);
+  });
+
+  it("10. v3 keeps the sun row after «Уход» (no shovel→trio split)", () => {
+    const afterClaim = {
+      sessionUiActive: false,
+      showCompletionStage: false,
+      showRewards: true,
+      showSpentActivityGhost: true,
+      showCareShovelUi: false,
+      v3ServerWantsCareShovel: false,
+      tutorialCompleteStep: false,
+      keepV3ActivityRowForShovel: true,
+    };
+    expect(
+      shouldMountCareReadyRow({ ...afterClaim, dvorishcheMode: false }),
+    ).toBe(true);
+    expect(
+      shouldMountCareReadyRow({
+        ...afterClaim,
+        keepV3ActivityRowForShovel: false,
+        dvorishcheMode: false,
+      }),
+    ).toBe(false);
+    const page = readFileSync(
+      new URL("../pages/GamePage.tsx", import.meta.url),
+      "utf8",
+    );
+    expect(page).toContain("never split shovel→trio");
+    expect(page).toContain("v3PostCareMute");
+    const goToRewards =
+      page.match(
+        /function handleGoToRewards\([\s\S]*?growthTimeoutsRef\.current\.push\(ghostTimer\)/,
+      )?.[0] ?? "";
+    expect(goToRewards).toContain("if (useV3)");
+    expect(goToRewards).toContain("setShowActivityGhost(true)");
+    expect(goToRewards).toMatch(
+      /else \{\s*const ghostTimer = setTimeout\(\(\) => beginCareShovelDiverge\(\),\s*800\)/,
+    );
+  });
+
+  it("free energy does not spawn an income coin", () => {
+    expect(careRewardIncomeCoinSlots(0, 0)).toBe(0);
+    expect(careRewardIncomeCoinSlots(0.01, 0)).toBe(1);
+    const page = readFileSync(
+      new URL("../pages/GamePage.tsx", import.meta.url),
+      "utf8",
+    );
+    expect(page).toContain("careRewardIncomeCoinSlots");
+    expect(page).toContain("rewardWaveHasIncomeCoinRef");
+    const production =
+      page.match(
+        /function handleGoToProductionRewards\(\) \{[\s\S]*?growthTimeoutsRef\.current\.push\(coinTimer\)/,
+      )?.[0] ?? "";
+    expect(production).toContain("if (coinSlots <= 0)");
+    expect(production).toContain("setActiveAnim(productionKind)");
+    expect(production).toContain(
+      'setRewardCoinHost(productionKind === "fertilizer" ? "warehouse" : "tree")',
+    );
+    expect(production).toContain("setShowWarehouseGearToken(true)");
+    expect(page).toContain("handleWarehouseGearCollect");
+    expect(page).toContain("playWarehouseGearProgressAward()");
   });
 });

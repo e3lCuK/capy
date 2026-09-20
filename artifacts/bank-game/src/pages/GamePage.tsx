@@ -4,19 +4,18 @@ import {
   useLayoutEffect,
   useRef,
   type CSSProperties,
+  type ReactNode,
 } from "react";
+import { createPortal } from "react-dom";
 import { motion, AnimatePresence, MotionConfig, useAnimation } from "framer-motion";
 import {
   UserState,
   DEFAULT_CAPITAL,
   formatRub,
   formatLbLoginDays,
-  formatLbGrowth,
   applyTreeGrowth,
   isSessionLocked,
   getNextSessionTime,
-  getTreeStage,
-  TREE_STAGE_NAMES,
   getSessionActionsLeft,
   getStreakBonusSeconds,
   getVisitRewardCalendarState,
@@ -26,21 +25,29 @@ import {
 } from "@/lib/engine";
 import { api, type LeaderboardPlayer } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
-import TreeSVG, { STAGE_DIMS } from "@/components/TreeSVG";
+import { STAGE_DIMS } from "@/components/TreeSVG";
+import AppleTreeStage1Art from "@/components/AppleTreeStage1Art";
 import RostokTreeIcon from "@/components/RostokTreeIcon";
 import FallingGameWater, { GameType } from "@/components/FallingGameWater";
 import ClickGameSun from "@/components/ClickGameSun";
 import FertilizerMatchGame from "@/components/FertilizerMatchGame";
-import FertilizerIcon from "@/components/FertilizerIcon";
+import FertilizerIcon, { WarehouseGearIcon } from "@/components/FertilizerIcon";
 import { ACHIEVEMENTS, AchievementsPanel } from "@/components/AchievementsModal";
-import ShopModal from "@/components/ShopModal";
-import { Droplets, Sun, Play, CheckCircle2, Shovel, Lock, X, TreePine, Pencil, Check, Settings, ScrollText, Star, Eye, EyeOff, Gift, Clock, Zap, ChevronDown } from "lucide-react";
+import { isAchievementClaimable } from "@/lib/achievements";
+import { Apple, Droplets, Sun, Play, CheckCircle2, Shovel, Lock, X, TreePine, Pencil, Check, Settings, ScrollText, Star, Gift, Clock, Zap, ChevronDown, ChevronLeft, ChevronRight, Trophy, Layers3 } from "lucide-react";
 import LevelWidget from "@/components/LevelWidget";
 import LevelUpAnimation from "@/components/LevelUpAnimation";
 import { getLevelProgress } from "@/lib/levels";
 import GameAreaBg from "@/components/GameAreaBg";
+import IsoGridOverlay from "@/components/IsoGridOverlay";
+import IsoAnchorMarker from "@/components/IsoAnchorMarker";
 import AppleBasket from "@/components/AppleBasket";
-import TreeGrowthBadge from "@/components/TreeGrowthBadge";
+import FarmStagesHelpModal from "@/components/v2/FarmStagesHelpModal";
+import Factory from "@/components/Factory";
+import Dvorishche from "@/components/Dvorishche";
+import Mountain from "@/components/Mountain";
+import Pier from "@/components/Pier";
+import MountainDebugOverlay from "@/components/MountainDebugOverlay";
 import {
   resolveTreeStageSwapDelayMs,
   TREE_STAGE_CROSSFADE_S,
@@ -51,12 +58,21 @@ import SettingsWidget from "@/components/SettingsWidget";
 import EconomyV2MockLayer from "@/components/v2/EconomyV2MockLayer";
 import RootEnergyLayer from "@/components/v2/RootEnergyLayer";
 import EconomyV3RootSystem from "@/components/v2/EconomyV3RootSystem";
+import DvorishcheExcessColumn, {
+  dvorishcheColumnLiveSeconds,
+  dvorishcheColumnRemainingSeconds,
+} from "@/components/v2/DvorishcheExcessColumn";
 import CapitalChestUnderRoots from "@/components/v2/CapitalChestUnderRoots";
-import V3UndergroundWrapRoots from "@/components/v2/V3UndergroundWrapRoots";
+import SkyEconomyCloud from "@/components/v2/SkyEconomyCloud";
 import V3RootWaitTimer from "@/components/v2/V3RootWaitTimer";
 import FlaskIncomeHelpModal from "@/components/v2/FlaskIncomeHelpModal";
 import VaultCapitalHelpModal from "@/components/v2/VaultCapitalHelpModal";
+import {
+  resolveFlaskIncomeHelpTone,
+  type FlaskIncomeHelpTone,
+} from "@/lib/flaskIncomeHelp";
 import { computeAverageIncomePercent } from "@/lib/incomeHistoryAvgPercent";
+import { formatIncomeHistoryDate } from "@/lib/incomeHistoryDate";
 import TreeRewardToken from "@/components/v2/TreeRewardToken";
 import { TREE_REWARD_AUTO_COLLECT_MS } from "@/lib/appleCollectDrag";
 import { INCOME_CHEST_FLOAT_MS } from "@/lib/incomeChestFeedback";
@@ -88,11 +104,14 @@ import {
 import {
   applyMetelkaClaimToGameState,
   hasMetelkaXpAnimationShown,
+  isMetelkaPendingClaimable,
   isMetelkaPendingRewardActive,
+  markMetelkaShovelConfirmed,
   markMetelkaXpAnimationShown,
   metelkaClaimErrorMessage,
   metelkaPendingClaimToken,
   normalizeMetelkaPendingReward,
+  shouldRenderMetelkaAsShovel,
   shouldShowMetelkaFinishXpAnimation,
   unmarkMetelkaXpAnimationShown,
   METELKA_COIN_AUTO_CLAIM_MS,
@@ -114,13 +133,17 @@ import {
   SHOW_ECONOMY_V3_ROOTS_PREVIEW,
 } from "@/lib/featureFlags";
 import { normalizeV2Roots, emptyV2RootsState } from "@/lib/v2Roots";
-import { V3_ACTIVITY_ACCENT_COLORS } from "@/lib/v3ActivityColors";
+import {
+  V3_ACTIVITY_ACCENT_COLORS,
+  v3ActivityChromeVars,
+} from "@/lib/v3ActivityColors";
 import {
   applyEconomyV3FromServerGame,
   applyEconomyV3RootsToState,
   economyV3DebugReadout,
   isV3CareCycleHoldingExcess,
-  isV3SharedPoolEnergyAtMaximum,
+  isV3CapitalBackedExcessReady,
+  isV3KindSharedPoolFull,
   normalizeEconomyV3RootsSnapshot,
   shouldGreyV3ExcessFlask,
 } from "@/lib/v3Roots";
@@ -138,9 +161,9 @@ import {
   formatV3CareError,
   isV3CareSessionBlocking,
   isV3CareStateConflict,
-  isV3RootCollectionIncomplete,
   coerceMinigameSkillScore,
   minigameScoreToV3Skill,
+  resolveV3ProductionActivityXp,
   resolveV3CareCycleRecovery,
   resolveV3CareRecovery,
   resolveV3CareStartPresetSeconds,
@@ -148,17 +171,94 @@ import {
   ROOTS_COLLECTION_INCOMPLETE_HINT,
   sessionScoresFromV3Claim,
   sessionScoresFromV3RewardPreview,
+  applesFromV3CareScores,
+  resolveCareAppleSpriteCount,
   pickV3CareCycleForGrowth,
   resolveV3CareGrowthMmDelta,
   shouldAcknowledgeV3CareCycle,
+  shouldAutoAckV3CareActivity,
+  shouldRenderV3ActivityAsShovel,
+  shouldRenderV3SunAsShovel,
   shouldShowV3CareShovel,
   shouldShowV3RewardPreview,
 } from "@/lib/v3CareClient";
 import {
+  canEnterDvorishche,
+  canEnterWarehouse,
+  canEnterFactory,
+  canPressDvorishcheMetelka,
+  canTransferDvorishcheExcess,
+  v3VisibleActivityKinds,
+  v3VisibleRootKinds,
+  v3SkyChromeAccent,
+  v3ActivityButtonLabel,
+  skyObjectStageLabel,
+  farmStagesHelpInitialTab,
+  shouldShowWarehousePageFill,
+  canEnterVault,
+  type FieldMode,
+} from "@/lib/fieldMode";
+import { useFieldCamera } from "@/lib/useFieldCamera";
+import {
+  fieldIsoCssVars,
+  fieldIsoHostAttrs,
+} from "@/lib/fieldIsoObjects";
+import FarmCapitalBoard from "@/components/v2/FarmCapitalBoard";
+import WarehouseBoard from "@/components/v2/WarehouseBoard";
+import {
+  applyWarehouseToState,
+  displayGearProgressPercent,
+  formatWarehouseGearAwardLabel,
+  inferWarehouseGearAward,
+  parseWarehouseGearAward,
+  parseWarehousePublic,
+  warehouseCapacityAwarded,
+  warehouseRewardTokenOffset,
+  WAREHOUSE_CAPACITY_GAIN_MS,
+  WAREHOUSE_GEAR_GAIN_MS,
+} from "@/lib/warehouse";
+import {
+  applyFactoryToState,
+  displayJuiceProgressPercent,
+  formatFactoryJuiceAwardLabel,
+  parseFactoryPublic,
+} from "@/lib/juiceProduction";
+import FieldObjectCapital from "@/components/v2/FieldObjectCapital";
+import {
+  applyObjectIncomeToFarmCapital,
+  applyVaultIncomeToFarmCapital,
+  farmCapitalForFieldMode,
+  farmCapitalFromBalances,
+  farmActivityIncomeObjectForFieldMode,
+  farmCapitalSnapshotKey,
+} from "@/lib/farmCapital";
+import {
+  clampDvorishcheMetelkaReserve,
+  loadDvorishcheYardUi,
+  persistDvorishcheYardUi,
+} from "@/lib/dvorishcheYardUi";
+import {
+  loadSkyHudClosed,
+  persistSkyHudClosed,
+} from "@/lib/skyHudClosed";
+import { pulseMetelkaReceive } from "@/lib/v3TransferFlight";
+import {
+  shouldFreezeV3FlaskClock,
+  V3_ROOT_WAIT_HANDOFF_PROTECT_MS,
+} from "@/lib/v3RootWaitTimer";
+import {
+  displayAppleProgressPercent,
+  reconcilePolledAppleProgress,
+  resolveClaimAppleProgress,
+  resolvePersistedTreeStage,
+  treeStageToVisualIndex,
+} from "@/lib/appleProduction";
+import { persistAppleProgress } from "@/lib/appleProgressStorage";
+import {
   careBlockedByMetelka,
   v3CareBlocksMetelka,
 } from "@/lib/v3MetelkaUi";
-import { resetMetelkaFinancialLive, freezeMetelkaFinancialLive, adoptMetelkaFinancialLiveMs } from "@/lib/metelkaFinancialLive";
+import { resetMetelkaFinancialLive, freezeMetelkaFinancialLive, adoptMetelkaFinancialLiveMs, readMetelkaFinancialLiveMs } from "@/lib/metelkaFinancialLive";
 import {
   isEconomyV3GameCycleEnabled,
   isV3CareUiBusy,
@@ -195,7 +295,9 @@ import {
 import {
   careCycleBlocksMetelka,
   allActivitiesDone,
+  careRewardIncomeCoinSlots,
   shouldExitPostCareUi,
+  shouldMountCareReadyRow,
   shouldRestoreCareShovelOnRecovery,
 } from "@/lib/careSessionActionsUi";
 import {
@@ -290,7 +392,7 @@ import {
   TUTORIAL_OVERLAY_INITIAL,
   TUTORIAL_OVERLAY_TRANSITION,
 } from "@/lib/tutorialOverlayMotion";
-import VaultWidget from "@/components/VaultWidget";
+import VaultWidget, { VaultSafeIcon } from "@/components/VaultWidget";
 import {
   armTutorialWaitClock,
   clearTutorialFastFillUsed,
@@ -317,7 +419,8 @@ import { APP_GIT_SHA, APP_VERSION } from "@/lib/engine";
 import {
   UNDERGROUND_ROOTS_WIPE_TRANSITION,
   undergroundRootsWipeAnimate,
-  undergroundWrapRootsWipeAnimate,
+  SKY_HUD_CLOSE_TRANSITION,
+  skyHudCloseAnimate,
 } from "@/lib/undergroundRootsWipe";
 import {
   SPROUT_PLANT_RISE_HIDDEN,
@@ -345,14 +448,6 @@ interface Floater {
   gold?: boolean;
 }
 
-const TREE_STAGE_DATA = [
-  { emoji: "🌱", from: 0,   fromFmt: "0 мм",     toFmt: "4.9 см"  },
-  { emoji: "🌿", from: 50,  fromFmt: "5.0 см",   toFmt: "19.9 см" },
-  { emoji: "🌴", from: 200, fromFmt: "20.0 см",  toFmt: "49.9 см" },
-  { emoji: "🌳", from: 500, fromFmt: "50.0 см",  toFmt: "84.9 см" },
-  { emoji: "🌲", from: 850, fromFmt: "85.0 см",  toFmt: null      },
-];
-
 const APPLE_POSITIONS: [number, number][][] = [
   [[32, 40], [63, 44], [46, 47], [46, 16]],
   [[20, 52], [75, 52], [44, 57], [45, 22]],
@@ -360,7 +455,9 @@ const APPLE_POSITIONS: [number, number][][] = [
   [[14, 50], [80, 50], [42, 54], [44, 20]],
   [[12, 48], [81, 48], [41, 52], [43, 18]],
 ];
-const APPLE_SIZES = [4, 5, 6, 7, 8];
+const APPLE_SIZES = [3, 3, 4, 4, 4];
+/** Collectible Care tokens — smaller than the 9px pass, still above décor 3px. */
+const CARE_REWARD_TOKEN_RADIUS = 6;
 
 /** v1 / debug-only water preset (ignored for Economy v2 even allocation). */
 function resolveWaterPresetV1(bonusSeconds: number) {
@@ -369,6 +466,20 @@ function resolveWaterPresetV1(bonusSeconds: number) {
     if (v2Preset) return v2Preset;
   }
   return buildWaterV1LegacyPreset(bonusSeconds);
+}
+
+function SessionActionsPortal({
+  target,
+  passthrough,
+  children,
+}: {
+  target: HTMLElement | null;
+  passthrough: boolean;
+  children: ReactNode;
+}) {
+  if (passthrough) return <>{children}</>;
+  if (!target) return null;
+  return createPortal(children, target);
 }
 
 export default function GamePage({ state, onStateChange, notif, onClearNotif, onResetAccount }: Props) {
@@ -477,13 +588,23 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
   const v3CycleRecoveredRef = useRef<string | null>(null);
   /** Live trio→«Уход» converge in progress — F5 recovery must not steal with restore_shovel. */
   const v3LiveConvergeRef = useRef(false);
+  const productionPayoutRef = useRef<{
+    xp: number;
+    base: number;
+    bonus: number;
+    playerXp: number;
+    playerLevel: number;
+    gearAward: number;
+  } | null>(null);
   const [showGrowthAnim, setShowGrowthAnim] = useState(false);
-  /** True during growth-timer → +мм beat — defers stage graphic swap. */
+  /** True during +мм beat — defers stage graphic swap. */
   const showGrowthAnimRef = useRef(false);
   showGrowthAnimRef.current = showGrowthAnim;
-  const [growthCountdown, setGrowthCountdown] = useState<number | null>(null);
-  const [growthTimerTotal, setGrowthTimerTotal] = useState(9);
   const [showApples, setShowApples] = useState(false);
+  /** Fertilizer income sits on the warehouse; Care / water stay on the tree. */
+  const [rewardCoinHost, setRewardCoinHost] = useState<"tree" | "warehouse">(
+    "tree",
+  );
   const [appleCount, setAppleCount] = useState(1);
   const [collectedAppleIndices, setCollectedAppleIndices] = useState<number[]>([]);
   const [flyingAppleIndices, setFlyingAppleIndices] = useState<number[]>([]);
@@ -506,6 +627,8 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
   const applesCreditedThisWaveRef = useRef(0);
   /** True while tree apple/coin overlay is up — poll must not jump basket early. */
   const rewardAppleWaveActiveRef = useRef(false);
+  /** Last overlay token is a coin only when this Care wave paid ₽. */
+  const rewardWaveHasIncomeCoinRef = useRef(false);
   const [showApplePopup, setShowApplePopup] = useState(false);
   const [applePopupCount, setApplePopupCount] = useState(1);
   const [showIncomePopup, setShowIncomePopup] = useState(false);
@@ -520,8 +643,28 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
   const [incomePopupTone, setIncomePopupTone] = useState<"gold" | "stone">(
     "gold",
   );
+  const [fieldMode, setFieldMode] = useState<FieldMode>(
+    () => loadDvorishcheYardUi().fieldMode,
+  );
+  /** Seconds collected onto Metelka — restored after F5 so energy stays on the button. */
+  const [metelkaReserveSeconds, setMetelkaReserveSeconds] = useState(
+    () => loadDvorishcheYardUi().reserveSeconds,
+  );
+  /** Visual fill/label — lags until the `+X с` flight lands (same as Care cards). */
+  const [metelkaDisplaySeconds, setMetelkaDisplaySeconds] = useState(
+    () => loadDvorishcheYardUi().reserveSeconds,
+  );
+  const [excessTransferring, setExcessTransferring] = useState(false);
+  const [excessTransferHoldSeconds, setExcessTransferHoldSeconds] = useState(0);
+  const metelkaReserveSecondsRef = useRef(0);
+  metelkaReserveSecondsRef.current = metelkaReserveSeconds;
+  const excessSessionActiveRef = useRef(false);
   const [lastIncomeAmount, setLastIncomeAmount] = useState(0);
   const capitalChestHostRef = useRef<HTMLDivElement | null>(null);
+  const capitalFlaskHostRef = useRef<HTMLDivElement | null>(null);
+  const [skyActionsSlotEl, setSkyActionsSlotEl] = useState<HTMLDivElement | null>(
+    null,
+  );
   const incomePopupHideRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const incomeUiHoldClearRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   /**
@@ -547,12 +690,66 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
   const animParticlesRef = useRef<number[]>([]);
   const [showTreeInfo, setShowTreeInfo] = useState(false);
   const [showFlaskIncomeHelp, setShowFlaskIncomeHelp] = useState(false);
+  const [flaskIncomeHelpTab, setFlaskIncomeHelpTab] =
+    useState<FlaskIncomeHelpTone>("gold");
   const [showVaultCapitalHelp, setShowVaultCapitalHelp] = useState(false);
-  /** Eye toggle: mask underground root system (clip wipe bottom → top). */
+  /** Tutorial plant wipe: mask underground HUD (clip wipe bottom → top). */
   const [undergroundRootsMasked, setUndergroundRootsMasked] = useState(false);
+  /** User X: close the sky cloud + activity row (wrap roots stay). F5 keeps it closed. */
+  const [skyHudClosed, setSkyHudClosed] = useState(() => loadSkyHudClosed());
+  /** Warehouse: second cloud (stock) stays hidden until the left arrow. */
+  const [warehouseStockOpen, setWarehouseStockOpen] = useState(false);
+  const [warehouseCapacityGain, setWarehouseCapacityGain] = useState(0);
+  const [showWarehouseGearToken, setShowWarehouseGearToken] = useState(false);
+  /** Keep roof left/right offsets after the other token is collected. */
+  const [warehouseRewardPaired, setWarehouseRewardPaired] = useState(false);
+  const [warehouseGearAward, setWarehouseGearAward] = useState(0);
+  const [warehouseGearGainPopup, setWarehouseGearGainPopup] = useState(0);
+  const warehouseGearCollectedRef = useRef(false);
+  const warehouseGearAwardRef = useRef(0);
+  const warehouseGearGainTimerRef = useRef<ReturnType<typeof setTimeout> | null>(
+    null,
+  );
+  const warehouseCapacityGainTimerRef = useRef<ReturnType<typeof setTimeout> | null>(
+    null,
+  );
+  useEffect(() => {
+    persistSkyHudClosed(skyHudClosed);
+  }, [skyHudClosed]);
+  useEffect(() => {
+    return () => {
+      if (warehouseCapacityGainTimerRef.current) {
+        clearTimeout(warehouseCapacityGainTimerRef.current);
+      }
+    };
+  }, []);
+  function clearWarehouseCapacityGain() {
+    if (warehouseCapacityGainTimerRef.current) {
+      clearTimeout(warehouseCapacityGainTimerRef.current);
+      warehouseCapacityGainTimerRef.current = null;
+    }
+    setWarehouseCapacityGain(0);
+  }
+  function flashWarehouseCapacityGain(delta: number) {
+    const gained = Math.max(0, Math.floor(Number(delta) || 0));
+    if (!(gained > 0)) return;
+    setWarehouseCapacityGain(gained);
+    if (warehouseCapacityGainTimerRef.current) {
+      clearTimeout(warehouseCapacityGainTimerRef.current);
+    }
+    warehouseCapacityGainTimerRef.current = setTimeout(() => {
+      setWarehouseCapacityGain(0);
+      warehouseCapacityGainTimerRef.current = null;
+    }, WAREHOUSE_CAPACITY_GAIN_MS);
+  }
+  function enterFieldMode(mode: FieldMode) {
+    setSkyHudClosed(false);
+    setWarehouseStockOpen(false);
+    clearWarehouseCapacityGain();
+    setFieldMode(mode);
+  }
   const [showDepositInfo, setShowDepositInfo] = useState(false);
   const [showXpHistory, setShowXpHistory] = useState(false);
-  const [showShop, setShowShop] = useState(false);
   const [showTutorialComplete, setShowTutorialComplete] = useState(false);
   const [showTutorialCompletionCard, setShowTutorialCompletionCard] = useState(false);
   /** Tutorial reward beat: reveal mm / apple badges only when their counters appear. */
@@ -564,7 +761,6 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
   const tutorialRewardActiveRef = useRef(false);
   /** Demo counters kept until «Начать играть» reapplies them onto post-complete state. */
   const tutorialDemoRewardRef = useRef({ mm: 0, apples: 0, money: 0 });
-  const [purchasedItems, setPurchasedItems] = useState<string[]>(state.game.purchasedItems ?? []);
   const [hasPendingAchievements, setHasPendingAchievements] = useState(false);
   const [showLevelModal, setShowLevelModal] = useState(false);
   const [showStreakWidget, setShowStreakWidget] = useState(() => {
@@ -584,7 +780,7 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
   });
   const [leaderboard, setLeaderboard] = useState<LeaderboardPlayer[]>([]);
   const [leaderboardLoading, setLeaderboardLoading] = useState(false);
-  const [lbTab, setLbTab] = useState<"days" | "xp" | "growth">("days");
+  const [lbTab, setLbTab] = useState<"days" | "xp">("days");
 
   function dismissStreakWidget() {
     const todayStr = localCalendarDateISO();
@@ -621,7 +817,16 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
     finally { setNickBusy(false); }
   }
 
-  const [sessionScores, setSessionScores] = useState<{ water: number; sun: number; fert: number; xp: number; base: number; bonus: number; mm: number } | null>(null);
+  const [sessionScores, setSessionScores] = useState<{
+    water: number;
+    sun: number;
+    fert: number;
+    xp: number;
+    base: number;
+    bonus: number;
+    mm: number;
+    apples?: number;
+  } | null>(null);
   const [historyHighlight, setHistoryHighlight] = useState(false);
 
   const floaterRef = useRef(0);
@@ -643,6 +848,8 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
   /** Auto-press Care shovel («Уход») after CARE_SHOVEL_AUTO_PRESS_MS if untouched. */
   const careShovelAutoPressTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pressCareShovelRef = useRef<() => void>(() => {});
+  /** Re-render after Metelka «Уход» so XP / coin can appear. */
+  const [, setMetelkaShovelNonce] = useState(0);
   /** Auto-claim Metelka coin after METELKA_COIN_AUTO_CLAIM_MS if untouched. */
   const metelkaCoinAutoClaimTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const claimMetelkaCoinRef = useRef<() => void>(() => {});
@@ -676,7 +883,8 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
     registerEconomyV2DebugBridge({
       getSnapshot: () => {
         const g = stateRef.current.game;
-        const v3 = economyV3DebugReadout(g.v3Roots, g.v2Excess);
+        const farm = farmCapitalFromBalances(stateRef.current.balances);
+        const v3 = economyV3DebugReadout(g.v3Roots, g.v2Excess, farm);
         const live = deriveExcessLiveFields(g.v2Excess?.excessSeconds);
         const sessionActive = g.v2Excess?.session?.active === true;
         const sessionPresetRaw = g.v2Excess?.session?.presetSeconds;
@@ -688,11 +896,10 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
             : null;
         // Financial live clock must NOT use generation.anchorAt — transfers reset
         // that wait-clock and would roll "Финансовое время" back (e.g. to 5 сек).
-        const energyAtMax = isV3SharedPoolEnergyAtMaximum(g.v3Roots);
+        const energyAtMax = isV3CapitalBackedExcessReady(g.v3Roots, farmCapitalFromBalances(stateRef.current.balances));
         const mintingFinancial =
           tutorialDoneRef.current === true &&
           (g.v3Roots?.excessGate?.generatingExcess === true ||
-            g.v3Roots?.excessGate?.ordinaryFull === true ||
             energyAtMax ||
             isV3CareCycleHoldingExcess(g.v3Roots, true));
         const excessFields = {
@@ -945,6 +1152,8 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
     remainder: number;
   } | null>(null);
   const gameAreaRef = useRef<HTMLDivElement>(null);
+  const { layout: fieldLayout, cameraX: fieldCameraX, cameraY: fieldCameraY } =
+    useFieldCamera(gameAreaRef);
   const prevLevelRef = useRef(state.game.playerLevel ?? 1);
   const skillScoreRef = useRef<number>(0);
   const waterScoreRef = useRef<number>(0);
@@ -956,9 +1165,49 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
   const growthTimeoutsRef = useRef<ReturnType<typeof setTimeout>[]>([]);
   const displayGrowthMMRef = useRef(state.game.treeGrowthMM ?? 0);
   const [displayGrowthMM, setDisplayGrowthMM] = useState(state.game.treeGrowthMM ?? 0);
-  const [currentStage, setCurrentStage] = useState<0|1|2|3|4>(() => getTreeStage(state.game.treeGrowthMM ?? 0) as 0|1|2|3|4);
-  const currentStageRef = useRef<0|1|2|3|4>(getTreeStage(state.game.treeGrowthMM ?? 0) as 0|1|2|3|4);
+  const [appleProgress, setAppleProgress] = useState(
+    () => displayAppleProgressPercent(state.game.appleProgress),
+  );
+  const [appleProgressPulse, setAppleProgressPulse] = useState(false);
+  const [appleProgressAnimate, setAppleProgressAnimate] = useState(false);
+  const [gearProgressPulse, setGearProgressPulse] = useState(false);
+  const [gearProgressAnimate, setGearProgressAnimate] = useState(false);
+  const [juiceProgressPulse, setJuiceProgressPulse] = useState(false);
+  const [juiceGainPopup, setJuiceGainPopup] = useState(0);
+  const [displayedGearProgress, setDisplayedGearProgress] = useState(() =>
+    displayGearProgressPercent(
+      parseWarehousePublic(state.game.warehouse).gearProgress,
+    ),
+  );
+  /** Hold the sky gear fill until fertilizer «Уход» — finish must not jump it. */
+  const gearProgressHoldRef = useRef(false);
+  /** Hold the sky apple fill until the tree apple is clicked. */
+  const appleProgressUiHoldRef = useRef(false);
+  const appleProgressHoldRef = useRef<{ value: number; untilMs: number } | null>(
+    null,
+  );
+  const initialVisualStage = treeStageToVisualIndex(
+    resolvePersistedTreeStage({
+      treeStage: state.game.treeStage,
+      treeGrowthMm: state.game.treeGrowthMM,
+    }),
+  );
+  const [currentStage, setCurrentStage] = useState<0|1|2|3|4>(initialVisualStage);
+  const currentStageRef = useRef<0|1|2|3|4>(initialVisualStage);
   const stageTransTimers = useRef<ReturnType<typeof setTimeout>[]>([]);
+
+  useEffect(() => {
+    // Height transition is award-only. Leaving it on would replay leftover
+    // from 0% whenever Care / warehouse HUD remounts (clicking the tree).
+    setAppleProgressAnimate(false);
+    setGearProgressAnimate(false);
+  }, [fieldMode]);
+
+  useEffect(() => {
+    if (appleProgress > 0) persistAppleProgress(appleProgress);
+    // First paint only — keep a visible leftover across F5 before the next claim.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   useEffect(() => {
     const id = setInterval(() => setNow(Date.now()), 1000);
@@ -1195,7 +1444,7 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
   }
 
   /**
-   * After tutorial «Уход»: XP flash (claimed skill XP) → growth timer → +1 мм →
+   * After tutorial «Уход»: XP flash (claimed skill XP) → +1 мм →
    * 1 apple + 1 coin → finish. No claimAll; XP already applied by claim.
    * Max XP at tutorial preset T=10 × 3 activities × skill 100% = 120.
    */
@@ -1234,76 +1483,63 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
       mm: 1,
     });
 
-    // After a short pause: smoothly split «Уход» → inactive activity cubes.
-    const ghostTimer = setTimeout(() => {
-      if (!tutorialRewardActiveRef.current) return;
-      beginCareShovelDiverge();
-    }, TUTORIAL_CARE_GHOST_DELAY_MS);
-    growthTimeoutsRef.current.push(ghostTimer);
+    // v3 never merged trio→shovel, so never split shovel→trio (Care field
+    // is sun-only after tutorial). Mute the same activity row instead.
+    if (useV3) {
+      setTutorialActivitiesExhausted(true);
+      setShowActivityGhost(true);
+    } else {
+      const ghostTimer = setTimeout(() => {
+        if (!tutorialRewardActiveRef.current) return;
+        beginCareShovelDiverge();
+      }, TUTORIAL_CARE_GHOST_DELAY_MS);
+      growthTimeoutsRef.current.push(ghostTimer);
+    }
 
     const startGrowthBeat = () => {
       if (!tutorialRewardActiveRef.current) return;
-      // Same layout as live Care: countdown left → +N мм left; badge on the right.
+      // Same as live Care: +N мм above the canopy, then apple + coin.
       setTutorialShowGrowthBadge(true);
       setShowApples(false);
       setShowGrowthAnim(true);
       triggerTreeAnim();
-      const timerSecs = Math.max(5, 1);
-      setGrowthTimerTotal(timerSecs);
-      setGrowthCountdown(timerSecs);
-      let countVal = timerSecs - 1;
-      const growthInterval = setInterval(() => {
-        if (!tutorialRewardActiveRef.current) {
-          clearInterval(growthInterval);
-          growthIntervalRef.current = null;
-          return;
-        }
-        if (countVal >= 0) {
-          setGrowthCountdown(countVal--);
-          return;
-        }
-        clearInterval(growthInterval);
-        growthIntervalRef.current = null;
-        setGrowthCountdown(null);
 
-        tutorialDemoRewardRef.current.mm = toMM;
-        // Persist +1 мм into live state (tutorial/complete keeps it on the server).
-        {
-          const cur = stateRef.current;
-          commitState({
-            ...cur,
-            game: { ...cur.game, treeGrowthMM: toMM },
-          });
-        }
-        animateGrowth(fromMM, toMM);
-        // Same left-of-tree +N мм accrual as live Care (after growth timer).
-        setMmPopupAmount(1);
-        setShowMmPopup(true);
-        const hideMm = setTimeout(() => {
-          setShowMmPopup(false);
-          setMmPopupAmount(0);
-        }, 1400);
-        growthTimeoutsRef.current.push(hideMm);
+      tutorialDemoRewardRef.current.mm = toMM;
+      // Persist +1 мм into live state (tutorial/complete keeps it on the server).
+      {
+        const cur = stateRef.current;
+        commitState({
+          ...cur,
+          game: { ...cur.game, treeGrowthMM: toMM },
+        });
+      }
+      animateGrowth(fromMM, toMM);
+      setMmPopupAmount(1);
+      setShowMmPopup(true);
+      const hideMm = setTimeout(() => {
+        setShowMmPopup(false);
+        setMmPopupAmount(0);
+      }, 1400);
+      growthTimeoutsRef.current.push(hideMm);
 
-        const appleTimer = setTimeout(() => {
-          if (!tutorialRewardActiveRef.current) return;
-          setShowGrowthAnim(false);
-          setTutorialShowAppleBadge(true);
-          setAppleCount(2);
-          appleCountRef.current = 2;
-          applesCreditedThisWaveRef.current = 0;
-          collectedAppleIndicesRef.current = [];
-          setCollectedAppleIndices([]);
-          setFlyingAppleIndices([]);
-          setShowApples(true);
-          scheduleTreeRewardAutoCollect();
-        }, 1800);
-        growthTimeoutsRef.current.push(appleTimer);
-      }, 1000);
-      growthIntervalRef.current = growthInterval;
+      const appleTimer = setTimeout(() => {
+        if (!tutorialRewardActiveRef.current) return;
+        setShowGrowthAnim(false);
+        setTutorialShowAppleBadge(true);
+        setAppleCount(2);
+        appleCountRef.current = 2;
+        applesCreditedThisWaveRef.current = 0;
+        collectedAppleIndicesRef.current = [];
+        setCollectedAppleIndices([]);
+        setFlyingAppleIndices([]);
+        setShowApples(true);
+        scheduleTreeRewardAutoCollect();
+      }, 1800);
+      growthTimeoutsRef.current.push(appleTimer);
     };
 
     // Same XP flash as live Care, then growth beat. XP already on player from claim.
+    playSunRewardAnim();
     if (xpAmt > 0) {
       setShowXpPopup(true);
       const xpTimer = setTimeout(() => {
@@ -1435,6 +1671,13 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
                 tutorialDone: true,
                 treeGrowthMM: keptMm,
                 treeGrowthRemainder: data.game.treeGrowthRemainder ?? 0,
+                treeStage: data.game.treeStage ?? localBefore.game.treeStage,
+                appleProgress: reconcilePolledAppleProgress({
+                  serverProgress: data.game.appleProgress,
+                  localProgress: localBefore.game.appleProgress,
+                  holdProgress: appleProgressHoldRef.current?.value,
+                  holdUntilMs: appleProgressHoldRef.current?.untilMs,
+                }),
                 totalApples: keptApples,
                 playerXP: data.game.playerXP ?? 0,
                 playerLevel: data.game.playerLevel ?? 1,
@@ -1477,6 +1720,7 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
               );
             }
             setTotalApples(next.game.totalApples ?? keptApples);
+            syncDisplayedAppleProgress(next.game.appleProgress);
             displayGrowthMMRef.current = next.game.treeGrowthMM ?? keptMm;
             setDisplayGrowthMM(next.game.treeGrowthMM ?? keptMm);
             tutorialDoneRef.current = true;
@@ -1564,6 +1808,10 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
   const { balances, game } = state;
   const totalBalance = balances.balance;
   const vaultBalance = Math.max(0, Number(balances.vaultBalance) || 0);
+  const farmCapital = farmCapitalFromBalances(balances);
+  const warehouse = parseWarehousePublic(game.warehouse);
+  const factory = parseFactoryPublic(game.factory);
+  const displayedJuiceProgress = displayJuiceProgressPercent(factory.juiceProgress);
   const sproutPlanted =
     game.sproutPlanted === true || tutorialDone === true;
   const excessCleaning = isExcessCleaningMode(game.v2Excess);
@@ -1573,38 +1821,97 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
    * max (roots and/or buttons), ordinary is full, or excess is available —
    * don't wait for the next settle tick that sets generatingExcess (that lag
    * left the flask gold after transferring a full root onto a button).
-   * Financial clock keeps running during Metelka (no idle freeze).
+   * During Metelka the grey flask label freezes; live elapsed still projects
+   * so the flask jumps by the game duration when the session ends.
    */
   const excessUiGrey = shouldGreyV3ExcessFlask({
     v3Roots: game.v3Roots,
     excessCleaning,
     excessAvailable: game.v2Excess?.excessAvailable === true,
+    farmCapital,
     tutorialDone,
+  });
+  const viewMode: FieldMode = excessCleaning ? "dvorishche" : fieldMode;
+  useEffect(() => {
+    if (viewMode !== "warehouse" || skyHudClosed) {
+      setWarehouseStockOpen(false);
+      clearWarehouseCapacityGain();
+    }
+  }, [viewMode, skyHudClosed]);
+  const warehouseGears = viewMode === "warehouse";
+  const fertilizerBtnIcon = (size = 16) =>
+    warehouseGears ? (
+      <WarehouseGearIcon size={size} className="fertilizer-icon-lg" />
+    ) : (
+      <FertilizerIcon size={size} className="fertilizer-icon-lg" filled={false} />
+    );
+  /** Open object's K — flask, chest, and gold T(K). Дворище shows K_total. */
+  const viewCapital = farmCapitalForFieldMode(viewMode, farmCapital);
+  /** Cloud chest only while the tutorial still needs the vault→chest drag. */
+  const showSkyChest = !tutorialDone;
+  /** Grey flask / capital chrome — yard view only (picture stub; count later). */
+  const flaskGrey = viewMode === "dvorishche";
+  const skyChromeAccent = v3SkyChromeAccent(viewMode, tutorialDone);
+  const skyObjectTitle = skyObjectStageLabel({
+    mode: viewMode,
+    treeStage: currentStage + 1,
+    warehouseStage: warehouse.stage,
+    factoryStage: factory.stage,
   });
 
   const financialMintingLive =
     tutorialDone &&
     (game.v3Roots?.excessGate?.generatingExcess === true ||
-      game.v3Roots?.excessGate?.ordinaryFull === true ||
-      isV3SharedPoolEnergyAtMaximum(game.v3Roots) ||
+      isV3CapitalBackedExcessReady(game.v3Roots, farmCapital) ||
       isV3CareCycleHoldingExcess(game.v3Roots, true));
+  /**
+   * Yard grey flask — always project while the yard is open (tutorial done).
+   * Energy-gate flags lagged and froze the label until F5.
+   */
+  const dvorishcheGreyFlaskMinting = flaskGrey && tutorialDone;
+  const excessLiveElapsedMs = readMetelkaFinancialLiveMs({
+    serverElapsedMs: Math.max(0, Number(game.v2Excess?.excessElapsedMs) || 0),
+    minting: financialMintingLive || dvorishcheGreyFlaskMinting,
+    nowMs: now,
+  });
+  const viewActivityKind = v3VisibleActivityKinds(viewMode, tutorialDone)[0];
+  const viewSharedPoolFull =
+    viewActivityKind != null &&
+    isV3KindSharedPoolFull(game.v3Roots, viewActivityKind);
+  const flaskFrozen = shouldFreezeV3FlaskClock({
+    flaskGrey,
+    financialMintingLive,
+    excessCleaning,
+    viewCapital,
+    viewSharedPoolFull,
+  });
 
-  // When excess minting stops (Care shovel / gold wait), freeze immediately so a
-  // later fill cannot project idle wall-time into financial elapsed.
+  // Freeze only after Excess was actually minting this visit. A first-paint
+  // freeze (v3Roots still loading) used to pin leftover clocks and then reject
+  // the offline settle catch-up as a dump.
+  const seenFinancialMintingRef = useRef(false);
   useEffect(() => {
-    if (!financialMintingLive) {
-      freezeMetelkaFinancialLive();
+    if (financialMintingLive || dvorishcheGreyFlaskMinting) {
+      seenFinancialMintingRef.current = true;
+      return;
     }
-  }, [financialMintingLive]);
+    if (seenFinancialMintingRef.current) {
+      freezeMetelkaFinancialLive();
+      seenFinancialMintingRef.current = false;
+    }
+  }, [financialMintingLive, dvorishcheGreyFlaskMinting]);
 
   useEffect(() => {
-    if (!excessUiGrey) return;
-    // Keep ticking during Metelka — financial accrual must not idle while cleaning.
+    if (!financialMintingLive && !flaskGrey) return;
+    // Grey flask = 12:00 − financial elapsed; tick in the yard even if minting
+    // flags lag, so the label stays locked to debug «Финансовое время».
     const id = setInterval(() => setNow(Date.now()), 250);
     return () => clearInterval(id);
-  }, [excessUiGrey]);
+  }, [financialMintingLive, flaskGrey]);
 
   const [vaultTransferBusy, setVaultTransferBusy] = useState(false);
+  const [farmCapitalBusy, setFarmCapitalBusy] = useState(false);
+  const [warehouseBusy, setWarehouseBusy] = useState(false);
   const [plantSproutBusy, setPlantSproutBusy] = useState(false);
   const [sproutRising, setSproutRising] = useState(false);
   const plantLockRef = useRef(false);
@@ -1698,6 +2005,60 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
     }
   }
 
+  async function handleFarmCapitalAssign(input: {
+    object: "safe" | "tree" | "storage" | "juice" | "cleaner";
+    amount: number;
+  }) {
+    if (farmCapitalBusy) return;
+    setFarmCapitalBusy(true);
+    try {
+      const res = await api.assignFarmCapital(input);
+      commitState({
+        ...stateRef.current,
+        balances: {
+          ...stateRef.current.balances,
+          balance: res.balances.balance,
+          vaultBalance: res.balances.vaultBalance,
+          earned: res.balances.earned,
+          farmCapital: res.farmCapital,
+        },
+      });
+      void syncRootsFromServer();
+    } catch (err) {
+      if (import.meta.env.DEV) {
+        console.warn("[farm-capital] assign failed", err);
+      }
+    } finally {
+      setFarmCapitalBusy(false);
+    }
+  }
+
+  async function handleUseWarehouseGear() {
+    if (warehouseBusy) return;
+    setWarehouseBusy(true);
+    try {
+      const prevCapacity = parseWarehousePublic(
+        stateRef.current.game.warehouse,
+      ).capacity;
+      const res = await api.useWarehouseGears(1);
+      commitState(applyWarehouseToState(stateRef.current, res.warehouse));
+      setTotalApples(res.warehouse.apples);
+      const awarded = warehouseCapacityAwarded(
+        prevCapacity,
+        res.warehouse.capacity,
+      );
+      if (awarded > 0) {
+        flashWarehouseCapacityGain(awarded);
+      }
+    } catch (err) {
+      if (import.meta.env.DEV) {
+        console.warn("[warehouse] use-gears failed", err);
+      }
+    } finally {
+      setWarehouseBusy(false);
+    }
+  }
+
   async function handleVaultCapitalTransfer() {
     if (vaultTransferBusy || vaultBalance <= 0) return;
     setVaultTransferBusy(true);
@@ -1748,9 +2109,12 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
     }
   }
 
-  // Eye toggle is hidden during cleaning — keep roots visible.
+  // Cleaning needs the Metelka row — reopen the sky HUD and unmask the wipe.
   useEffect(() => {
-    if (excessCleaning) setUndergroundRootsMasked(false);
+    if (excessCleaning) {
+      setUndergroundRootsMasked(false);
+      setSkyHudClosed(false);
+    }
   }, [excessCleaning]);
 
   const [excessAckBusy, setExcessAckBusy] = useState(false);
@@ -1964,6 +2328,41 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
   // Uses the same field XP path as Care (showXpPopup), then LevelWidget float.
   const metelkaPending = game.metelkaPendingReward;
   const metelkaPendingActive = isMetelkaPendingRewardActive(metelkaPending);
+  const metelkaAsShovel = shouldRenderMetelkaAsShovel(metelkaPending);
+  const metelkaCoinVisible = metelkaPendingActive && !metelkaAsShovel;
+
+  function flashMetelkaFinishXp(
+    pending: typeof metelkaPending,
+  ) {
+    const token = metelkaPendingClaimToken(pending);
+    if (token == null) return;
+    const xp = Math.floor(Number(pending?.xpAmount) || 0);
+    if (xp <= 0) return;
+    if (hasMetelkaXpAnimationShown(token)) return;
+    if (metelkaXpAnimTokenRef.current === token) return;
+    metelkaXpAnimTokenRef.current = token;
+    markMetelkaXpAnimationShown(token);
+    setXpFlashAmount(xp);
+    setShowXpPopup(true);
+    setXpGainAmount(xp);
+    window.setTimeout(() => {
+      setShowXpPopup(false);
+      setXpFlashAmount(null);
+    }, 1400);
+  }
+
+  function confirmMetelkaShovel() {
+    const pending = stateRef.current.game.metelkaPendingReward;
+    const token = metelkaPendingClaimToken(pending);
+    if (token == null) return;
+    markMetelkaShovelConfirmed(token);
+    // Play +N оп before claim closes pending (the effect would otherwise abort).
+    flashMetelkaFinishXp(pending);
+    setMetelkaShovelNonce((n) => n + 1);
+    window.setTimeout(() => {
+      void handleClaimMetelkaPendingReward();
+    }, 0);
+  }
   useEffect(() => {
     if (!shouldShowMetelkaFinishXpAnimation(metelkaPending)) return;
     const token = metelkaPendingClaimToken(metelkaPending);
@@ -2011,6 +2410,7 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
     const pending = stateRef.current.game.metelkaPendingReward;
     const token = metelkaPendingClaimToken(pending);
     if (!token || metelkaClaimBusy) return;
+    flashMetelkaFinishXp(pending);
     setMetelkaClaimBusy(true);
     setMetelkaClaimError(null);
     try {
@@ -2031,7 +2431,16 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
         balances: {
           ...cur.balances,
           balance: res.balances.balance,
+          vaultBalance:
+            res.balances.vaultBalance ??
+            (cur.balances.vaultBalance ?? 0) + moneyGained,
           earned: res.balances.earned,
+          farmCapital:
+            res.farmCapital ??
+            applyVaultIncomeToFarmCapital(
+              cur.balances.farmCapital,
+              moneyGained,
+            ),
         },
         game: applyMetelkaClaimToGameState(cur.game, res),
         history: nextHistory,
@@ -2040,10 +2449,6 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
       if (tutorialDoneRef.current) {
         void syncRootsFromServer();
       }
-      // Clear finish flash so a later Metelka can re-trigger LevelWidget.
-      setXpGainAmount(null);
-      setShowXpPopup(false);
-      setXpFlashAmount(null);
       if (moneyGained > 0) {
         playCoinIncomeFeedback(moneyGained, "stone");
         setHistoryNotif(true);
@@ -2071,7 +2476,11 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
                   balances: {
                     ...cur.balances,
                     balance: data.balances.balance,
+                    vaultBalance:
+                      data.balances.vaultBalance ?? cur.balances.vaultBalance,
                     earned: data.balances.earned,
+                    farmCapital:
+                      data.balances.farmCapital ?? cur.balances.farmCapital,
                   },
                 }
               : {}),
@@ -2104,9 +2513,12 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
     void handleClaimMetelkaPendingReward();
   };
 
-  // Same 60s auto-claim as Care shovel / apple collect: if Metelka coin stays up, claim it.
+  const metelkaAwaitingClaim =
+    isMetelkaPendingClaimable(metelkaPending) && !metelkaAsShovel;
+
+  // Auto-claim after «Уход» — money coin on the house, or XP-only pending.
   useEffect(() => {
-    if (!metelkaPendingActive || metelkaClaimBusy) {
+    if (!metelkaAwaitingClaim || metelkaClaimBusy) {
       if (metelkaCoinAutoClaimTimerRef.current) {
         clearTimeout(metelkaCoinAutoClaimTimerRef.current);
         metelkaCoinAutoClaimTimerRef.current = null;
@@ -2126,7 +2538,7 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
         metelkaCoinAutoClaimTimerRef.current = null;
       }
     };
-  }, [metelkaPendingActive, metelkaClaimBusy, metelkaPending?.claimToken]);
+  }, [metelkaAwaitingClaim, metelkaClaimBusy, metelkaPending?.claimToken]);
 
   async function handleAcknowledgeExcessResult() {
     if (excessAckBusy) return;
@@ -2161,8 +2573,6 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
     }
   }
 
-  const apples = totalApples;
-
   useEffect(() => {
     const cur = game.playerLevel ?? 1;
     if (cur > prevLevelRef.current) {
@@ -2191,8 +2601,13 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
       if (mm > from) animateGrowth(from, mm);
     }
 
-    // Stage graphic: after growth timer → +мм, then crossfade (never blank).
-    const newStage = getTreeStage(mm) as 0|1|2|3|4;
+    // Stage graphic follows accumulated mm (tree_stage is the cached band).
+    const newStage = treeStageToVisualIndex(
+      resolvePersistedTreeStage({
+        treeStage: stateRef.current.game.treeStage,
+        treeGrowthMm: mm,
+      }),
+    );
     if (newStage !== currentStageRef.current) {
       stageTransTimers.current.forEach(clearTimeout);
       const deferMs = resolveTreeStageSwapDelayMs({
@@ -2209,7 +2624,7 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
         applyStage();
       }
     }
-  }, [game.treeGrowthMM]);
+  }, [game.treeGrowthMM, game.treeStage]);
 
   // Check for claimable achievements (dot on level diamond)
   function checkPendingAchievements() {
@@ -2222,16 +2637,15 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
         counts.tutorial_done = 1;
       }
       const claimed = data.claimed;
-      const hasPending = ACHIEVEMENTS.some(a => {
-        if (claimed.includes(a.id)) return false;
-        const prevOk = a.prevId === null || claimed.includes(a.prevId);
-        if (!prevOk) return false;
-        return (counts[a.countKey] ?? 0) >= a.threshold;
-      });
+      const hasPending = ACHIEVEMENTS.some((a) =>
+        isAchievementClaimable(a, counts, claimed),
+      );
       setHasPendingAchievements(hasPending);
     }).catch(() => {});
   }
-  useEffect(() => { checkPendingAchievements(); }, [game.lastSessionTime]); // re-check on session complete or state reset
+  useEffect(() => {
+    checkPendingAchievements();
+  }, [game.lastSessionTime, warehouse.stage, factory.stage, game.treeGrowthMM]);
   // After tutorial unlock — pulse level badge for «Пройти обучение».
   useEffect(() => {
     if (!tutorialDone) return;
@@ -2242,6 +2656,11 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
 
   /** Exclusive: when true, entire Care/session cycle is v3-only (v2 is fallback). */
   const useV3 = isEconomyV3GameCycleEnabled(game.v3Roots);
+  const v3ShovelKind = useV3
+    ? (["water", "sun", "fertilizer"] as const).find((k) =>
+        shouldRenderV3ActivityAsShovel(k, game.v3Roots, tutorialDone),
+      ) ?? null
+    : null;
   const useLegacyCare = mayUseLegacyCareSessionFlow(game.v3Roots);
   /** Primary v3 roots UI — same gate as useV3. Never mount RootEnergyLayer / bank UI. */
   const useV3RootsUi = useV3;
@@ -2269,6 +2688,7 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
       game.v3Roots,
       now,
       v3RootsRefreshAtRef.current,
+      farmCapital,
     );
     if (!decision.refresh) return;
     v3RootsRefreshAtRef.current = now;
@@ -2280,6 +2700,7 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
     game.v3Roots?.generation?.frozenAt,
     game.v3Roots?.generation?.insuranceDeadlineAt,
     game.v3Roots?.generation?.accumulating,
+    farmCapitalSnapshotKey(farmCapital),
   ]);
   /** v2 MockLayer only — never under v3. */
   const useV2MockRootsLayer =
@@ -2409,6 +2830,30 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
       if (act === "fertilizer") setFertilizerResultPct(pct);
       setDisplayFillHeights((d) => ({ ...d, [act]: pct }));
       setV3PendingAck(act);
+      if (!shouldAutoAckV3CareActivity(act, tutorialDone)) {
+        // Live factory / warehouse: completed session is «Уход», not auto-ack.
+        const g = stateRef.current.game;
+        if (act === "water" || act === "fertilizer") {
+          const live = productionPayoutRef.current;
+          // Live finish already stored server XP. Do not wipe it with 0 —
+          // this effect also runs after a same-session v3Roots commit.
+          if (live != null && live.xp > 0) {
+            return;
+          }
+          productionPayoutRef.current = {
+            xp: resolveV3ProductionActivityXp({
+              activity: act,
+              v3Roots: snap,
+            }),
+            base: Math.max(0, Number(g.pendingBaseReward) || 0),
+            bonus: Math.max(0, Number(g.pendingBonusReward) || 0),
+            playerXp: Math.max(0, Math.floor(Number(g.playerXP) || 0)),
+            playerLevel: Math.max(1, Math.floor(Number(g.playerLevel) || 1)),
+            gearAward: live?.gearAward ?? 0,
+          };
+        }
+        return;
+      }
       // Auto-ack so a missed timeout / remount cannot leave the trio stuck
       // without «Уход» (ready cycle + pending completed session).
       window.setTimeout(() => {
@@ -2478,11 +2923,11 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
     }
     if (recovery.type === "show-reward-preview") {
       applyV3RewardPreviewToUi(snap);
-      enterV3CareShovelUi();
       return;
     }
     if (recovery.type === "show-shovel") {
-      enterV3CareShovelUi();
+      // Sun slot itself is «Уход» — stay on the activity row.
+      return;
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [game.v3Roots, tutorialDone, tutorialStep, carePhase]);
@@ -2531,19 +2976,65 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
   // Debug fill / excess phase during live play: drop the gold tutorial capsule
   // so the grey flask binds to financial time. Never during tutorial itself.
   useEffect(() => {
-    if (!tutorialDone || !excessUiGrey) return;
-    setTutorialFillDeadlineMs(null);
-    setTutorialTimerKind(null);
-  }, [excessUiGrey, tutorialDone]);
+    if (excessCleaning) setFieldMode("dvorishche");
+  }, [excessCleaning]);
+
+  useEffect(() => {
+    persistDvorishcheYardUi({
+      reserveSeconds: metelkaReserveSeconds,
+      fieldMode,
+    });
+  }, [metelkaReserveSeconds, fieldMode]);
+
+  useEffect(() => {
+    if (excessTransferring) return;
+    setMetelkaDisplaySeconds(metelkaReserveSeconds);
+  }, [metelkaReserveSeconds, excessTransferring]);
+
+  useEffect(() => {
+    const sessionActive = game.v2Excess?.session?.active === true;
+    if (sessionActive) {
+      setExcessTransferring(false);
+      setExcessTransferHoldSeconds(0);
+    } else if (excessSessionActiveRef.current) {
+      setMetelkaReserveSeconds(0);
+      setExcessTransferring(false);
+      setExcessTransferHoldSeconds(0);
+    }
+    excessSessionActiveRef.current = sessionActive;
+    const excess = game.v2Excess;
+    if (excess == null) return;
+    const live = dvorishcheColumnLiveSeconds(excess, excessLiveElapsedMs);
+    if (!sessionActive && live <= 0) {
+      setMetelkaReserveSeconds(0);
+      setExcessTransferring(false);
+      setExcessTransferHoldSeconds(0);
+      return;
+    }
+    if (!sessionActive) {
+      setMetelkaReserveSeconds((prev) =>
+        clampDvorishcheMetelkaReserve(prev, live),
+      );
+    }
+  }, [
+    game.v2Excess,
+    game.v2Excess?.session?.active,
+    game.v2Excess?.excessSeconds,
+    game.v2Excess?.excessElapsedMs,
+    excessLiveElapsedMs,
+  ]);
   /** Absolute start of the tutorial energy wait — handed to tutorial/complete. */
   const tutorialWaitStartedRef = useRef(false);
   const tutorialWaitStartedAtRef = useRef<number | null>(null);
   /** Absolute wait deadline — seeds live V3RootWaitTimer after dismiss. */
   const tutorialWaitDeadlineMsRef = useRef<number | null>(null);
   // F5 during tutorial wait: restore clock before any re-arm can invent a new 12:00.
+  // After tutorial, the live generation snapshot owns the flask — do not re-seed
+  // a leftover 10:xx deadline (factory remount would freeze gold at 10:00).
   if (
-    tutorialWaitStartedAtRef.current == null ||
-    tutorialWaitDeadlineMsRef.current == null
+    !tutorialDone &&
+    (tutorialWaitStartedAtRef.current == null ||
+      tutorialWaitDeadlineMsRef.current == null)
   ) {
     const stored = loadTutorialWaitClock();
     if (stored) {
@@ -2552,6 +3043,13 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
       tutorialWaitStartedRef.current = true;
     }
   }
+  useEffect(() => {
+    if (!tutorialDone) return;
+    const id = window.setTimeout(() => {
+      tutorialWaitDeadlineMsRef.current = null;
+    }, V3_ROOT_WAIT_HANDOFF_PROTECT_MS);
+    return () => window.clearTimeout(id);
+  }, [tutorialDone]);
   useEffect(() => {
     tutorialTimerKindRef.current = tutorialTimerKind;
   }, [tutorialTimerKind]);
@@ -2918,7 +3416,7 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
       return;
     }
     // Excess/grey already owns the flask — do not re-arm the gold tutorial wait.
-    if (tutorialDone && excessUiGrey) return;
+    if (tutorialDone && flaskGrey) return;
     if (
       tutorialWaitStartedRef.current &&
       tutorialTimerKind === "wait" &&
@@ -2936,7 +3434,7 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
     useV3,
     game.v3Roots,
     tutorialTimerKind,
-    excessUiGrey,
+    flaskGrey,
     balances.balance,
     tutorialStep,
   ]);
@@ -3053,8 +3551,6 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
     storedSessions,
   ]);
 
-  const stage = getTreeStage(game.treeGrowthMM ?? 0);
-
   const pendingBase = game.pendingBaseReward ?? 0;
   const pendingBonus = game.pendingBonusReward ?? 0;
 
@@ -3097,9 +3593,9 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
     });
   }
 
-  /** Place +₽ at the capital-face midline, left of the chest host. */
+  /** Place +₽ at the capital-face midline, left of the chest (flask if hidden). */
   function measureIncomePopupAnchor(): { x: number; y: number } | null {
-    const host = capitalChestHostRef.current;
+    const host = capitalChestHostRef.current ?? capitalFlaskHostRef.current;
     const area = gameAreaRef.current;
     if (!host || !area) return null;
     const hr = host.getBoundingClientRect();
@@ -3200,24 +3696,15 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
     // Same beige income popup as Metelka / care income.
     // Only playCoinIncomeFeedback / scheduleIncomePopupHide may clear +₽ —
     // a second setTimeout here raced the hold and flashed active activity cubes.
+    // Free energy (0 ₽) must not flash a coin.
     if (total > 0) {
       playCoinIncomeFeedback(total);
-    } else {
-      setIncomeUiHold(true);
-      setShowIncomePopup(true);
-      scheduleIncomePopupHide(1500);
     }
     if (redsToCredit > 0) {
-      const nextApples = (cur.game.totalApples ?? 0) + redsToCredit;
       applesCreditedThisWaveRef.current += redsToCredit;
-      setTotalApples(nextApples);
       setApplePopupCount(redsToCredit);
       setShowApplePopup(true);
       setTimeout(() => setShowApplePopup(false), 1500);
-      commitState({
-        ...cur,
-        game: { ...cur.game, totalApples: nextApples },
-      });
     }
     setHistoryHighlight(true);
     setTimeout(() => setHistoryHighlight(false), 2800);
@@ -3226,7 +3713,7 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
       setShowRewards(true);
     }
     // Persist full wave red count with income; UI basket catches up on red drags.
-    void handleClaimAll(redsInWave);
+    void handleClaimAll(0);
     // Hide overlay only when all apples are collected.
     // Remaining tokens keep the appearance-time 60s auto-collect (do not restart).
     const allCollected = collectedAppleIndicesRef.current.length >= appleCountRef.current;
@@ -3303,7 +3790,10 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
    */
   function handleAppleClick(appleIdx: number) {
     if (collectedAppleIndicesRef.current.includes(appleIdx)) return;
-    const isCoin = appleIdx === appleCountRef.current - 1;
+    const isCoin =
+      rewardWaveHasIncomeCoinRef.current &&
+      appleIdx === appleCountRef.current - 1;
+    if (!isCoin) playAppleProgressAward();
     pulseRewardCollect(isCoin ? "gold-coin" : "apple");
     // Mark as manually collected so exit animation flies toward resources.
     // Ref updates now (idempotent credit); React collected state waits one frame
@@ -3368,19 +3858,12 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
     }
 
     if (isCoin) {
-      // Income only — apple +N waits for red apple click (or auto-collect).
+      // Income only — apples were already credited on sun claim.
       claimApplesAndIncome();
     } else {
       const redsInWave = Math.max(0, appleCountRef.current - 1);
       if (applesCreditedThisWaveRef.current < redsInWave) {
-        const cur = stateRef.current;
-        const nextApples = (cur.game.totalApples ?? 0) + 1;
         applesCreditedThisWaveRef.current += 1;
-        setTotalApples(nextApples);
-        commitState({
-          ...cur,
-          game: { ...cur.game, totalApples: nextApples },
-        });
         setApplePopupCount(1);
         setShowApplePopup(true);
         setTimeout(() => setShowApplePopup(false), 1200);
@@ -3404,6 +3887,12 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
 
   /** Collect leftover tree apples + Care coin the same way as a click (fly + credit). */
   function autoCollectRemainingTreeRewards() {
+    if (
+      !warehouseGearCollectedRef.current &&
+      warehouseGearAwardRef.current > 0
+    ) {
+      handleWarehouseGearCollect();
+    }
     const total = appleCountRef.current;
     if (total <= 0) return;
     const coinIdx = total - 1;
@@ -3461,7 +3950,7 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
     setFadeActivities(false);
     setCareSyncError(null);
     setPendingActivitySync(null);
-    // Never abort a running Care growth spectacle (timer / +N мм).
+    // Never abort a running Care growth spectacle (+N мм).
     if (
       !deferTreeGrowthUntilSpectacleRef.current &&
       !showGrowthAnimRef.current
@@ -3473,7 +3962,6 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
       growthTimeoutsRef.current.forEach(clearTimeout);
       growthTimeoutsRef.current = [];
       setShowGrowthAnim(false);
-      setGrowthCountdown(null);
       setShowMmPopup(false);
       setMmPopupAmount(0);
     }
@@ -3541,6 +4029,12 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
           ...stateRef.current,
           game: {
             ...stateRef.current.game,
+            appleProgress: reconcilePolledAppleProgress({
+              serverProgress: data.game.appleProgress,
+              localProgress: stateRef.current.game.appleProgress,
+              holdProgress: appleProgressHoldRef.current?.value,
+              holdUntilMs: appleProgressHoldRef.current?.untilMs,
+            }),
             v2Care: emptyV2CareState(),
             v2Roots: emptyV2RootsState(),
             v2EnergySeconds: 0,
@@ -3548,6 +4042,7 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
             v2Excess: nextExcess,
           },
         };
+        syncDisplayedAppleProgress(next.game.appleProgress);
         commitState(applyEconomyV3FromServerGame(next, data.game));
         return;
       }
@@ -3670,6 +4165,13 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
               serverGame.tutorialDone !== false ? true : tutorialDone,
             treeGrowthMM: syncedMm,
             treeGrowthRemainder: serverGame.treeGrowthRemainder ?? 0,
+            treeStage: serverGame.treeStage ?? local.game.treeStage,
+            appleProgress: reconcilePolledAppleProgress({
+              serverProgress: serverGame.appleProgress,
+              localProgress: local.game.appleProgress,
+              holdProgress: appleProgressHoldRef.current?.value,
+              holdUntilMs: appleProgressHoldRef.current?.untilMs,
+            }),
             totalApples: syncedApples,
             purchasedItems: Array.isArray(serverGame.purchasedItems)
               ? serverGame.purchasedItems
@@ -3686,9 +4188,7 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
         if (serverGame.tutorialDone !== false) {
           setTutorialDone(true);
           setTotalApples(next.game.totalApples ?? 0);
-          if (Array.isArray(next.game.purchasedItems)) {
-            setPurchasedItems(next.game.purchasedItems);
-          }
+          syncDisplayedAppleProgress(next.game.appleProgress);
           if (
             !deferTreeGrowthUntilSpectacleRef.current &&
             !showGrowthAnimRef.current
@@ -3782,6 +4282,7 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
   async function handleStartMetelka() {
     if (!tutorialDone) return;
     if (actionLoading) return;
+    if (metelkaReserveSecondsRef.current < 5) return;
     const excess = stateRef.current.game.v2Excess;
     const v3Roots = stateRef.current.game.v3Roots;
     if (!shouldShowMetelkaCard(excess, v3Roots)) return;
@@ -3842,6 +4343,9 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
         v3Roots: snap,
         excess: excessSnap,
         busy: v3CareBusy || actionLoading,
+        tutorialDone,
+        warehouseApples: parseWarehousePublic(stateRef.current.game.warehouse)
+          .apples,
       })
     ) {
       return;
@@ -3897,6 +4401,7 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
       const cur = stateRef.current;
       let next: UserState = applyEconomyV3RootsToState(cur, finished.v3Roots);
       // Income is pending until coin claimAll — do not bump balance / history here.
+      // Water / fertilizer XP + object anim wait for the shovel «Уход».
       if (
         typeof finished.pendingBaseReward === "number" ||
         typeof finished.pendingBonusReward === "number"
@@ -3916,8 +4421,50 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
           },
         };
       }
+      const prevGearProgress = parseWarehousePublic(cur.game.warehouse).gearProgress;
+      if (finished.warehouse) {
+        next = applyWarehouseToState(next, finished.warehouse);
+        if (activity === "fertilizer") {
+          // Server already stored Gear Progress; paint the fill only after collect.
+          gearProgressHoldRef.current = true;
+        }
+      }
+      if (finished.factory) {
+        next = applyFactoryToState(next, finished.factory);
+      }
+      if (activity === "water") {
+        const juiceWhole = Math.max(0, Math.floor(Number(finished.juiceAwarded) || 0));
+        if (juiceWhole > 0) {
+          setJuiceGainPopup(juiceWhole);
+          window.setTimeout(() => setJuiceGainPopup(0), 1600);
+        }
+        if ((Number(finished.juiceProgressAwarded) || 0) > 0) {
+          setJuiceProgressPulse(true);
+          window.setTimeout(() => setJuiceProgressPulse(false), 1600);
+        }
+      }
       commitState(next);
       setV3PendingFinish(null);
+      if (activity === "water" || activity === "fertilizer") {
+        productionPayoutRef.current = {
+          xp: Math.max(0, Math.floor(Number(finished.xp) || 0)),
+          base: Math.max(0, Number(finished.income?.base) || 0),
+          bonus: Math.max(0, Number(finished.income?.bonus) || 0),
+          playerXp: Math.max(0, Math.floor(Number(finished.playerXp) || 0)),
+          playerLevel: Math.max(1, Math.floor(Number(finished.playerLevel) || 1)),
+          gearAward:
+            activity === "fertilizer"
+              ? parseWarehouseGearAward(finished.gearProgressAwarded) ||
+                inferWarehouseGearAward({
+                  prevProgress: prevGearProgress,
+                  nextProgress: finished.warehouse?.gearProgress,
+                  wholeGears: finished.gearsAwarded,
+                })
+              : 0,
+        };
+      } else {
+        productionPayoutRef.current = null;
+      }
       const pct = activityResultFillPercent(scoreForFill);
       lastCompletedActivityRef.current = activity;
       if (activity === "water") setWaterResultPct(pct);
@@ -3931,9 +4478,11 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
       });
       setV3PendingAck(activity);
       // Fallback if CSS height transition does not fire (reduced motion).
-      window.setTimeout(() => {
-        void acknowledgeV3CareActivityOnce(activity);
-      }, 1000);
+      if (shouldAutoAckV3CareActivity(activity, tutorialDoneRef.current)) {
+        window.setTimeout(() => {
+          void acknowledgeV3CareActivityOnce(activity);
+        }, 1000);
+      }
       return true;
     } catch (err) {
       const friendly = formatV3CareError(err);
@@ -3976,12 +4525,20 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
         applyEconomyV3RootsToState(stateRef.current, ack.v3Roots),
       );
       setV3PendingAck(null);
-      // After last activity ack: hold trio → converge → «Уход» (same as main game).
+      // Sun: shovel «Уход» (skip trio converge). Water/fertilizer: XP +
+      // object anim only after this shovel press — even if the cycle shovel
+      // is already ready.
+      if (
+        tutorialDone &&
+        (activity === "water" || activity === "fertilizer")
+      ) {
+        handleGoToProductionRewards();
+      }
       if (shouldShowV3CareShovel(ack.v3Roots)) {
         if (!tutorialDone && useV3) {
           setTutorialStep("complete");
+          setShowTutorialCompletionCard(true);
         }
-        beginV3CareTrioConverge();
       } else if (!tutorialDone && useV3) {
         // Free order: next step from completed set, not last activity kind.
         const next = nextV3TutorialStepFromCompletedActivities(
@@ -4004,8 +4561,8 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
   }
 
   /**
-   * Live path after third activity: keep filled trio visible, short hold, then
-   * converge into «Уход». Do not jump straight to care_button.
+   * F5 / recovery: keep filled activities visible, then enter «Уход».
+   * F5 / recovery only — unused on the live v3 sun-as-shovel path.
    */
   function beginV3CareTrioConverge() {
     // Arm before all_done so the v3Roots recovery effect cannot steal with restore_shovel.
@@ -4110,7 +4667,6 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
       );
       // Preview status is applied by recovery / claim-retry paths only.
       // Happy path continues to claim in the same shovel gesture (no zero flash).
-      enterV3CareShovelUi();
       return "ok";
     } catch (err) {
       setCareClicked(false);
@@ -4215,8 +4771,23 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
           fertilizer: fertilizerResultPct ?? fertilizerScoreRef.current,
         },
       });
+      const sunJournal =
+        snap?.careCycle?.activities?.sun ??
+        claimed.v3Roots?.careCycle?.activities?.sun;
+      const nextAppleProgress = resolveClaimAppleProgress({
+        claimedProgress: claimed.appleProgress,
+        T: sunJournal?.presetSeconds ?? 5,
+        skill: sunJournal?.skill ?? 0,
+        stage: claimed.treeStage ?? cur.game.treeStage ?? 1,
+        currentProgress: cur.game.appleProgress ?? 0,
+      });
+      const appleSprites = resolveCareAppleSpriteCount({
+        wholeApples: claimed.apples,
+        progressBefore: cur.game.appleProgress ?? 0,
+        progressAfter: nextAppleProgress,
+      });
       const scores = sessionScoresFromV3Claim(
-        claimed,
+        { ...claimed, apples: appleSprites },
         cycleForMm,
         currentMm,
       );
@@ -4237,8 +4808,24 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
       };
       const normalized =
         normalizeEconomyV3RootsSnapshot(claimed.v3Roots) ?? claimed.v3Roots;
-      // Defer treeGrowthMM until the growth-timer → +N мм spectacle so the badge
+      // Defer treeGrowthMM until the +N мм spectacle so the badge
       // does not jump during XP / together with apples.
+      setTotalApples(claimed.totalApples);
+      persistAppleProgress(nextAppleProgress);
+      appleProgressHoldRef.current =
+        nextAppleProgress > 0
+          ? { value: nextAppleProgress, untilMs: Date.now() + 15_000 }
+          : null;
+      if (appleSprites > 0) {
+        appleProgressUiHoldRef.current = true;
+      } else {
+        appleProgressUiHoldRef.current = false;
+        setAppleProgress(displayAppleProgressPercent(nextAppleProgress));
+        if (nextAppleProgress > 0) {
+          setAppleProgressPulse(true);
+          window.setTimeout(() => setAppleProgressPulse(false), 1600);
+        }
+      }
       commitState(
         applyEconomyV3RootsToState(
           {
@@ -4249,6 +4836,12 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
               playerLevel: claimed.playerLevel,
               pendingBaseReward: claimed.pendingBaseReward,
               pendingBonusReward: claimed.pendingBonusReward,
+              totalApples: claimed.totalApples,
+              appleProgress: nextAppleProgress,
+              treeStage: claimed.treeStage ?? cur.game.treeStage,
+              warehouse: claimed.warehouse
+                ? parseWarehousePublic(claimed.warehouse)
+                : cur.game.warehouse,
             },
           },
           normalized,
@@ -4301,7 +4894,7 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
       // XP → growth → apples → income-coin spectacle.
       await acknowledgeV3CareCycleOnce({ skipUiExit: true });
 
-      // Existing project sequence: XP → growth timer → mm → apples → income coin.
+      // Existing project sequence: XP → mm → apples → income coin.
       // Runs after ack settles so pending income stays intact for the capital coin.
       handleGoToRewards(scoresForQueue);
       setCareSyncError(null);
@@ -4415,6 +5008,20 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
   pressCareShovelRef.current = () => {
     if (careClicked || merging || careDiverging) return;
     if (useV3) {
+      const roots = stateRef.current.game.v3Roots;
+      const done = tutorialDoneRef.current;
+      if (shouldRenderV3ActivityAsShovel("water", roots, done)) {
+        void acknowledgeV3CareActivityOnce("water");
+        return;
+      }
+      if (shouldRenderV3ActivityAsShovel("fertilizer", roots, done)) {
+        void acknowledgeV3CareActivityOnce("fertilizer");
+        return;
+      }
+      if (shouldRenderMetelkaAsShovel(stateRef.current.game.metelkaPendingReward)) {
+        confirmMetelkaShovel();
+        return;
+      }
       void handleV3CareShovelClick();
       return;
     }
@@ -4427,7 +5034,18 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
 
   // Same 60s auto-press pattern as apple/coin collect: if «Уход» stays up, press it.
   useEffect(() => {
-    if (!showCareShovelUi || careClicked || merging || careDiverging) {
+    const shovelUp =
+      showCareShovelUi ||
+      (useV3 &&
+        (shouldRenderV3SunAsShovel(game.v3Roots) ||
+          shouldRenderV3ActivityAsShovel("water", game.v3Roots, tutorialDone) ||
+          shouldRenderV3ActivityAsShovel(
+            "fertilizer",
+            game.v3Roots,
+            tutorialDone,
+          ) ||
+          metelkaAsShovel));
+    if (!shovelUp || careClicked || merging || careDiverging) {
       if (careShovelAutoPressTimerRef.current) {
         clearTimeout(careShovelAutoPressTimerRef.current);
         careShovelAutoPressTimerRef.current = null;
@@ -4447,7 +5065,16 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
         careShovelAutoPressTimerRef.current = null;
       }
     };
-  }, [showCareShovelUi, careClicked, merging, careDiverging]);
+  }, [
+    showCareShovelUi,
+    careClicked,
+    merging,
+    careDiverging,
+    useV3,
+    game.v3Roots,
+    tutorialDone,
+    metelkaAsShovel,
+  ]);
 
   /**
    * Economy v2 Care start — only /v2/care/start. No session/start bridge.
@@ -4661,6 +5288,162 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
     checkPendingAchievements();
   }
 
+  /** Sun burst on the tree — same beat as Care XP, after «Уход». */
+  function playSunRewardAnim() {
+    animParticlesRef.current = [14, 22, 31, 40, 50, 60, 69, 78];
+    setActiveAnim("sun");
+    void treeControls.start({
+      filter: ["brightness(1)", "brightness(1.35)", "brightness(1)"],
+      scale: [1, 1.04, 1],
+      transition: { duration: 0.38, ease: "easeInOut" },
+    });
+    if (animTimerRef.current) clearTimeout(animTimerRef.current);
+    animTimerRef.current = setTimeout(() => setActiveAnim(null), 2800);
+  }
+
+  /**
+   * Water / fertilizer: XP popup then income coin (no мм, no apples, no shovel).
+   */
+  function playWarehouseGearProgressAward() {
+    const nextPct = displayGearProgressPercent(
+      parseWarehousePublic(stateRef.current.game.warehouse).gearProgress,
+    );
+    gearProgressHoldRef.current = false;
+    setGearProgressAnimate(true);
+    requestAnimationFrame(() => {
+      setDisplayedGearProgress(nextPct);
+      setGearProgressPulse(true);
+      window.setTimeout(() => {
+        setGearProgressPulse(false);
+        setGearProgressAnimate(false);
+      }, 1600);
+    });
+  }
+
+  function syncDisplayedAppleProgress(raw: unknown) {
+    if (appleProgressUiHoldRef.current) return;
+    setAppleProgress(displayAppleProgressPercent(raw));
+  }
+
+  function playAppleProgressAward() {
+    if (!appleProgressUiHoldRef.current) return;
+    appleProgressUiHoldRef.current = false;
+    const nextPct = displayAppleProgressPercent(
+      stateRef.current.game.appleProgress,
+    );
+    setAppleProgressAnimate(true);
+    requestAnimationFrame(() => {
+      setAppleProgress(nextPct);
+      setAppleProgressPulse(true);
+      window.setTimeout(() => {
+        setAppleProgressPulse(false);
+        setAppleProgressAnimate(false);
+      }, 1600);
+    });
+  }
+
+  function flashWarehouseGearAwardPopup(amount: number) {
+    const gained = parseWarehouseGearAward(amount);
+    if (!(gained > 0)) return;
+    setWarehouseGearGainPopup(gained);
+    if (warehouseGearGainTimerRef.current) {
+      clearTimeout(warehouseGearGainTimerRef.current);
+    }
+    warehouseGearGainTimerRef.current = setTimeout(() => {
+      setWarehouseGearGainPopup(0);
+      warehouseGearGainTimerRef.current = null;
+    }, WAREHOUSE_GEAR_GAIN_MS);
+  }
+
+  function handleWarehouseGearCollect() {
+    if (warehouseGearCollectedRef.current) return;
+    warehouseGearCollectedRef.current = true;
+    setShowWarehouseGearToken(false);
+    pulseRewardCollect("gold-coin");
+    flashWarehouseGearAwardPopup(
+      warehouseGearAwardRef.current || warehouseGearAward,
+    );
+    playWarehouseGearProgressAward();
+  }
+
+  function handleGoToProductionRewards() {
+    if (!tutorialDone) return;
+    const payout = productionPayoutRef.current;
+    productionPayoutRef.current = null;
+    const productionKind = lastCompletedActivityRef.current;
+    const gearAward = parseWarehouseGearAward(payout?.gearAward);
+    if (productionKind === "fertilizer") {
+      if (gearAward > 0) {
+        warehouseGearCollectedRef.current = false;
+        warehouseGearAwardRef.current = gearAward;
+        setWarehouseGearAward(gearAward);
+      } else {
+        playWarehouseGearProgressAward();
+      }
+    }
+    if (!payout) return;
+
+    setRewardCoinHost(productionKind === "fertilizer" ? "warehouse" : "tree");
+    if (productionKind === "fertilizer" || productionKind === "water") {
+      animParticlesRef.current = [14, 22, 31, 40, 50, 60, 69, 78];
+      setActiveAnim(productionKind);
+      if (animTimerRef.current) clearTimeout(animTimerRef.current);
+      animTimerRef.current = setTimeout(() => setActiveAnim(null), 2800);
+    }
+
+    if (payout.xp > 0) {
+      setXpFlashAmount(payout.xp);
+      setShowXpPopup(true);
+      const xpTimer = setTimeout(() => {
+        const cur = stateRef.current;
+        commitState({
+          ...cur,
+          game: {
+            ...cur.game,
+            playerXP: payout.playerXp || (cur.game.playerXP ?? 0) + payout.xp,
+            playerLevel: payout.playerLevel || cur.game.playerLevel,
+          },
+        });
+        setXpGainAmount(payout.xp);
+        setShowXpPopup(false);
+      }, 1400);
+      growthTimeoutsRef.current.push(xpTimer);
+    }
+
+    const coinTimer = setTimeout(() => {
+      setSessionScores({
+        water: 0,
+        sun: 0,
+        fert: 0,
+        xp: payout.xp,
+        base: payout.base,
+        bonus: payout.bonus,
+        mm: 0,
+      });
+      if (productionKind === "fertilizer" && gearAward > 0) {
+        setShowWarehouseGearToken(true);
+      }
+      const coinSlots = careRewardIncomeCoinSlots(payout.base, payout.bonus);
+      setWarehouseRewardPaired(
+        productionKind === "fertilizer" && gearAward > 0 && coinSlots > 0,
+      );
+      if (coinSlots <= 0) {
+        if (gearAward > 0) scheduleTreeRewardAutoCollect();
+        return;
+      }
+      rewardWaveHasIncomeCoinRef.current = true;
+      setAppleCount(coinSlots);
+      appleCountRef.current = coinSlots;
+      applesCreditedThisWaveRef.current = 0;
+      rewardAppleWaveActiveRef.current = true;
+      collectedAppleIndicesRef.current = [];
+      setCollectedAppleIndices([]);
+      setShowApples(true);
+      scheduleTreeRewardAutoCollect();
+    }, payout.xp > 0 ? 1600 : 200);
+    growthTimeoutsRef.current.push(coinTimer);
+  }
+
   /**
    * Final Care reward presentation (XP → tree growth → apples → income).
    * @param scoresOverride — required when called from async v3 claim before re-render.
@@ -4674,23 +5457,119 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
       base: number;
       bonus: number;
       mm: number;
+      apples?: number;
     } | null,
   ) {
     // Hard gate: Tutorial exit / completion must never start this queue.
     if (!tutorialDone) return;
+    setRewardCoinHost("tree");
     const px = pendingXpRef.current;
     pendingXpRef.current = null;
     const pendingGrowth = pendingCareGrowthRef.current;
     pendingCareGrowthRef.current = null;
     const scores = scoresOverride ?? sessionScores;
 
-    // Drop any leftover timer from a prior cycle so Step 5 always runs.
+    // Drop any leftover interval from a prior cycle so мм accrual always runs.
     if (growthIntervalRef.current) {
       clearInterval(growthIntervalRef.current);
       growthIntervalRef.current = null;
     }
 
-    // Step 1 — immediately freeze care button, show XP popup, apply XP
+    // Ack already cleared the cycle journal — use the award frozen on scores.
+    const redApples = applesFromV3CareScores(
+      scores,
+      stateRef.current.game.v3Roots?.careCycle?.rewardPreview,
+    );
+    const coinSlots = careRewardIncomeCoinSlots(
+      scores?.base ?? 0,
+      scores?.bonus ?? 0,
+    );
+    rewardWaveHasIncomeCoinRef.current = coinSlots > 0;
+    const newAppleCount = redApples + coinSlots;
+    setAppleCount(newAppleCount);
+    appleCountRef.current = newAppleCount;
+    applesCreditedThisWaveRef.current = 0;
+    rewardAppleWaveActiveRef.current = false;
+    setShowApples(false);
+
+    const playGrowthThenRewards = () => {
+      setShowGrowthAnim(true);
+      // Apply мм + left-of-tree +N мм accrual (same beat as tutorial; not on coin/claimAll).
+      // Prefer the absolute target frozen at claim time — displayGrowthMMRef may
+      // already match the server after a poll race on a later Care cycle.
+      const fromMM = displayGrowthMMRef.current;
+      const mmAmt = Math.max(
+        0,
+        pendingGrowth?.delta ?? scores?.mm ?? 0,
+      );
+      const toMM =
+        pendingGrowth != null
+          ? pendingGrowth.toMm
+          : px != null && Number(px.newMM) > fromMM
+            ? Number(px.newMM)
+            : fromMM + mmAmt;
+      const toRem =
+        pendingGrowth != null
+          ? pendingGrowth.remainder
+          : px != null && Number(px.newMM) >= toMM
+            ? px.newRemainder
+            : (stateRef.current.game.treeGrowthRemainder ?? 0);
+      if (toMM > fromMM) {
+        const cur = stateRef.current;
+        commitState({
+          ...cur,
+          game: {
+            ...cur.game,
+            treeGrowthMM: toMM,
+            treeGrowthRemainder: toRem,
+          },
+        });
+        displayGrowthMMRef.current = toMM;
+        setDisplayGrowthMM(toMM);
+        animateGrowth(fromMM, toMM);
+      } else if (toMM > (stateRef.current.game.treeGrowthMM ?? 0)) {
+        // Display already advanced; still persist absolute if state lagged.
+        const cur = stateRef.current;
+        commitState({
+          ...cur,
+          game: {
+            ...cur.game,
+            treeGrowthMM: toMM,
+            treeGrowthRemainder: toRem,
+          },
+        });
+      }
+      // Release poll freeze only after local mm is committed.
+      deferTreeGrowthUntilSpectacleRef.current = false;
+      if (mmAmt > 0) {
+        setMmPopupAmount(mmAmt);
+        setShowMmPopup(true);
+        const mmPopupTimer = setTimeout(() => {
+          setShowMmPopup(false);
+          setMmPopupAmount(0);
+        }, 1400);
+        growthTimeoutsRef.current.push(mmPopupTimer);
+      }
+
+      // Яблоки и монетка после вспышки +мм (доход — при сборе монетки).
+      const appleTimer = setTimeout(() => {
+        setShowGrowthAnim(false);
+        collectedAppleIndicesRef.current = [];
+        setCollectedAppleIndices([]);
+        applesCreditedThisWaveRef.current = 0;
+        if (appleCountRef.current <= 0) {
+          rewardAppleWaveActiveRef.current = false;
+          return;
+        }
+        rewardAppleWaveActiveRef.current = true;
+        setShowApples(true);
+        scheduleTreeRewardAutoCollect();
+      }, 1800);
+      growthTimeoutsRef.current.push(appleTimer);
+    };
+
+    // Step 1 — immediately freeze care button, sun burst + XP popup, apply XP
+    playSunRewardAnim();
     setCareClicked(true);
     // Reset so LevelWidget re-fires when the same xp amount repeats next cycle.
     setXpGainAmount(null);
@@ -4717,116 +5596,18 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
         if (px.levelUp && px.newLevel) setLevelUpData({ level: px.newLevel });
       }
       setShowXpPopup(false);
-    }, 1400);
+      playGrowthThenRewards();
+    }, scores && scores.xp > 0 ? 1400 : 0);
     growthTimeoutsRef.current.push(xpTimer);
 
-    // Step 2 — smoothly split «Уход» → inactive activity cubes after 800ms
-    const ghostTimer = setTimeout(() => beginCareShovelDiverge(), 800);
-    growthTimeoutsRef.current.push(ghostTimer);
-
-    // Step 3 — countdown timer (1s per mm, min 5s, no upper cap)
-    const timerSecs = Math.max(
-      5,
-      pendingGrowth?.delta ?? scores?.mm ?? 9,
-    );
-    const avgPct = resolveCareShovelFillPercent({
-      waterPct: waterResultPct,
-      sunPct: lightResultPct,
-      fertilizerPct: fertilizerResultPct,
-      cycleActivities: stateRef.current.game.v3Roots?.careCycle?.activities,
-      averageSkill: stateRef.current.game.v3Roots?.careCycle?.averageSkill,
-      combinedFallback: skillScoreRef.current,
-    });
-    const newAppleCount = (avgPct >= 90 ? 3 : avgPct >= 70 ? 2 : 1) + 1;
-    setAppleCount(newAppleCount);
-    appleCountRef.current = newAppleCount;
-    applesCreditedThisWaveRef.current = 0;
-    rewardAppleWaveActiveRef.current = false;
-    setShowApples(false);
-    setShowGrowthAnim(true);
-    setGrowthTimerTotal(timerSecs);
-    setGrowthCountdown(timerSecs);
-    let countVal = timerSecs - 1;
-    const growthInterval = setInterval(() => {
-      if (countVal >= 0) {
-        setGrowthCountdown(countVal--);
-      } else {
-        clearInterval(growthInterval);
-        growthIntervalRef.current = null;
-        setGrowthCountdown(null);
-
-        // Step 5 — after growth timer: apply мм + left-of-tree +N мм accrual
-        // (same beat as tutorial; not on coin/claimAll).
-        // Prefer the absolute target frozen at claim time — displayGrowthMMRef may
-        // already match the server after a poll race on a later Care cycle.
-        const fromMM = displayGrowthMMRef.current;
-        const mmAmt = Math.max(
-          0,
-          pendingGrowth?.delta ?? scores?.mm ?? 0,
-        );
-        const toMM =
-          pendingGrowth != null
-            ? pendingGrowth.toMm
-            : px != null && Number(px.newMM) > fromMM
-              ? Number(px.newMM)
-              : fromMM + mmAmt;
-        const toRem =
-          pendingGrowth != null
-            ? pendingGrowth.remainder
-            : px != null && Number(px.newMM) >= toMM
-              ? px.newRemainder
-              : (stateRef.current.game.treeGrowthRemainder ?? 0);
-        if (toMM > fromMM) {
-          const cur = stateRef.current;
-          commitState({
-            ...cur,
-            game: {
-              ...cur.game,
-              treeGrowthMM: toMM,
-              treeGrowthRemainder: toRem,
-            },
-          });
-          displayGrowthMMRef.current = toMM;
-          setDisplayGrowthMM(toMM);
-          animateGrowth(fromMM, toMM);
-        } else if (toMM > (stateRef.current.game.treeGrowthMM ?? 0)) {
-          // Display already advanced; still persist absolute if state lagged.
-          const cur = stateRef.current;
-          commitState({
-            ...cur,
-            game: {
-              ...cur.game,
-              treeGrowthMM: toMM,
-              treeGrowthRemainder: toRem,
-            },
-          });
-        }
-        // Release poll freeze only after local mm is committed.
-        deferTreeGrowthUntilSpectacleRef.current = false;
-        if (mmAmt > 0) {
-          setMmPopupAmount(mmAmt);
-          setShowMmPopup(true);
-          const mmPopupTimer = setTimeout(() => {
-            setShowMmPopup(false);
-            setMmPopupAmount(0);
-          }, 1400);
-          growthTimeoutsRef.current.push(mmPopupTimer);
-        }
-
-        // Step 6 — яблоки через 1800ms после вспышки (доход — при сборе последнего яблока)
-        const appleTimer = setTimeout(() => {
-          setShowGrowthAnim(false);
-          collectedAppleIndicesRef.current = [];
-          setCollectedAppleIndices([]);
-          applesCreditedThisWaveRef.current = 0;
-          rewardAppleWaveActiveRef.current = true;
-          setShowApples(true);
-          scheduleTreeRewardAutoCollect();
-        }, 1800);
-        growthTimeoutsRef.current.push(appleTimer);
-      }
-    }, 1000);
-    growthIntervalRef.current = growthInterval;
+    // Step 2 — legacy: split «Уход» → inactive trio. v3: keep the field's
+    // activity row (Care = sun only) — do not expand into water/fertilizer.
+    if (useV3) {
+      setShowActivityGhost(true);
+    } else {
+      const ghostTimer = setTimeout(() => beginCareShovelDiverge(), 800);
+      growthTimeoutsRef.current.push(ghostTimer);
+    }
   }
 
   /**
@@ -4880,16 +5661,6 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
       setDisplayFillHeights((d) => ({ ...d, [type]: pct }));
       fillRevealCancelRef.current = null;
     });
-
-    animParticlesRef.current = [14, 22, 31, 40, 50, 60, 69, 78];
-    setActiveAnim(type);
-    void treeControls.start({
-      filter: ["brightness(1)", "brightness(1.35)", "brightness(1)"],
-      scale: [1, 1.04, 1],
-      transition: { duration: 0.38, ease: "easeInOut" },
-    });
-    if (animTimerRef.current) clearTimeout(animTimerRef.current);
-    animTimerRef.current = setTimeout(() => setActiveAnim(null), 2800);
 
     const waterScore      = waterScoreRef.current || 0;
     const sunScore        = sunScoreRef.current || 0;
@@ -4948,9 +5719,11 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
             fillRevealCancelRef.current = null;
           });
           setV3PendingAck(type);
-          window.setTimeout(() => {
-            void acknowledgeV3CareActivityOnce(type);
-          }, 1000);
+          if (shouldAutoAckV3CareActivity(type, tutorialDoneRef.current)) {
+            window.setTimeout(() => {
+              void acknowledgeV3CareActivityOnce(type);
+            }, 1000);
+          }
           return;
         }
         const skill = minigameScoreToV3Skill(safe);
@@ -5100,7 +5873,8 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
     if (claiming || (pbNow <= 0 && pbonNow <= 0)) return;
     setClaiming(true);
     try {
-      const result = await api.claimAll(applesCollected);
+      const incomeObject = farmActivityIncomeObjectForFieldMode(viewMode);
+      const result = await api.claimAll(applesCollected, incomeObject);
       const total = result.totalAmount ?? 0;
       const cur = stateRef.current;
       const today = new Date().toLocaleDateString("ru-RU");
@@ -5112,8 +5886,8 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
       if ((result.baseAmount ?? 0) > 0)
         newEntries.push({ date: today, amount: result.baseAmount, type: "base" });
       const newHistory = [...newEntries, ...cur.history];
-      // Money + apples only. Tree mm is applied after the growth-timer spectacle
-      // (handleGoToRewards Step 5) — never with the income coin / claimAll.
+      // Money + apples only. Tree mm is applied on the +мм accrual beat
+      // (handleGoToRewards) — never with the income coin / claimAll.
       // Prefer server absolute apple total after claim — but never jump the
       // basket while red apples are still on the tree (coin-first path).
       const redsInWave = Math.max(0, appleCountRef.current - 1);
@@ -5132,12 +5906,33 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
       if (!waveStillCollecting && serverApples != null) {
         setTotalApples(claimedApples);
       }
+      const nextFarm =
+        result.farmCapital != null
+          ? result.farmCapital
+          : applyObjectIncomeToFarmCapital(
+              cur.balances.farmCapital,
+              incomeObject,
+              total,
+            );
       commitState({
         ...cur,
         balances: {
           ...cur.balances,
-          balance: cur.balances.balance + total,
-          earned: cur.balances.earned + total,
+          balance:
+            typeof result.balance === "number"
+              ? result.balance
+              : incomeObject === "tree"
+                ? cur.balances.balance + total
+                : cur.balances.balance,
+          vaultBalance:
+            typeof result.vaultBalance === "number"
+              ? result.vaultBalance
+              : cur.balances.vaultBalance ?? 0,
+          earned:
+            typeof result.earned === "number"
+              ? result.earned
+              : cur.balances.earned + total,
+          farmCapital: nextFarm,
         },
         game: {
           ...cur.game,
@@ -5178,10 +5973,11 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
       const next = items[i + 1];
       const type = String(item.type);
       const nextType = next ? String(next.type) : "";
+      const date = formatIncomeHistoryDate(item.date);
 
       if (type === "tutorial") {
         sessions.push({
-          date: item.date,
+          date,
           base: item.amount,
           bonus: 0,
           total: item.amount,
@@ -5197,7 +5993,7 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
         nextType !== type;
       if (isCarePair && next) {
         sessions.push({
-          date: item.date,
+          date,
           base: type === "base" ? item.amount : next.amount,
           bonus: type === "bonus" ? item.amount : next.amount,
           total: item.amount + next.amount,
@@ -5213,7 +6009,7 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
         nextType !== type;
       if (isExcessPair && next) {
         sessions.push({
-          date: item.date,
+          date,
           base: type === "excess_base" ? item.amount : next.amount,
           bonus: type === "excess_bonus" ? item.amount : next.amount,
           total: item.amount + next.amount,
@@ -5225,7 +6021,7 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
 
       if (type === "base" || type === "bonus") {
         sessions.push({
-          date: item.date,
+          date,
           base: type === "base" ? item.amount : 0,
           bonus: type === "bonus" ? item.amount : 0,
           total: item.amount,
@@ -5233,7 +6029,7 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
         });
       } else if (type === "metelka") {
         sessions.push({
-          date: item.date,
+          date,
           base: 0,
           bonus: 0,
           total: item.amount,
@@ -5241,7 +6037,7 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
         });
       } else {
         sessions.push({
-          date: item.date,
+          date,
           base: type === "excess_base" ? item.amount : 0,
           bonus: type === "excess_bonus" ? item.amount : 0,
           total: item.amount,
@@ -5263,17 +6059,29 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
           useUndergroundRootsScene ? " game-area--v2-mocks" : ""
         }${useV3RootsUi ? " game-area--v3-roots" : ""}${
           undergroundRootsMasked ? " game-area--underground-masked" : ""
-        }${rewardCollecting ? " game-area--reward-collecting" : ""}${
+        }${rewardCollecting ? " game-area--reward-collecting" : ""        }${
           excessCleaning ? " game-area--metelka-cleaning" : ""
         }`}
         ref={gameAreaRef}
+        data-field-layout={fieldLayout}
+        data-world-width="1920"
+        data-world-height="1080"
         data-v3-roots-scene={useV3RootsUi ? "true" : undefined}
+        style={
+          {
+            "--field-camera-x": `${fieldCameraX}px`,
+            "--field-camera-y": `${fieldCameraY}px`,
+            ...fieldIsoCssVars(),
+          } as CSSProperties
+        }
+        data-field-mode={viewMode}
+        data-excess-ledger-grey={excessUiGrey ? "true" : undefined}
         data-underground-masked={
           undergroundRootsMasked ? "true" : undefined
         }
         data-reward-collecting={rewardCollecting ? "true" : undefined}
       >
-        {/* Settings gear: same as eye — only after tutorial is done. */}
+        {/* Settings gear: only after tutorial. */}
         {tutorialDone && (
         <div className="game-top-controls" data-field-settings="true">
           <div ref={settingsRef} className="game-gear-wrap">
@@ -5320,10 +6128,12 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
             </span>
           </>
         )}
-        <GameAreaBg purchasedItems={purchasedItems} />
-        {/* Vault always under the level slot (spacer keeps seat while level is hidden). */}
+        <GameAreaBg />
+        <Mountain />
+        <Pier />
+        {/* Level diamond — top-left. Vault sits in front of the tree. */}
         <div className="field-level-host" data-field-level-host="true">
-          {/* Level + XP float share one seat so XP sits on the diamond, not under the vault. */}
+          {/* Level + XP float share one seat so XP sits on the diamond. */}
           <div className="field-level-badge-stack" data-field-level-badge-stack="true">
             {tutorialDone || tutorialShowLevelBadge || tutorialShowAppleBadge ? (
               <LevelWidget
@@ -5369,11 +6179,68 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
               )}
             </AnimatePresence>
           </div>
-          {/* Vault: hidden on welcome / plant; appears from capital-transfer on. */}
-          {(tutorialDone ||
-            (tutorialStep != null &&
-              tutorialStep !== "welcome" &&
-              tutorialStep !== "plant-sprout")) && (
+          {tutorialDone ? (
+            <>
+              <button
+                type="button"
+                className="game-gear-btn field-level-stages-btn"
+                data-tree-stages-btn="true"
+                aria-label="Стадии развития"
+                title="Стадии дерева и склада"
+                onClick={() => setShowTreeInfo(true)}
+              >
+                <Layers3 size={14} strokeWidth={2.25} />
+              </button>
+              <button
+                type="button"
+                className="game-gear-btn field-level-rating-btn"
+                data-field-rating-btn="true"
+                aria-label="Рейтинг"
+                title="Рейтинг"
+                onClick={() => setShowXpHistory(true)}
+              >
+                <Trophy size={14} strokeWidth={2.25} />
+              </button>
+              <button
+                type="button"
+                className="game-gear-btn field-level-vault-btn"
+                data-field-vault-btn="true"
+                aria-label="Сейф"
+                title="Сейф"
+                onClick={() => setShowVaultCapitalHelp(true)}
+              >
+                <VaultSafeIcon size={14} strokeWidth={2.25} />
+              </button>
+              <button
+                type="button"
+                className="game-gear-btn field-level-history-btn"
+                data-field-history-btn="true"
+                aria-label="История начислений"
+                title="История начислений"
+                onClick={() => {
+                  setShowDepositInfo(true);
+                  setHistoryNotif(false);
+                }}
+              >
+                <ScrollText size={14} strokeWidth={2.25} />
+                {historyNotif ? (
+                  <span className="field-level-history-notif" aria-hidden="true" />
+                ) : null}
+              </button>
+            </>
+          ) : null}
+        </div>
+        {/* Vault: hidden on welcome / plant; appears from capital-transfer on. */}
+        {(tutorialDone ||
+          (tutorialStep != null &&
+            tutorialStep !== "welcome" &&
+            tutorialStep !== "plant-sprout")) && (
+          <div
+            className="vault-field-host"
+            data-vault-field-host="true"
+            {...fieldIsoHostAttrs("vault")}
+          >
+            <IsoAnchorMarker objectId="vault" />
             <VaultWidget
               vaultBalance={vaultBalance}
               totalCapital={
@@ -5393,15 +6260,206 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
               onTransfer={() => {
                 void handleVaultCapitalTransfer();
               }}
-              onHelpClick={() => setShowVaultCapitalHelp(true)}
+              onClick={
+                tutorialDone && canEnterVault(tutorialDone)
+                  ? () => enterFieldMode("vault")
+                  : undefined
+              }
             />
-          )}
-        </div>
+          </div>
+        )}
+        <Dvorishche
+          onClick={
+            tutorialDone && canEnterDvorishche(tutorialDone)
+              ? () => enterFieldMode("dvorishche")
+              : undefined
+          }
+          coin={
+            <AnimatePresence>
+              {metelkaCoinVisible ? (
+                <MetelkaRewardCoin
+                  key="metelka-reward-coin"
+                  placement="dvorishche"
+                  radius={Math.round(APPLE_SIZES[0] * 1.3)}
+                  claiming={metelkaClaimBusy}
+                  error={metelkaClaimError}
+                  onClaim={() => {
+                    pulseRewardCollect("stone-coin");
+                    handleClaimMetelkaPendingReward();
+                  }}
+                />
+              ) : null}
+            </AnimatePresence>
+          }
+        />
         {(tutorialDone || tutorialShowAppleBadge) && (
           <AppleBasket
-            apples={apples}
+            capital={farmCapital.storage}
+            stage={warehouse.stage}
             dropHighlight={appleDropTargetActive}
-            onClick={() => setShowShop(true)}
+            onWarehouseClick={
+              tutorialDone && canEnterWarehouse(tutorialDone)
+                ? () => enterFieldMode("warehouse")
+                : undefined
+            }
+            coin={
+              <AnimatePresence>
+                {rewardCoinHost === "warehouse" &&
+                (showApples || showWarehouseGearToken) ? (
+                  <div
+                    className={`tree-apples-overlay tree-apples-overlay-active${rewardCollecting ? " tree-apples-overlay--collecting" : ""}`}
+                    data-warehouse-reward-coin="true"
+                  >
+                    <AnimatePresence>
+                      {showWarehouseGearToken ? (
+                        <motion.div
+                          key="warehouse-gear-reward"
+                          role="button"
+                          tabIndex={0}
+                          aria-label="Собрать шестерёнку"
+                          className="tree-apple tree-apple-pending tree-apple-gear"
+                          data-warehouse-reward-gear="true"
+                          whileTap={{ scale: 1.12 }}
+                          onClick={handleWarehouseGearCollect}
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter" || e.key === " ") {
+                              e.preventDefault();
+                              handleWarehouseGearCollect();
+                            }
+                          }}
+                          initial={{ opacity: 0, scale: 0 }}
+                          animate={{ opacity: 1, scale: 1 }}
+                          exit={{
+                            opacity: 0,
+                            scale: 0.2,
+                            y: -56,
+                            transition: { duration: 0.42, ease: "easeIn" },
+                          }}
+                          transition={{
+                            duration: 0.5,
+                            type: "spring",
+                            stiffness: 220,
+                            damping: 15,
+                          }}
+                          style={(() => {
+                            const r = Math.round(CARE_REWARD_TOKEN_RADIUS * 1.15);
+                            const pos = warehouseRewardTokenOffset({
+                              kind: "gear",
+                              paired: warehouseRewardPaired,
+                              radius: r,
+                            });
+                            return {
+                              width: r * 2,
+                              height: r * 2,
+                              left: pos.left,
+                              top: pos.top,
+                              marginLeft: pos.marginLeft,
+                              marginTop: pos.topMargin,
+                            };
+                          })()}
+                        >
+                          <TreeRewardToken kind="gear" />
+                        </motion.div>
+                      ) : null}
+                      {showApples
+                        ? Array.from({ length: appleCount }, (_, i) => {
+                        if (collectedAppleIndices.includes(i)) return null;
+                        const r = Math.round(CARE_REWARD_TOKEN_RADIUS * 1.15);
+                        const pos = warehouseRewardTokenOffset({
+                          kind: "coin",
+                          paired: warehouseRewardPaired,
+                          radius: r,
+                          coinIndex: i,
+                        });
+                        return (
+                          <motion.div
+                            key={`warehouse-coin-${i}`}
+                            role="button"
+                            tabIndex={0}
+                            aria-label="Собрать монетку дохода"
+                            className="tree-apple tree-apple-pending tree-apple-coin"
+                            whileTap={{ scale: 1.12 }}
+                            onClick={() => handleAppleClick(i)}
+                            onKeyDown={(e) => {
+                              if (e.key === "Enter" || e.key === " ") {
+                                e.preventDefault();
+                                handleAppleClick(i);
+                              }
+                            }}
+                            initial={{ opacity: 0, scale: 0 }}
+                            animate={{ opacity: 1, scale: 1 }}
+                            custom={{
+                              manual: flyingAppleIndices.includes(i),
+                              coin: true,
+                            }}
+                            variants={{
+                              // Warehouse is right of the trunk — coin flies to the chest.
+                              exit: ({
+                                manual,
+                              }: {
+                                manual: boolean;
+                                coin: boolean;
+                              }) =>
+                                manual
+                                  ? {
+                                      opacity: 0,
+                                      scale: 0.2,
+                                      y: 72,
+                                      x: -20,
+                                      transition: { duration: 0.42, ease: "easeIn" },
+                                    }
+                                  : {
+                                      opacity: 0,
+                                      scale: 0,
+                                      transition: { duration: 0.22 },
+                                    },
+                            }}
+                            exit="exit"
+                            transition={{
+                              delay: i * 0.35,
+                              duration: 0.5,
+                              type: "spring",
+                              stiffness: 220,
+                              damping: 15,
+                            }}
+                            style={{
+                              width: r * 2,
+                              height: r * 2,
+                              left: pos.left,
+                              top: pos.top,
+                              marginLeft: pos.marginLeft,
+                              marginTop: pos.topMargin,
+                            }}
+                          >
+                            <TreeRewardToken kind="coin" />
+                          </motion.div>
+                        );
+                      })
+                        : null}
+                    </AnimatePresence>
+                  </div>
+                ) : null}
+              </AnimatePresence>
+            }
+            overlay={
+              activeAnim === "fertilizer" ? (
+                <div
+                  className="field-object-anim-layer field-object-anim-layer--warehouse"
+                  data-field-anim="fertilizer"
+                >
+                  {animParticlesRef.current.map((left, i) => (
+                    <div
+                      key={i}
+                      className="fertilizer-particle"
+                      style={{
+                        left: `${left}%`,
+                        animationDelay: `${i * 0.09}s`,
+                      }}
+                    />
+                  ))}
+                </div>
+              ) : null
+            }
             popup={
               <div className="apple-basket-popup-slot" aria-hidden={!showApplePopup}>
                 <AnimatePresence>
@@ -5428,28 +6486,36 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
             }
           />
         )}
-        {useUndergroundRootsScene && tutorialDone && !excessCleaning && (
-          <button
-            type="button"
-            className="field-visibility-btn"
-            data-field-visibility-btn="true"
-            data-field-visibility-masked={
-              undergroundRootsMasked ? "true" : "false"
+        {(tutorialDone || tutorialShowAppleBadge) && (
+          <Factory
+            capital={farmCapital.juice}
+            stage={factory.stage}
+            onClick={
+              tutorialDone && canEnterFactory(tutorialDone)
+                ? () => enterFieldMode("factory")
+                : undefined
             }
-            aria-label={
-              undergroundRootsMasked
-                ? "Показать корневую систему"
-                : "Скрыть корневую систему"
+            overlay={
+              activeAnim === "water" ? (
+                <div
+                  className="field-object-anim-layer field-object-anim-layer--factory"
+                  data-field-anim="water"
+                >
+                  {animParticlesRef.current.map((left, i) => (
+                    <div
+                      key={i}
+                      className="water-drop"
+                      style={{
+                        left: `${left}%`,
+                        animationDelay: `${i * 0.09}s`,
+                      }}
+                    />
+                  ))}
+                  <div className="water-ripple" />
+                </div>
+              ) : null
             }
-            aria-pressed={undergroundRootsMasked}
-            onClick={() => setUndergroundRootsMasked((v) => !v)}
-          >
-            {undergroundRootsMasked ? (
-              <Eye size={14} strokeWidth={2.25} aria-hidden="true" />
-            ) : (
-              <EyeOff size={14} strokeWidth={2.25} aria-hidden="true" />
-            )}
-          </button>
+          />
         )}
         {excessCleaning && (
           <>
@@ -5557,22 +6623,177 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
           </>
         )}
         <MetelkaRewardFloatHost floats={metelkaRewardFloats} />
-        {/* Brown soil always — roots/chest unlock only after plant. */}
-        {useUndergroundRootsScene && (
+        {/* Brown soil only for legacy v2 underground scene. */}
+        {useUndergroundRootsScene && !useV3RootsUi && (
           <div className="v2-underground-zone" aria-hidden="true">
             <UndergroundSoilArt />
           </div>
         )}
         {/*
-          v3 roots sit between underground soil and the grass/earth surface so crowns
-          tuck under the ground layer (unified earth — not a mask over the roots).
-        */}
-        {/*
-          v3 underground column: roots → capital-hourglass+chest (gap 6px).
-          Timer nests inside the chest host (tall hourglass tucked into the lid).
-          Hidden until the player plants the sprout in the tutorial.
+          Sky row: flask → energy cells → activity (chest only in tutorial).
+          Hidden until the sprout is planted.
         */}
         {useV3RootsUi && sproutPlanted && (
+          <div
+            className="v3-sky-row"
+            data-v3-sky-row="true"
+            data-v3-sky-chrome={skyChromeAccent}
+            data-v3-sky-hud-closed={skyHudClosed ? "true" : "false"}
+            data-v3-sky-vault={viewMode === "vault" ? "true" : "false"}
+            data-v3-sky-no-chest={showSkyChest ? "false" : "true"}
+            style={
+              {
+                "--v3-flask-capital": skyChromeAccent,
+                "--v3-flask-rim": skyChromeAccent,
+                "--v3-flask-ink": skyChromeAccent,
+              } as React.CSSProperties
+            }
+          >
+          <motion.div
+            className="v3-sky-hud-panel"
+            data-v3-sky-hud-panel="true"
+            data-v3-sky-warehouse-page={
+              viewMode === "warehouse" && warehouseStockOpen ? "stock" : "play"
+            }
+            initial={false}
+            animate={skyHudCloseAnimate(skyHudClosed)}
+            transition={SKY_HUD_CLOSE_TRANSITION}
+            style={{
+              pointerEvents: skyHudClosed ? "none" : undefined,
+            }}
+          >
+          <SkyEconomyCloud />
+          {skyObjectTitle ? (
+            <p
+              className="v3-sky-object-title"
+              data-v3-sky-object-title="true"
+              data-v3-sky-warehouse-fill-on={
+                viewMode === "factory" ||
+                shouldShowWarehousePageFill({
+                  stockOpen: warehouseStockOpen,
+                  capacityGain: warehouseCapacityGain,
+                })
+                  ? "true"
+                  : undefined
+              }
+            >
+              <span>{skyObjectTitle}</span>
+              {viewMode === "factory" ? (
+                <span
+                  className="v3-sky-warehouse-fill-host"
+                  data-v3-sky-factory-fill-host="true"
+                >
+                  <span
+                    className="v3-sky-warehouse-fill"
+                    data-v3-sky-factory-fill="true"
+                    aria-hidden={undefined}
+                  >
+                    {warehouse.apples}/{factory.maxLoad}
+                  </span>
+                </span>
+              ) : null}
+              {viewMode === "warehouse" ? (
+                <span
+                  className="v3-sky-warehouse-fill-host"
+                  data-v3-sky-warehouse-fill-host="true"
+                >
+                  <span
+                    className="v3-sky-warehouse-fill"
+                    data-v3-sky-warehouse-fill="true"
+                    aria-hidden={
+                      shouldShowWarehousePageFill({
+                        stockOpen: warehouseStockOpen,
+                        capacityGain: warehouseCapacityGain,
+                      })
+                        ? undefined
+                        : true
+                    }
+                  >
+                    {warehouse.used}/{warehouse.capacity}
+                  </span>
+                  <span className="v3-sky-warehouse-capacity-gain-slot">
+                    <AnimatePresence>
+                      {warehouseCapacityGain > 0 ? (
+                        <motion.div
+                          key={`warehouse-cap-gain-${warehouse.capacity}`}
+                          className="apple-basket-popup v3-sky-warehouse-capacity-gain"
+                          data-v3-sky-warehouse-capacity-gain="true"
+                          initial={{ opacity: 0, y: 6 }}
+                          animate={{ opacity: 1, y: 0 }}
+                          exit={{ opacity: 0, y: -4 }}
+                          transition={{ duration: 0.22, ease: "easeOut" }}
+                        >
+                          <span className="apple-popup-icon" aria-hidden="true">
+                            <WarehouseGearIcon size={14} />
+                          </span>
+                          <span className="apple-popup-label">
+                            +{warehouseCapacityGain}
+                          </span>
+                        </motion.div>
+                      ) : null}
+                    </AnimatePresence>
+                  </span>
+                </span>
+              ) : null}
+            </p>
+          ) : null}
+          {viewMode === "warehouse" ? (
+            <button
+              type="button"
+              className="v3-sky-hud-close-btn v3-sky-warehouse-page-btn"
+              data-v3-sky-warehouse-page-btn="true"
+              aria-label={
+                warehouseStockOpen ? "Назад к активности" : "Склад"
+              }
+              onClick={() => {
+                if (warehouseStockOpen) {
+                  clearWarehouseCapacityGain();
+                  setWarehouseStockOpen(false);
+                  return;
+                }
+                setWarehouseStockOpen(true);
+              }}
+            >
+              {warehouseStockOpen ? (
+                <ChevronRight size={14} strokeWidth={2.25} aria-hidden="true" />
+              ) : (
+                <ChevronLeft size={14} strokeWidth={2.25} aria-hidden="true" />
+              )}
+            </button>
+          ) : null}
+          <AnimatePresence>
+            {viewMode === "warehouse" && warehouseStockOpen ? (
+              <motion.div
+                key="v3-sky-warehouse-stock"
+                className="v3-sky-warehouse-stock"
+                data-v3-sky-warehouse-stock="true"
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                transition={{ duration: 0.18 }}
+              >
+                <motion.div
+                  className="v3-sky-warehouse-stock-page"
+                  initial={{ rotateY: 72, opacity: 0 }}
+                  animate={{ rotateY: 0, opacity: 1 }}
+                  exit={{ rotateY: -72, opacity: 0 }}
+                  transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
+                  style={{
+                    transformPerspective: 640,
+                    transformOrigin: "center center",
+                  }}
+                >
+                  <WarehouseBoard
+                    warehouse={warehouse}
+                    busy={warehouseBusy}
+                    onUseGear={() => {
+                      void handleUseWarehouseGear();
+                    }}
+                  />
+                </motion.div>
+              </motion.div>
+            ) : null}
+          </AnimatePresence>
           <div
             className="v3-underground-stack"
             data-v3-underground-stack="true"
@@ -5581,20 +6802,6 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
             }
           >
             <MotionConfig reducedMotion="never">
-            {/*
-              Wrap roots sit in their own full-height wipe host (not the short
-              flex column) so clip-path cannot crop the crown under the trunk.
-            */}
-            <motion.div
-              className="v3-underground-wrap-wipe"
-              data-v3-underground-wrap-wipe="true"
-              initial={false}
-              animate={undergroundWrapRootsWipeAnimate(undergroundRootsMasked)}
-              transition={UNDERGROUND_ROOTS_WIPE_TRANSITION}
-              aria-hidden="true"
-            >
-              <V3UndergroundWrapRoots treeStage={currentStage} />
-            </motion.div>
             <motion.div
               className="v3-underground-wipe-layer"
               data-v3-underground-wipe="true"
@@ -5611,24 +6818,66 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
               data-v3-roots-present="true"
               data-anchor-ready="true"
             >
+              {viewMode === "vault" ? null : viewMode === "dvorishche" ? (
+                <DvorishcheExcessColumn
+                  excess={game.v2Excess}
+                  reserveSeconds={metelkaReserveSeconds}
+                  holdSeconds={excessTransferHoldSeconds}
+                  transferring={excessTransferring}
+                  elapsedMs={excessLiveElapsedMs}
+                  transferEnabled={canTransferDvorishcheExcess({
+                    remainingSeconds: dvorishcheColumnRemainingSeconds(
+                      game.v2Excess,
+                      metelkaReserveSeconds,
+                      excessLiveElapsedMs,
+                    ),
+                    transferring: excessTransferring,
+                    cleaning: excessCleaning,
+                    busy: actionLoading,
+                  })}
+                  onTransfer={() => {
+                    const excess = stateRef.current.game.v2Excess;
+                    const remaining = dvorishcheColumnRemainingSeconds(
+                      excess,
+                      metelkaReserveSecondsRef.current,
+                      excessLiveElapsedMs,
+                    );
+                    if (
+                      !canTransferDvorishcheExcess({
+                        remainingSeconds: remaining,
+                        transferring: excessTransferring,
+                        cleaning: isExcessCleaningMode(excess),
+                        busy: actionLoading,
+                      })
+                    ) {
+                      return;
+                    }
+                    const live = dvorishcheColumnLiveSeconds(
+                      excess,
+                      excessLiveElapsedMs,
+                    );
+                    // Always fly `+X с` like Care roots — even under reduced
+                    // motion the cream pill still sits above Metelka.
+                    setExcessTransferHoldSeconds(remaining);
+                    setMetelkaReserveSeconds(live);
+                    setMetelkaDisplaySeconds(live);
+                    setExcessTransferring(true);
+                  }}
+                  onTransferComplete={() => {
+                    setExcessTransferring(false);
+                    setExcessTransferHoldSeconds(0);
+                    pulseMetelkaReceive();
+                  }}
+                />
+              ) : (
               <EconomyV3RootSystem
                 v3Roots={game.v3Roots}
-                metelkaLocked={
-                  // Stay grey until Metelka coin is claimed (not only until finish).
-                  metelkaPendingActive ||
-                  careBlockedByMetelka({
-                    excess: game.v2Excess,
-                    v3Roots: game.v3Roots,
-                  })
-                }
+                visibleKinds={v3VisibleRootKinds(viewMode, tutorialDone)}
+                metelkaLocked={excessCleaning}
                 transferEnabled={
                   (tutorialDone || isV3TutorialRootStep(tutorialStep)) &&
-                  !metelkaPendingActive &&
                   game.v3Roots?.metelkaCycle?.transferLocked !== true &&
-                  !careBlockedByMetelka({
-                    excess: game.v2Excess,
-                    v3Roots: game.v3Roots,
-                  })
+                  !excessCleaning
                 }
                 tutorialHighlightRoot={
                   !tutorialDone ? tutorialHighlightRoot(tutorialStep) : null
@@ -5657,7 +6906,7 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
                   // Skip during tutorial — a stale poll must not snap 10s siblings to 5s.
                   if (
                     tutorialDone &&
-                    shouldRefreshV3ExcessAfterTransfer(v3Roots)
+                    shouldRefreshV3ExcessAfterTransfer(v3Roots, farmCapital)
                   ) {
                     void syncRootsFromServer();
                   }
@@ -5682,44 +6931,38 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
                   }
                 }}
               />
+              )}
             </div>
+            {viewMode !== "vault" ? (
+            <>
             <div
-              ref={capitalChestHostRef}
-              className={`v3-capital-chest-host v3-capital-chest-host--with-hourglass${
-                excessUiGrey ? " v3-capital-chest-host--metelka-frozen" : ""
+              ref={capitalFlaskHostRef}
+              className={`v3-capital-flask-host${
+                flaskGrey ? " v3-capital-flask-host--metelka-frozen" : ""
               }${
                 !tutorialDone &&
-                !excessUiGrey &&
-                (Number(balances.balance) || 0) <= 0
-                  ? " v3-capital-chest-host--no-capital"
+                !flaskGrey &&
+                (Number(viewCapital) || 0) <= 0
+                  ? " v3-capital-flask-host--no-capital"
                   : ""
-              }${showIncomePopup || coinDropTargetActive ? " v3-capital-chest-host--income-flash" : ""}`}
-              data-v3-capital-chest-host="true"
-              data-capital-metelka-frozen={excessUiGrey ? "true" : undefined}
+              }${showIncomePopup ? " v3-capital-flask-host--income-flash" : ""}`}
+              data-v3-capital-flask-host="true"
+              data-capital-metelka-frozen={flaskGrey ? "true" : undefined}
               data-flask-no-capital={
-                !tutorialDone && (Number(balances.balance) || 0) <= 0
+                !tutorialDone && (Number(viewCapital) || 0) <= 0
                   ? "true"
                   : undefined
               }
               data-income-flash={showIncomePopup ? "true" : undefined}
             >
               <CapitalChestUnderRoots
-                capital={balances.balance}
-                bumpToken={capitalBumpToken}
-                dropHighlight={coinDropTargetActive}
-                dropHighlightTone={
-                  collectingMetelkaCoin ? "stone" : "gold"
-                }
-                onCapitalClick={
-                  tutorialDone && !vaultCapitalDragging && !excessCleaning
-                    ? () => setShowDepositInfo(true)
-                    : undefined
-                }
+                part="flask"
+                capital={viewCapital}
               >
                 {/* Excess/grey phase must never keep the tutorial gold wait clock. */}
                 {tutorialFillDeadlineMs != null &&
                 tutorialTimerKind != null &&
-                !excessUiGrey ? (
+                !flaskGrey ? (
                   <V3TutorialFillTimer
                     deadlineMs={tutorialFillDeadlineMs}
                     kind={tutorialTimerKind}
@@ -5742,16 +6985,20 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
                 ) : (
                   <V3RootWaitTimer
                     v3Roots={game.v3Roots}
-                    capital={balances.balance}
+                    capital={viewCapital}
                     tutorialDone={tutorialDone}
                     nowMs={now}
-                    frozen={excessCleaning}
-                    financialMode={excessUiGrey}
-                    excessElapsedMs={Math.max(
+                    frozen={flaskFrozen}
+                    financialMode={flaskGrey}
+                    excessSeconds={Math.max(
                       0,
-                      Number(game.v2Excess?.excessElapsedMs) || 0,
+                      Number(game.v2Excess?.excessSeconds) || 0,
                     )}
-                    financialMinting={financialMintingLive}
+                    metelkaReserveSeconds={metelkaReserveSeconds}
+                    excessElapsedMs={excessLiveElapsedMs}
+                    financialMinting={
+                      financialMintingLive || dvorishcheGreyFlaskMinting
+                    }
                     handoffDeadlineAtMs={tutorialWaitDeadlineMsRef.current}
                     handoffTotalSeconds={tutorialWaitSecondsForCapital(
                       balances.balance,
@@ -5759,15 +7006,201 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
                     onRefreshState={syncRootsFromServer}
                     onHelpClick={
                       tutorialDone
-                        ? () => setShowFlaskIncomeHelp(true)
+                        ? () => {
+                            setFlaskIncomeHelpTab(
+                              resolveFlaskIncomeHelpTone({
+                                flaskGrey,
+                                treeCapital: Number(viewCapital) || 0,
+                              }),
+                            );
+                            setShowFlaskIncomeHelp(true);
+                          }
                         : undefined
                     }
                   />
                 )}
               </CapitalChestUnderRoots>
             </div>
+            {showSkyChest ? (
+            <div
+              ref={capitalChestHostRef}
+              className={`v3-capital-chest-host${
+                flaskGrey ? " v3-capital-chest-host--metelka-frozen" : ""
+              }${
+                !flaskGrey &&
+                (Number(viewCapital) || 0) <= 0
+                  ? " v3-capital-chest-host--no-capital"
+                  : ""
+              }${
+                showIncomePopup || coinDropTargetActive
+                  ? " v3-capital-chest-host--income-flash"
+                  : ""
+              }`}
+              data-v3-capital-chest-host="true"
+              data-capital-metelka-frozen={flaskGrey ? "true" : undefined}
+              data-flask-no-capital={
+                (Number(viewCapital) || 0) <= 0 ? "true" : undefined
+              }
+              data-income-flash={showIncomePopup ? "true" : undefined}
+            >
+              <CapitalChestUnderRoots
+                part="chest"
+                capital={viewCapital}
+                bumpToken={capitalBumpToken}
+                dropHighlight={coinDropTargetActive}
+                dropHighlightTone={
+                  collectingMetelkaCoin ? "stone" : "gold"
+                }
+              />
+            </div>
+            ) : null}
+            </>
+            ) : null}
             </motion.div>
             </MotionConfig>
+          </div>
+          <div
+            className="v3-sky-actions-slot"
+            data-v3-sky-actions-slot="true"
+            ref={setSkyActionsSlotEl}
+          />
+          <div
+            hidden={viewMode !== "care"}
+            className={`v3-sky-apple-progress${
+              appleProgressPulse ? " v3-sky-apple-progress--pulse" : ""
+            }`}
+            data-v3-sky-apple-progress="true"
+            aria-hidden={viewMode !== "care" ? true : undefined}
+            aria-label={`Прогресс следующего яблока ${appleProgress}%`}
+          >
+            <div
+              className={`v3-sky-apple-progress-fill${
+                appleProgressAnimate ? " v3-sky-apple-progress-fill--animate" : ""
+              }`}
+              style={{ height: `${appleProgress}%` }}
+              aria-hidden="true"
+            />
+            <span className="v3-sky-apple-progress-icon" aria-hidden="true">
+              <Apple size={16} strokeWidth={2.25} />
+            </span>
+          </div>
+          <div
+            hidden={viewMode !== "warehouse"}
+            className="v3-sky-gear-progress-host"
+            data-v3-sky-gear-progress-host="true"
+            aria-hidden={viewMode !== "warehouse" ? true : undefined}
+          >
+            <div
+              className={`v3-sky-gear-progress${
+                gearProgressPulse ? " v3-sky-gear-progress--pulse" : ""
+              }`}
+              data-v3-sky-gear-progress="true"
+              aria-label={`Прогресс следующей шестерёнки ${displayedGearProgress}%`}
+            >
+              <div
+                className={`v3-sky-gear-progress-fill${
+                  gearProgressAnimate ? " v3-sky-gear-progress-fill--animate" : ""
+                }`}
+                style={{
+                  height: `${displayedGearProgress}%`,
+                }}
+                aria-hidden="true"
+              />
+              <span className="v3-sky-gear-progress-icon" aria-hidden="true">
+                <WarehouseGearIcon size={16} />
+              </span>
+            </div>
+            <span className="v3-sky-warehouse-gear-gain-slot">
+              <AnimatePresence>
+                {warehouseGearGainPopup > 0 ? (
+                  <motion.div
+                    key={`warehouse-gear-gain-${warehouseGearGainPopup}`}
+                    className="apple-basket-popup v3-sky-warehouse-gear-gain"
+                    data-v3-sky-warehouse-gear-gain="true"
+                    initial={{ opacity: 0, y: 6 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: -4 }}
+                    transition={{ duration: 0.22, ease: "easeOut" }}
+                  >
+                    <span className="apple-popup-icon" aria-hidden="true">
+                      <WarehouseGearIcon size={14} />
+                    </span>
+                    <span className="apple-popup-label">
+                      {formatWarehouseGearAwardLabel(warehouseGearGainPopup)}
+                    </span>
+                  </motion.div>
+                ) : null}
+              </AnimatePresence>
+            </span>
+          </div>
+          <div
+            hidden={viewMode !== "factory"}
+            className="v3-sky-gear-progress-host"
+            data-v3-sky-juice-progress-host="true"
+            aria-hidden={viewMode !== "factory" ? true : undefined}
+          >
+            <div
+              className={`v3-sky-gear-progress${
+                juiceProgressPulse ? " v3-sky-gear-progress--pulse" : ""
+              }`}
+              data-v3-sky-juice-progress="true"
+              aria-label={`Juice Progress ${displayedJuiceProgress}%`}
+            >
+              <div
+                className="v3-sky-gear-progress-fill v3-sky-gear-progress-fill--animate"
+                style={{ height: `${displayedJuiceProgress}%` }}
+                aria-hidden="true"
+              />
+              <span className="v3-sky-gear-progress-icon" aria-hidden="true">
+                <svg
+                  width="16"
+                  height="16"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  data-factory-juice-icon="true"
+                >
+                  <path
+                    d="M8 3h8M9 3v3h6V3M8.2 6h7.6L17.2 20H6.8z"
+                    stroke="currentColor"
+                    strokeWidth={2.25}
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                </svg>
+              </span>
+            </div>
+            <span className="v3-sky-warehouse-gear-gain-slot">
+              <AnimatePresence>
+                {juiceGainPopup > 0 ? (
+                  <motion.div
+                    key={`factory-juice-gain-${juiceGainPopup}`}
+                    className="apple-basket-popup v3-sky-warehouse-gear-gain"
+                    data-v3-sky-factory-juice-gain="true"
+                    initial={{ opacity: 0, y: 6 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: -4 }}
+                    transition={{ duration: 0.22, ease: "easeOut" }}
+                  >
+                    <span className="apple-popup-label">
+                      {formatFactoryJuiceAwardLabel(juiceGainPopup)}
+                    </span>
+                  </motion.div>
+                ) : null}
+              </AnimatePresence>
+            </span>
+          </div>
+          {tutorialDone && (
+            <button
+              type="button"
+              className="v3-sky-hud-close-btn"
+              data-v3-sky-hud-close="true"
+              aria-label="Скрыть облако активности"
+              onClick={() => setSkyHudClosed(true)}
+            >
+              <X size={14} strokeWidth={2.25} aria-hidden="true" />
+            </button>
+          )}
+          </motion.div>
           </div>
         )}
         {useV2MockRootsLayer && <EconomyV2MockLayer />}
@@ -6183,7 +7616,9 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
           }`}
           data-tree-stage={currentStage}
           data-sprout-planted={sproutPlanted ? "true" : "false"}
+          {...fieldIsoHostAttrs("tree")}
         >
+          <IsoAnchorMarker objectId="tree" />
           {!sproutPlanted && !tutorialDone && tutorialStep === "plant-sprout" ? (
             <button
               type="button"
@@ -6216,16 +7651,15 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
             <button
               type="button"
               className={`tree-wrapper${tutorialDone ? " tree-wrapper--hit" : " tree-wrapper--tutorial-locked"}`}
-              data-tree-stages-hit={tutorialDone ? "true" : "false"}
+              data-tree-hud-hit={tutorialDone ? "true" : "false"}
               data-tree-tutorial-locked={tutorialDone ? undefined : "true"}
-              aria-label="Стадии роста дерева"
+              aria-label="Ряд активности"
               aria-disabled={tutorialDone ? undefined : true}
               onClick={() => {
-                // Tutorial: tree info opens only after tutorial completes.
                 if (!tutorialDone) return;
-                // While collecting apples/coin (or Metelka reward coin), don't open stages.
-                if (showApples || metelkaPendingActive) return;
-                setShowTreeInfo(true);
+                if (showApples || metelkaCoinVisible) return;
+                if (excessCleaning) return;
+                enterFieldMode("care");
               }}
             >
               {/* Sync crossfade in a fixed box — no mode=wait empty trunk. */}
@@ -6242,20 +7676,17 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
                       ease: "easeInOut",
                     }}
                   >
-                    <TreeSVG stage={currentStage} size={110} />
+                    <AppleTreeStage1Art />
                   </motion.div>
                 </AnimatePresence>
               </div>
+              {tutorialDone ? (
+                <FieldObjectCapital amount={farmCapital.tree} />
+              ) : null}
             </button>
           </motion.div>
           </motion.div>
           ) : null}
-          {(tutorialDone || tutorialShowGrowthBadge) && (
-            <TreeGrowthBadge
-              growthMM={displayGrowthMM}
-              onClick={() => setShowXpHistory(true)}
-            />
-          )}
           {/* 8G: exclusive roots — v3 mounts beside underground (above); fallback → RootEnergyLayer only. */}
           {!useV3RootsUi &&
             ENABLE_ECONOMY_V2_ROOT_COLLECTION && (
@@ -6294,41 +7725,45 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
               </motion.div>
               </MotionConfig>
             )}
-          {activeAnim && (
+          {activeAnim === "sun" && (
             <div className="tree-anim-layer">
-              {activeAnim === "water" && (
-                <>
-                  {animParticlesRef.current.map((left, i) => (
-                    <div key={i} className="water-drop" style={{ left: `${left}%`, animationDelay: `${i * 0.09}s` }} />
-                  ))}
-                  <div className="water-ripple" />
-                </>
-              )}
-              {activeAnim === "sun" && (
-                <>
-                  <div className="light-glow" />
-                  <div className="light-rays" />
-                </>
-              )}
-              {activeAnim === "fertilizer" && animParticlesRef.current.map((left, i) => (
-                <div key={i} className="fertilizer-particle" style={{ left: `${left}%`, animationDelay: `${i * 0.09}s` }} />
-              ))}
+              <div className="light-glow" />
+              <div className="light-rays" />
             </div>
           )}
           <AnimatePresence>
-            {showApples && (
+            {showApples && rewardCoinHost !== "warehouse" && (
               <div
                 className={`tree-apples-overlay tree-apples-overlay-active${rewardCollecting ? " tree-apples-overlay--collecting" : ""}`}
                 style={{ width: STAGE_DIMS[currentStage][0], height: STAGE_DIMS[currentStage][1] }}
               >
+                <div
+                  className="tree-reward-coin-slot"
+                  data-tree-reward-slot="true"
+                  style={{
+                    left: `${APPLE_POSITIONS[currentStage][3][0]}%`,
+                    top: `${APPLE_POSITIONS[currentStage][3][1]}%`,
+                  }}
+                >
                 <AnimatePresence>
                   {Array.from({ length: appleCount }, (_, i) => {
                     if (collectedAppleIndices.includes(i)) return null;
-                    const isCoin = i === appleCount - 1;
-                    const posIdx = isCoin ? 3 : i;
-                    const [xPct, yPct] = APPLE_POSITIONS[currentStage][posIdx];
-                    const baseR = APPLE_SIZES[currentStage];
-                    const r = isCoin ? Math.round(baseR * 1.3) : baseR;
+                    const isCoin =
+                      rewardWaveHasIncomeCoinRef.current &&
+                      i === appleCount - 1;
+                    const redCount = rewardWaveHasIncomeCoinRef.current
+                      ? Math.max(0, appleCount - 1)
+                      : appleCount;
+                    const paired =
+                      redCount > 0 && rewardWaveHasIncomeCoinRef.current;
+                    const baseR = CARE_REWARD_TOKEN_RADIUS;
+                    const r = isCoin ? Math.round(baseR * 1.15) : baseR;
+                    const pos = warehouseRewardTokenOffset({
+                      kind: isCoin ? "coin" : "apple",
+                      paired,
+                      radius: r,
+                      appleIndex: isCoin ? 0 : i,
+                    });
                     return (
                       <motion.div
                         key={i}
@@ -6379,38 +7814,27 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
                         }}
                         exit="exit"
                         transition={{ delay: i * 0.35, duration: 0.5, type: "spring", stiffness: 220, damping: 15 }}
-                        style={{ width: r * 2, height: r * 2, left: `${xPct}%`, top: `${yPct}%`, marginLeft: -r, marginTop: -r }}
+                        style={{
+                          width: r * 2,
+                          height: r * 2,
+                          left: pos.left,
+                          top: pos.top,
+                          marginLeft: pos.marginLeft,
+                          marginTop: pos.topMargin,
+                        }}
                       >
                         <TreeRewardToken kind={isCoin ? "coin" : "apple"} />
                       </motion.div>
                     );
                   })}
                 </AnimatePresence>
+                </div>
               </div>
             )}
           </AnimatePresence>
 
-          <AnimatePresence>
-            {metelkaPendingActive ? (
-              <MetelkaRewardCoin
-                key="metelka-reward-coin"
-                overlayWidth={STAGE_DIMS[currentStage][0]}
-                overlayHeight={STAGE_DIMS[currentStage][1]}
-                xPct={APPLE_POSITIONS[currentStage][3][0]}
-                yPct={APPLE_POSITIONS[currentStage][3][1]}
-                radius={Math.round(APPLE_SIZES[currentStage] * 1.3)}
-                claiming={metelkaClaimBusy}
-                error={metelkaClaimError}
-                onClaim={() => {
-                  pulseRewardCollect("stone-coin");
-                  handleClaimMetelkaPendingReward();
-                }}
-              />
-            ) : null}
-          </AnimatePresence>
-
-          {/* Above canopy: timer and +N мм — gap follows STAGE_DIMS per stage. */}
-          {(growthCountdown !== null || (showMmPopup && mmPopupAmount > 0)) && (
+          {/* Above canopy: +N мм — gap follows STAGE_DIMS per stage. */}
+          {showMmPopup && mmPopupAmount > 0 && (
             <div
               className="growth-side-host"
               data-growth-side-host="true"
@@ -6422,48 +7846,22 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
               }
             >
               <AnimatePresence mode="wait" initial={false}>
-                {growthCountdown !== null ? (
-                  <motion.div
-                    key="growth-timer"
-                    className="growth-timer-row"
-                    data-growth-timer="true"
-                    initial={{ opacity: 0 }}
-                    animate={{ opacity: 1 }}
-                    exit={{ opacity: 0 }}
-                    transition={{ duration: 0.18 }}
-                  >
-                    <div
-                      className="growth-timer-bar"
-                      style={{
-                        width: `${((growthTimerTotal - growthCountdown) / growthTimerTotal) * 100}%`,
-                      }}
-                    />
-                    <span className="growth-timer-leaf" aria-hidden="true">
-                      <TreePine size={13} strokeWidth={2.2} fill="currentColor" />
-                    </span>
-                    <span className="growth-timer-time field-caption-value">
-                      {String(Math.floor(growthCountdown / 60)).padStart(2, "0")}:
-                      {String(growthCountdown % 60).padStart(2, "0")}
-                    </span>
-                  </motion.div>
-                ) : (
-                  <motion.div
-                    key="growth-mm-accrual"
-                    className="growth-timer-row growth-mm-accrual"
-                    data-tree-growth-mm-popup="true"
-                    initial={{ opacity: 0 }}
-                    animate={{ opacity: 1 }}
-                    exit={{ opacity: 0 }}
-                    transition={{ duration: 0.18 }}
-                  >
-                    <span className="growth-timer-leaf" aria-hidden="true">
-                      <TreePine size={13} strokeWidth={2.2} fill="currentColor" />
-                    </span>
-                    <span className="growth-mm-accrual-label growth-timer-time">
-                      +{mmPopupAmount} мм
-                    </span>
-                  </motion.div>
-                )}
+                <motion.div
+                  key="growth-mm-accrual"
+                  className="growth-timer-row growth-mm-accrual"
+                  data-tree-growth-mm-popup="true"
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  exit={{ opacity: 0 }}
+                  transition={{ duration: 0.18 }}
+                >
+                  <span className="growth-timer-leaf" aria-hidden="true">
+                    <TreePine size={13} strokeWidth={2.2} fill="currentColor" />
+                  </span>
+                  <span className="growth-mm-accrual-label growth-timer-time">
+                    +{mmPopupAmount} мм
+                  </span>
+                </motion.div>
               </AnimatePresence>
             </div>
           )}
@@ -6472,6 +7870,10 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
 
         {/* Before sprout is planted: no Care activity trio on the soil band. */}
         {sproutPlanted ? (
+        <SessionActionsPortal
+          target={skyActionsSlotEl}
+          passthrough={!useV3RootsUi}
+        >
         <div
           className={`session-actions-wrap${
             excessCleaning ? " session-actions-wrap--cleaning" : ""
@@ -6521,13 +7923,30 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
           </div>
         )}
 
-        {!sessionUiActive &&
-        !showCompletionStage &&
-        !showRewards &&
-        !showSpentActivityGhost &&
-        !showCareShovelUi &&
-        !v3ServerWantsCareShovel &&
-        tutorialStep !== "complete" ? (
+        {viewMode === "vault" ? (
+          <div className="session-actions farm-capital-host">
+            <FarmCapitalBoard
+              capital={farmCapital}
+              busy={farmCapitalBusy}
+              onAssign={(input) => {
+                void handleFarmCapitalAssign(input);
+              }}
+            />
+          </div>
+        ) : shouldMountCareReadyRow({
+          dvorishcheMode: viewMode === "dvorishche",
+          warehouseMode: viewMode === "warehouse",
+          factoryMode: viewMode === "factory",
+          vaultMode: false,
+          sessionUiActive,
+          showCompletionStage,
+          showRewards,
+          showSpentActivityGhost,
+          showCareShovelUi,
+          v3ServerWantsCareShovel,
+          tutorialCompleteStep: tutorialStep === "complete",
+          keepV3ActivityRowForShovel: useV3,
+        }) ? (
           <AnimatePresence mode="wait">
             <motion.div
               key={activitiesLocked ? "cooldown" : "ready"}
@@ -6544,45 +7963,74 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
                 v3Roots={game.v3Roots}
                 careActivitiesLocked={activitiesLocked && tutorialDone}
                 careBlocksMetelka={metelkaBlockedByCare}
-                metelkaDisabled={actionLoading}
+                dvorishcheMode={viewMode === "dvorishche"}
+                warehouseMode={viewMode === "warehouse"}
+                factoryMode={viewMode === "factory"}
+                metelkaDisabled={
+                  !canPressDvorishcheMetelka({
+                    metelkaReserveSeconds,
+                    careBlocksMetelka: metelkaBlockedByCare,
+                    transferring: excessTransferring,
+                    busy: actionLoading,
+                  })
+                }
+                metelkaFilled={metelkaDisplaySeconds >= 1}
+                metelkaReserveSeconds={
+                  excessCleaning ? 0 : metelkaDisplaySeconds
+                }
                 onMetelkaClick={() => void handleStartMetelka()}
+                metelkaShovelPending={metelkaAsShovel}
+                onMetelkaShovelClick={() => confirmMetelkaShovel()}
                 resultContinueBusy={excessAckBusy}
                 onResultContinue={() => void handleAcknowledgeExcessResult()}
               >
                 {([
                   { key: "water" as const, label: "Вода", color: V3_ACTIVITY_ACCENT_COLORS.water },
                   { key: "sun" as const, label: "Свет", color: V3_ACTIVITY_ACCENT_COLORS.sun },
-                  { key: "fertilizer" as const, label: "Удобрение", color: V3_ACTIVITY_ACCENT_COLORS.fertilizer },
-                ]).map(btn => {
+                  { key: "fertilizer" as const, label: v3ActivityButtonLabel("fertilizer", viewMode), color: V3_ACTIVITY_ACCENT_COLORS.fertilizer },
+                ])
+                  .filter((btn) =>
+                    v3VisibleActivityKinds(viewMode, tutorialDone).includes(
+                      btn.key,
+                    ),
+                  )
+                  .map(btn => {
                   // Legacy tutorial: one forced button. V3: free order after roots —
                   // pulse is recommendation only and never strips onClick/disabled.
                   const v3Completed = useV3
                     ? getV3CareActivitiesCompleted(game.v3Roots)
                     : null;
-                  // Welcome / intro / root steps: activities stay grey & non-interactive.
+                  // Welcome / plant / capital: activities stay grey.
                   const tutorialActivitiesLocked =
                     useV3 &&
                     isV3TutorialActivitiesInteractionLocked(
                       tutorialStep,
                       tutorialDone,
                     );
-                  // Live: same gate as tutorial — finish the transfer trio first.
-                  const rootsCollectionLocked =
+                  const activitiesInteractionLocked = tutorialActivitiesLocked;
+                  // After «Уход» claim: mute this field's button — never split to trio.
+                  const v3PostCareMute =
                     useV3 &&
-                    tutorialDone &&
-                    isV3RootCollectionIncomplete(game.v3Roots);
-                  const activitiesInteractionLocked =
-                    tutorialActivitiesLocked || rootsCollectionLocked;
+                    (careClicked ||
+                      showActivityGhost ||
+                      tutorialActivitiesExhausted);
+                  const v3ActivityAsShovel =
+                    useV3 && !v3PostCareMute && v3ShovelKind === btn.key;
                   // Pulse recommended Care button (tutorial + live after roots).
-                  // Never during Metelka cleaning — frozen grey trio stays still.
+                  // Activity-as-shovel: pulse «Уход», not a sibling activity.
+                  // Never during Metelka cleaning — the row shows Metelka only.
                   const v3RecommendBtn =
                     useV3 &&
+                    !v3PostCareMute &&
                     !excessCleaning &&
                     v3Completed != null &&
-                    !areAllV3CareActivitiesCompleted(v3Completed) &&
                     !activitiesInteractionLocked &&
                     (tutorialDone || isV3TutorialLiveCareStep(tutorialStep))
-                      ? tutorialRecommendedV3Activity(v3Completed)
+                      ? v3ShovelKind
+                        ? v3ShovelKind
+                        : !areAllV3CareActivitiesCompleted(v3Completed)
+                          ? tutorialRecommendedV3Activity(v3Completed)
+                          : null
                       : null;
                   const tutorialActiveBtn =
                     useV3
@@ -6627,6 +8075,8 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
                       v3Roots: game.v3Roots,
                       excess: game.v2Excess,
                       busy: v3CareBusy || actionLoading || !!v3PendingAck,
+                      tutorialDone,
+                      warehouseApples: warehouse.apples,
                     });
                   const v3FillPct =
                     btn.key === "water"
@@ -6655,15 +8105,19 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
                   // Metelka lock must not grey Care buttons while Care holds the
                   // row (mid-cycle / «Уход»). When Metelka owns the row, children
                   // are not mounted anyway.
-                  // Visual chrome matches live rootsCollectionLocked: playable
+                  // Visual chrome: playable cards keep bright --ac accents.
                   // cards keep bright --ac accents; tutorial/root gates only
                   // block clicks via activitiesInteractionLocked / canStart.
                   // Empty (0 с) cards stay cream-locked; 10 с show activity color.
                   const v3VisuallyLocked = useV3
-                    ? isV3ActivityButtonVisuallyLocked(v3Card, false)
+                    ? v3PostCareMute ||
+                      isV3ActivityButtonVisuallyLocked(v3Card, false)
                     : false;
                   const v3Themed =
-                    useV3 && shouldThemeV3ActivityButton(v3Card);
+                    useV3 &&
+                    !v3PostCareMute &&
+                    shouldThemeV3ActivityButton(v3Card);
+                  const activityChrome = v3ActivityChromeVars(btn.key);
                   const allowLegacyStart = mayStartLegacyCareFromActivityCard({
                     previewEnabled: SHOW_ECONOMY_V3_ROOTS_PREVIEW,
                     v3Roots: game.v3Roots,
@@ -6675,10 +8129,10 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
                     ) : btn.key === "sun" ? (
                       <Sun size={16} strokeWidth={2.25} />
                     ) : (
-                      // Same weight as Zap on the energy timer; color via --ac.
-                      <FertilizerIcon size={16} className="fertilizer-icon-lg" filled={false} />
+                      fertilizerBtnIcon(16)
                     );
                   const activityDisabled =
+                    v3PostCareMute ||
                     isSuppressed ||
                     actionLoading ||
                     v3CareBusy ||
@@ -6690,6 +8144,50 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
                           v3PendingAck === btn.key
                         )
                       : btnLockedByGameRules);
+                  if (v3ActivityAsShovel) {
+                    const shovelFill = v3SkillFillPct ?? v3DisplayPct;
+                    const shovelBusy =
+                      careClicked ||
+                      v3CareBusy ||
+                      actionLoading ||
+                      (btn.key === "sun" &&
+                        isV3CareSessionBlocking(game.v3Roots));
+                    return (
+                      <button
+                        key={`${btn.key}-shovel`}
+                        type="button"
+                        className={`action-btn-bank action-btn-bank--v3-reserve care-btn${
+                          careClicked ? " care-btn-clicked" : ""
+                        }`}
+                        data-care-shovel="true"
+                        data-care-activity={btn.key}
+                        style={activityChrome as React.CSSProperties}
+                        disabled={shovelBusy}
+                        onClick={
+                          shovelBusy
+                            ? undefined
+                            : () => {
+                                pressCareShovelRef.current();
+                              }
+                        }
+                      >
+                        {shovelFill > 0 && !careClicked ? (
+                          <div
+                            className="action-btn-fill"
+                            style={
+                              {
+                                height: `${shovelFill}%`,
+                                background: activityChrome["--ac-wash"],
+                              } as React.CSSProperties
+                            }
+                          />
+                        ) : null}
+                        <div className="action-btn-content">
+                          <Shovel size={16} strokeWidth={2.25} />
+                        </div>
+                      </button>
+                    );
+                  }
                   return (
                     <button
                       key={btn.key}
@@ -6703,8 +8201,12 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
                       style={
                         v3Themed ||
                         (!useV3 && !isSuppressed && !btnLockedByGameRules)
-                          ? ({ "--ac": btn.color } as React.CSSProperties)
-                          : undefined
+                          ? (activityChrome as React.CSSProperties)
+                          : v3Card
+                            ? ({
+                                "--ac-wash": activityChrome["--ac-wash"],
+                              } as React.CSSProperties)
+                            : undefined
                       }
                       onClick={
                         activitiesInteractionLocked || activityDisabled
@@ -6803,6 +8305,11 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
                             if (e.propertyName !== "height") return;
                             if (v3PendingAck !== btn.key) return;
                             if (btn.key !== lastCompletedActivityRef.current) return;
+                            if (
+                              !shouldAutoAckV3CareActivity(btn.key, tutorialDone)
+                            ) {
+                              return;
+                            }
                             void acknowledgeV3CareActivityOnce(btn.key);
                           }}
                         />
@@ -6814,7 +8321,7 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
                           icon
                         )}
                         {/* Seconds only after reserve accrues; 0 с → icon only.
-                            Metelka cleaning: icon-only frozen grey (no «N с»). */}
+                            Metelka cleaning: Care trio unmounted (Metelka only). */}
                         {v3Card &&
                         !excessCleaning &&
                         v3Card.reserveSeconds > 0 &&
@@ -6853,8 +8360,12 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
                     {([
                       { key: "water" as const, icon: <Droplets size={16} strokeWidth={2.25} /> },
                       { key: "sun" as const, icon: <Sun size={16} strokeWidth={2.25} /> },
-                      { key: "fertilizer" as const, icon: <FertilizerIcon size={16} className="fertilizer-icon-lg" filled={false} /> },
-                    ]).map((btn) => {
+                      { key: "fertilizer" as const, icon: fertilizerBtnIcon(16) },
+                    ]).filter((btn) =>
+                      v3VisibleActivityKinds(viewMode, tutorialDone).includes(
+                        btn.key,
+                      ),
+                    ).map((btn) => {
                       const ghostSeconds =
                         useV3 && game.v3Roots
                           ? Math.max(
@@ -6976,13 +8487,17 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
                         { key: "sun" as const, icon: <Sun size={16} strokeWidth={2.25} />, label: "Свет", color: V3_ACTIVITY_ACCENT_COLORS.sun, done: game.sun, pct: lightResultPct },
                         {
                           key: "fertilizer" as const,
-                          icon: <FertilizerIcon size={16} className="fertilizer-icon-lg" filled={false} />,
-                          label: "Удобрение",
+                          icon: fertilizerBtnIcon(16),
+                          label: v3ActivityButtonLabel("fertilizer", viewMode),
                           color: V3_ACTIVITY_ACCENT_COLORS.fertilizer,
                           done: game.fertilizer,
                           pct: fertilizerResultPct,
                         },
-                      ] as const).map((btn, btnIndex) => {
+                      ] as const).filter((btn) =>
+                        v3VisibleActivityKinds(viewMode, tutorialDone).includes(
+                          btn.key,
+                        ),
+                      ).map((btn, btnIndex) => {
                         const v3Completed =
                           useV3 &&
                           game.v3Roots?.careCycle?.activities?.[btn.key]
@@ -7045,7 +8560,7 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
                               (careDiverging
                                 ? { pointerEvents: "none" as const }
                                 : {
-                                    "--ac": btn.color,
+                                    ...v3ActivityChromeVars(btn.key),
                                     ...(showCompletionStage ||
                                     energyLocked ||
                                     careDone
@@ -7154,6 +8669,7 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
         </motion.div>
         </MotionConfig>
         </div>
+        </SessionActionsPortal>
         ) : null}
 
         {/*
@@ -7237,6 +8753,9 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
             </motion.div>
           )}
         </AnimatePresence>
+
+        <IsoGridOverlay />
+        <MountainDebugOverlay cameraX={fieldCameraX} cameraY={fieldCameraY} />
 
       </div>
 
@@ -7354,6 +8873,11 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
                   strokeWidth={2.25}
                   color={V3_ACTIVITY_ACCENT_COLORS.sun}
                 />
+              ) : warehouseGears ? (
+                <WarehouseGearIcon
+                  size={18}
+                  color={V3_ACTIVITY_ACCENT_COLORS.fertilizer}
+                />
               ) : (
                 <FertilizerIcon
                   size={18}
@@ -7393,6 +8917,7 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
             <FertilizerMatchGame
               key={`fert-${useV3 ? `v3-${v3MinigameDurationSec ?? 5}` : !tutorialDone ? "tut" : (v2Alloc?.fertilizer ?? v2Care.allocation.fertilizerSeconds ?? 15)}`}
               onComplete={(score, count) => handleMinigameComplete("fertilizer", score, count)}
+              gears={warehouseGears}
               bonusSeconds={
                 !tutorialDone || useV3 || ENABLE_ECONOMY_V2_CARE || v3CarePresetSeconds != null
                   ? 0
@@ -7466,13 +8991,13 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
               </div>
 
               <div className="xp-modal-tabs">
-                {(["days", "xp", "growth"] as const).map(tab => (
+                {(["days", "xp"] as const).map(tab => (
                   <button
                     key={tab}
                     className={`xp-modal-tab${lbTab === tab ? " xp-modal-tab-active" : ""}`}
                     onClick={() => setLbTab(tab)}
                   >
-                    {tab === "days" ? "Дней" : tab === "xp" ? "Опыта" : "Роста"}
+                    {tab === "days" ? "Дней" : "Опыта"}
                   </button>
                 ))}
               </div>
@@ -7483,9 +9008,7 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
                 <p className="xp-history-empty">Пока нет игроков</p>
               ) : (() => {
                 const sorted = [...leaderboard].sort((a, b) =>
-                  lbTab === "days"   ? b.loginDays - a.loginDays :
-                  lbTab === "growth" ? b.treeGrowthMM - a.treeGrowthMM :
-                                       b.xp - a.xp
+                  lbTab === "days" ? b.loginDays - a.loginDays : b.xp - a.xp
                 );
                 return (
                   <div className="xp-leaderboard-list">
@@ -7501,12 +9024,8 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
                         <div className="xp-lb-right">
                           {lbTab === "days" ? (
                             <span className="xp-lb-xp">{formatLbLoginDays(p.loginDays)}</span>
-                          ) : lbTab === "xp" ? (
-                            <>
-                              <span className="xp-lb-xp">{p.xp} оп.</span>
-                            </>
                           ) : (
-                            <span className="xp-lb-xp">{formatLbGrowth(p.treeGrowthMM)}</span>
+                            <span className="xp-lb-xp">{p.xp} оп.</span>
                           )}
                         </div>
                       </div>
@@ -7516,31 +9035,6 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
               })()}
             </motion.div>
           </motion.div>
-        )}
-      </AnimatePresence>
-
-      <AnimatePresence>
-        {showShop && (
-          <ShopModal
-            onClose={() => setShowShop(false)}
-            totalApples={totalApples}
-            purchasedItems={purchasedItems}
-            onPurchase={(_, newApples, newItems) => {
-              setTotalApples(newApples);
-              setPurchasedItems(newItems);
-              // Keep game state in sync — poll uses Math.max(local, server) and
-              // would restore pre-purchase apples if only the badge was updated.
-              const cur = stateRef.current;
-              commitState({
-                ...cur,
-                game: {
-                  ...cur.game,
-                  totalApples: newApples,
-                  purchasedItems: newItems,
-                },
-              });
-            }}
-          />
         )}
       </AnimatePresence>
 
@@ -7627,13 +9121,18 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
               <div className="xp-level-achievements">
                 <h4 className="xp-level-achievements-title">🏅 Достижения</h4>
                 <AchievementsPanel
-                  onApplesClaimed={(newTotal) => {
-                    setTotalApples(newTotal);
+                  warehouseUsed={warehouse.used}
+                  warehouseCapacity={warehouse.capacity}
+                  onClaimed={(result) => {
                     const cur = stateRef.current;
-                    commitState({
-                      ...cur,
-                      game: { ...cur.game, totalApples: newTotal },
-                    });
+                    const next = result.warehouse
+                      ? applyWarehouseToState(cur, result.warehouse)
+                      : {
+                          ...cur,
+                          game: { ...cur.game, totalApples: result.totalApples },
+                        };
+                    commitState(next);
+                    setTotalApples(result.totalApples);
                     checkPendingAchievements();
                   }}
                 />
@@ -7644,67 +9143,20 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
       </AnimatePresence>
       <AnimatePresence>
         {showTreeInfo && (
-          <motion.div
-            className="help-overlay"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.2 }}
-            onClick={() => setShowTreeInfo(false)}
-          >
-            <motion.div
-              className="help-modal"
-              initial={{ y: 32, opacity: 0 }}
-              animate={{ y: 0, opacity: 1 }}
-              exit={{ y: 32, opacity: 0 }}
-              transition={{ duration: 0.22 }}
-              onClick={e => e.stopPropagation()}
-            >
-              <div className="help-modal-header">
-                <h3 className="help-modal-title">🌳 Стадии роста дерева</h3>
-                <button className="help-modal-close" onClick={() => setShowTreeInfo(false)}>
-                  <X size={18} />
-                </button>
-              </div>
-
-              <div className="tree-stages-list">
-                {TREE_STAGE_DATA.map((stage, i) => {
-                  const isCurrent = getTreeStage(displayGrowthMM) === i;
-                  const nextFrom = TREE_STAGE_DATA[i + 1]?.from ?? null;
-                  const isDone = nextFrom !== null && displayGrowthMM >= nextFrom;
-                  const hasProgress = isCurrent && nextFrom !== null;
-                  const progressPct = hasProgress
-                    ? Math.min(100, ((displayGrowthMM - stage.from) / (nextFrom - stage.from)) * 100)
-                    : 0;
-                  return (
-                    <div key={i} className={`tree-stage-row${isCurrent ? " tree-stage-row-current" : ""}${!isCurrent && isDone ? " tree-stage-row-done" : ""}`}>
-                      <span className="tree-stage-emoji">{stage.emoji}</span>
-                      <div className="tree-stage-info">
-                        <p className="tree-stage-name">{TREE_STAGE_NAMES[i]}</p>
-                        <p className="tree-stage-range">
-                          {stage.fromFmt}{stage.toFmt ? ` — ${stage.toFmt}` : " и выше"}
-                        </p>
-                        {hasProgress && (
-                          <div className="tree-stage-progress-wrap">
-                            <div
-                              className="tree-stage-progress-bar"
-                              style={{ width: `${progressPct.toFixed(1)}%` }}
-                            />
-                          </div>
-                        )}
-                      </div>
-                      {isCurrent && <span className="tree-stage-badge">Сейчас</span>}
-                      {!isCurrent && isDone && <span className="tree-stage-badge tree-stage-badge-done">✓</span>}
-                    </div>
-                  );
-                })}
-              </div>
-            </motion.div>
-          </motion.div>
+          <FarmStagesHelpModal
+            treeGrowthMm={game.treeGrowthMM ?? displayGrowthMM}
+            warehouseCapacity={warehouse.capacity}
+            factoryLifetimeJuice={factory.lifetimeJuice}
+            initialTab={farmStagesHelpInitialTab(viewMode)}
+            onClose={() => setShowTreeInfo(false)}
+          />
         )}
 
         {showFlaskIncomeHelp && (
-          <FlaskIncomeHelpModal onClose={() => setShowFlaskIncomeHelp(false)} />
+          <FlaskIncomeHelpModal
+            initialTab={flaskIncomeHelpTab}
+            onClose={() => setShowFlaskIncomeHelp(false)}
+          />
         )}
 
         {showVaultCapitalHelp && (

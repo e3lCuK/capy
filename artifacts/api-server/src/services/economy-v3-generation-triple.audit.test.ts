@@ -260,6 +260,18 @@ describe("AUDIT sequential transferEconomyV3Root (mocked DB)", () => {
         if (text === "BEGIN" || text === "COMMIT" || text === "ROLLBACK") {
           return { rows: [] };
         }
+        if (String(text).includes("FROM accounts")) {
+          return {
+            rows: [{
+              vault_balance: "0",
+              active_balance: "100000",
+              storage_capital: "100000",
+              juice_capital: "100000",
+              cleaner_capital: "0",
+              active_earned: "0",
+            }],
+          };
+        }
         if (String(text).includes("SELECT active_balance")) {
           return { rows: [{ active_balance: "100000" }] };
         }

@@ -1,18 +1,19 @@
 /**
- * Permanent vault (safe) under the level badge.
+ * Permanent vault (safe) on the play field, in front of the tree.
  * Holds starting capital until the tutorial drag-to-chest transfer.
- * Palette matches capital flask / capital sum (#c9920a on cream).
+ * Field art: isometric raster; HUD / help still use VaultSafeIcon.
  */
 
 import { useRef, useState } from "react";
 import { motion } from "framer-motion";
+import vaultFieldUrl from "@/assets/vault-field.png";
+import { vaultFieldArtImageStyle } from "@/lib/vaultFieldArt";
 
 /** Same gold as flask rim / capital face. */
 const FLASK_GOLD = "#c9920a";
 /** Same rim weight as LevelWidget diamond outline. */
 const SW = 1.05;
 const SHELL = "rgba(255, 248, 236, 0.92)";
-const FILL_WASH = "rgba(201, 146, 10, 0.42)";
 
 type Props = {
   /** Capital still in the vault (not yet in play). */
@@ -28,8 +29,8 @@ type Props = {
   onDragActiveChange?: (active: boolean) => void;
   /** Called when drag ends over the chest clasp (or miss — still transfer). */
   onTransfer?: () => void;
-  /** Opens capital help — the safe itself is the button (hidden while dragging). */
-  onHelpClick?: () => void;
+  /** Opens the vault field mode (capital map). Hidden while dragging. */
+  onClick?: () => void;
 };
 
 /** Compact amounts — 100000 → "100к". */
@@ -53,89 +54,83 @@ export function formatVaultChestLabel(
 }
 
 /**
- * Classic gold safe — outer rim open at bottom; inner frame stays closed.
- * viewBox is cropped flush to the painted shell (+ half stroke) so the
- * caption gap matches «УРОВЕНЬ» under the diamond tip (no empty SVG pad).
+ * Outline safe — same silhouette as the field vault (body, dial, handle, feet).
+ * Lucide stroke language for the vault cloud cell and the help button.
  */
-function VaultSafeSvg({ width = 56, height = 45 }: { width?: number; height?: number }) {
-  // Cream shell ends at the outer-rim tips (flat cut) — no white lip below.
-  const outerShell = [
-    "M 14 12",
-    "H 42",
-    "Q 48 12 48 18",
-    "V 40",
-    "Q 48 44 46.2 44.2",
-    "H 9.8",
-    "Q 8 44 8 40",
-    "V 18",
-    "Q 8 12 14 12",
-    "Z",
-  ].join(" ");
-  // Stroke follows the same outline but stays open across the flat cut.
-  const outerRim = [
-    "M 9.8 44.2",
-    "Q 8 44 8 40",
-    "V 18",
-    "Q 8 12 14 12",
-    "H 42",
-    "Q 48 12 48 18",
-    "V 40",
-    "Q 48 44 46.2 44.2",
-  ].join(" ");
-
+export function VaultSafeIcon({
+  size = 16,
+  strokeWidth = 2.25,
+}: {
+  size?: number;
+  strokeWidth?: number;
+}) {
   return (
     <svg
-      className="vault-badge-svg"
-      width={width}
-      height={height}
-      // Shell 8..48 × 12..44.2 + ~0.5 stroke → flush crop (was 6 10 44 36).
-      viewBox="7.5 11.5 41 33.3"
-      preserveAspectRatio="xMidYMid meet"
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
       fill="none"
-      xmlns="http://www.w3.org/2000/svg"
       aria-hidden="true"
+      data-vault-safe-icon="true"
+      style={{ display: "block", overflow: "visible" }}
     >
-      <g className="vault-safe-body">
-        <path d={outerShell} fill={SHELL} />
-        <rect
-          x="12"
-          y="16"
-          width="32"
-          height="26"
-          rx="4"
-          fill={FILL_WASH}
-          stroke={FLASK_GOLD}
-          strokeWidth={SW}
-          vectorEffect="non-scaling-stroke"
-        />
-        <path
-          d={outerRim}
-          stroke={FLASK_GOLD}
-          strokeWidth={SW}
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          vectorEffect="non-scaling-stroke"
-        />
-        {/* Dial */}
-        <circle
-          cx="28"
-          cy="29"
-          r="7.5"
-          fill={SHELL}
-          stroke={FLASK_GOLD}
-          strokeWidth={SW}
-          vectorEffect="non-scaling-stroke"
-        />
-        <circle cx="28" cy="29" r="2.2" fill={FLASK_GOLD} />
-        <path
-          d="M28 22.5v3.2M28 32.3v3.2M21.5 29h3.2M31.3 29h3.2"
-          stroke={FLASK_GOLD}
-          strokeWidth={SW}
-          strokeLinecap="round"
-          vectorEffect="non-scaling-stroke"
-        />
-      </g>
+      <rect
+        x="3.5"
+        y="4"
+        width="17"
+        height="13.5"
+        rx="2"
+        stroke="currentColor"
+        strokeWidth={strokeWidth}
+        strokeLinejoin="round"
+      />
+      <circle
+        cx="9.4"
+        cy="10.8"
+        r="3.1"
+        stroke="currentColor"
+        strokeWidth={strokeWidth}
+      />
+      <circle cx="9.4" cy="10.8" r="0.85" fill="currentColor" />
+      <circle
+        cx="16.1"
+        cy="10.8"
+        r="2.15"
+        stroke="currentColor"
+        strokeWidth={strokeWidth}
+      />
+      <path
+        d="M16.1 8.3v5"
+        stroke="currentColor"
+        strokeWidth={strokeWidth}
+        strokeLinecap="round"
+      />
+      <path
+        d="M6.4 17.5v2.2"
+        stroke="currentColor"
+        strokeWidth={strokeWidth}
+        strokeLinecap="round"
+      />
+      <path
+        d="M17.6 17.5v2.2"
+        stroke="currentColor"
+        strokeWidth={strokeWidth}
+        strokeLinecap="round"
+      />
     </svg>
+  );
+}
+
+function VaultFieldArt() {
+  return (
+    <img
+      className="vault-field-art"
+      src={vaultFieldUrl}
+      alt=""
+      draggable={false}
+      aria-hidden="true"
+      style={vaultFieldArtImageStyle()}
+    />
   );
 }
 
@@ -177,51 +172,37 @@ export default function VaultWidget({
   dragEnabled = false,
   onDragActiveChange,
   onTransfer,
-  onHelpClick,
+  onClick,
 }: Props) {
   const [dragging, setDragging] = useState(false);
   const dragLockRef = useRef(false);
   const lastPointRef = useRef<{ x: number; y: number } | null>(null);
   const unused = Math.max(0, Number(vaultBalance) || 0);
   const total = Math.max(unused, Number(totalCapital) || 0);
-  const label = formatVaultChestLabel(unused, total);
   const canDrag = dragEnabled && unused > 0 && !!onTransfer;
-  const canOpenHelp = !!onHelpClick && !canDrag;
+  const canOpen = !!onClick && !canDrag;
 
-  const badge = (
-    <>
-      <VaultSafeSvg width={56} height={45} />
-      {/* Same type as apple / mm field captions (--v3-flask-*). */}
-      <span
-        className="field-caption-value vault-badge-amount"
-        data-vault-amount="true"
-        data-vault-chest-label={label}
-        aria-hidden="true"
-      >
-        {label}
-      </span>
-    </>
-  );
+  const badge = <VaultFieldArt />;
 
   return (
     <div
       className={`vault-badge-wrap${canDrag ? " vault-badge-wrap--draggable" : ""}${
         dragging ? " vault-badge-wrap--dragging" : ""
-      }${canOpenHelp ? " vault-badge-wrap--help" : ""}`}
+      }${canOpen ? " vault-badge-wrap--open" : ""}`}
       data-vault-widget="true"
       data-vault-drag-enabled={canDrag ? "true" : "false"}
     >
-      {canOpenHelp ? (
+      {canOpen ? (
         <button
           type="button"
-          className="vault-badge vault-badge--help"
-          data-testid="vault-capital-help"
+          className="vault-badge vault-badge--open"
+          data-testid="vault-open"
           aria-label="Сейф"
-          title={`Не в игре ${formatVaultAmount(unused)} / всего ${formatVaultAmount(total)}`}
+          title="Распределение капитала"
           onClick={(e) => {
             e.preventDefault();
             e.stopPropagation();
-            onHelpClick?.();
+            onClick?.();
           }}
         >
           {badge}

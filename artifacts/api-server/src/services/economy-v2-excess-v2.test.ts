@@ -735,6 +735,25 @@ describe("economy-v2-excess version=2", () => {
     expect(state.game.player_xp).toBe(100);
   });
 
+  it("10b. finish with paid seconds but missing t_excess still writes Metelka money", async () => {
+    state.game = activeV2({
+      player_xp: 100,
+      v2_excess_session_source_seconds: 10,
+      v2_excess_session_source_elapsed_ms: 0,
+      v2_excess_seconds: 10,
+      v2_excess_elapsed_ms: 0,
+      v2_excess_session_base_income: 0,
+      v2_excess_session_cleared_web_ids: Array.from(
+        { length: 12 },
+        (_, i) => `web-${i}`,
+      ),
+    });
+    const r = await finishEconomyV2ExcessSession(USER, NOW + 100);
+    expect(r.metelkaPendingReward?.active).toBe(true);
+    expect(Number(r.metelkaPendingReward?.totalAmount)).toBeGreaterThan(0);
+    expect(r.moneyGained).toBe(0);
+  });
+
   it("11. finish after partial whites: full base, 75% D_excess at skill 0.5, skill XP", async () => {
     state.game = activeV2({
       player_xp: 88,

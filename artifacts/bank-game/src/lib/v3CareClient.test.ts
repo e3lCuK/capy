@@ -13,6 +13,8 @@ import {
   isV3RootCollectionIncomplete,
   minigameScoreToV3Skill,
   coerceMinigameSkillScore,
+  computeV3ActivityXp,
+  resolveV3ProductionActivityXp,
   resolveV3CareRecovery,
   resolveV3CareStartPresetSeconds,
   ROOTS_COLLECTION_INCOMPLETE_HINT,
@@ -136,6 +138,47 @@ function baseV3(
   return snap;
 }
 
+describe("computeV3ActivityXp / resolveV3ProductionActivityXp", () => {
+  it("matches server formula (T=10 skill 1 → 40)", () => {
+    expect(computeV3ActivityXp(10, 1)).toBe(40);
+    expect(computeV3ActivityXp(10, 0.5)).toBe(20);
+    expect(computeV3ActivityXp(5, 1)).toBe(20);
+    expect(computeV3ActivityXp(5, 0)).toBe(0);
+  });
+
+  it("reads live session skill, then journal; sun is 0", () => {
+    const snap = baseV3({
+      careSession: {
+        active: false,
+        activity: "fertilizer",
+        presetSeconds: 10,
+        startedAt: "2026-07-23T10:00:00.000Z",
+        finishedAt: "2026-07-23T10:00:12.000Z",
+        status: "completed",
+        skill: 0.8,
+      },
+      careCycle: {
+        ...baseV3().careCycle,
+        activities: {
+          ...baseV3().careCycle.activities,
+          fertilizer: { completed: true, presetSeconds: 10, skill: 0.8 },
+        },
+      },
+    });
+    expect(
+      resolveV3ProductionActivityXp({ activity: "fertilizer", v3Roots: snap }),
+    ).toBe(32);
+    expect(
+      resolveV3ProductionActivityXp({ activity: "sun", v3Roots: snap }),
+    ).toBe(0);
+    expect(pageSrc).toContain("resolveV3ProductionActivityXp");
+    expect(pageSrc).not.toMatch(
+      /productionPayoutRef\.current = \{\s*xp:\s*0,/,
+    );
+    expect(pageSrc).toContain("live.xp > 0");
+  });
+});
+
 describe("minigameScoreToV3Skill", () => {
   it("maps 0…100 score to skill 0…1", () => {
     expect(minigameScoreToV3Skill(0)).toBe(0);
@@ -160,18 +203,19 @@ describe("minigameScoreToV3Skill", () => {
 });
 
 describe("resolveV3CareStartPresetSeconds / canStart", () => {
-  it("GamePage locks live Care until root transfer trio completes", () => {
-    expect(pageSrc).toContain("isV3RootCollectionIncomplete");
-    expect(pageSrc).toContain("rootsCollectionLocked");
+  it("GamePage allows Care after any single root collect", () => {
+    expect(pageSrc).toContain("keepV3ActivityRowForShovel");
+    expect(pageSrc).toContain("shouldRenderV3SunAsShovel");
+    expect(pageSrc).toContain("shouldRenderV3ActivityAsShovel");
+    expect(pageSrc).toContain("shouldAutoAckV3CareActivity");
+    expect(pageSrc).not.toContain("rootsCollectionLocked");
     expect(pageSrc).toContain("activitiesInteractionLocked");
     expect(pageSrc).toContain("ROOTS_COLLECTION_INCOMPLETE_HINT");
-    // Accent theming matches live rootsCollectionLocked (not greyed by tutorial).
     expect(pageSrc).toMatch(
       /isV3ActivityButtonVisuallyLocked\(\s*v3Card,\s*false\s*\)/,
     );
-    expect(pageSrc).toMatch(
-      /v3Themed\s*=\s*\n?\s*useV3\s*&&\s*shouldThemeV3ActivityButton\(v3Card\)/,
-    );
+    expect(pageSrc).toContain("v3PostCareMute");
+    expect(pageSrc).toContain("shouldThemeV3ActivityButton(v3Card)");
   });
 
   it("uses server maxPresetSeconds — not a local invention", () => {
@@ -219,7 +263,7 @@ describe("resolveV3CareStartPresetSeconds / canStart", () => {
     ).toBe(false);
   });
 
-  it("mid transfer-trio blocks Care even with playable reserve", () => {
+  it("mid transfer-trio does not block Care when that reserve is playable", () => {
     const mid = baseV3({
       reserves: {
         water: { seconds: 5, capacitySeconds: 20, playable: true },
@@ -242,7 +286,7 @@ describe("resolveV3CareStartPresetSeconds / canStart", () => {
     expect(isV3RootCollectionIncomplete(mid)).toBe(true);
     expect(
       canStartV3CareActivity({ activity: "water", v3Roots: mid, busy: false }),
-    ).toBe(false);
+    ).toBe(true);
     expect(formatV3CareError({
       status: 409,
       code: "roots_collection_incomplete",
@@ -267,7 +311,7 @@ describe("resolveV3CareStartPresetSeconds / canStart", () => {
     ).toBe(true);
   });
 
-  it("busy / active session / completed cycle activity blocks start", () => {
+  it("busy / active session / completed sun cycle activity blocks start", () => {
     const active = baseV3({
       careSession: {
         active: true,
@@ -293,7 +337,7 @@ describe("resolveV3CareStartPresetSeconds / canStart", () => {
         ...baseV3().careCycle,
         activities: {
           water: { completed: true, presetSeconds: 5, skill: 0.5 },
-          sun: { completed: false, presetSeconds: null, skill: null },
+          sun: { completed: true, presetSeconds: 5, skill: 0.5 },
           fertilizer: { completed: false, presetSeconds: null, skill: null },
         },
       },
@@ -304,17 +348,17 @@ describe("resolveV3CareStartPresetSeconds / canStart", () => {
         v3Roots: done,
         busy: false,
       }),
-    ).toBe(false);
+    ).toBe(true);
     expect(
       canStartV3CareActivity({
         activity: "sun",
         v3Roots: done,
         busy: false,
       }),
-    ).toBe(true);
+    ).toBe(false);
   });
 
-  it("careBlockedByMetelka: excessAvailable / careLocked block Care start", () => {
+  it("careBlockedByMetelka: only an active Metelka session blocks Care", () => {
     const snap = baseV3();
     expect(careBlockedByMetelka({ v3Roots: snap })).toBe(false);
     expect(
@@ -340,14 +384,6 @@ describe("resolveV3CareStartPresetSeconds / canStart", () => {
         } as any,
         v3Roots: snap,
       }),
-    ).toBe(true);
-    expect(
-      canStartV3CareActivity({
-        activity: "water",
-        v3Roots: snap,
-        excess: { excessAvailable: true, session: { active: false } } as any,
-        busy: false,
-      }),
     ).toBe(false);
 
     const locked = baseV3({
@@ -368,6 +404,37 @@ describe("resolveV3CareStartPresetSeconds / canStart", () => {
         busy: false,
       }),
     ).toBe(false);
+  });
+
+  it("post-tutorial factory water needs 3 warehouse apples; tutorial does not", () => {
+    const ok = baseV3();
+    expect(
+      canStartV3CareActivity({
+        activity: "water",
+        v3Roots: ok,
+        busy: false,
+        tutorialDone: true,
+        warehouseApples: 0,
+      }),
+    ).toBe(false);
+    expect(
+      canStartV3CareActivity({
+        activity: "water",
+        v3Roots: ok,
+        busy: false,
+        tutorialDone: true,
+        warehouseApples: 3,
+      }),
+    ).toBe(true);
+    expect(
+      canStartV3CareActivity({
+        activity: "water",
+        v3Roots: ok,
+        busy: false,
+        tutorialDone: false,
+        warehouseApples: 0,
+      }),
+    ).toBe(true);
   });
 
   it("pending Metelka coin alone does not block Care", () => {

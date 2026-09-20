@@ -21,7 +21,7 @@ const TONE = {
   grey: {
     rim: "#8a847c",
     fill: "rgba(138, 132, 124, 0.42)",
-    shell: "#f3f1ee",
+    shell: "#fff8ec",
   },
 } as const;
 

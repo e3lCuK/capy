@@ -20,13 +20,18 @@ describe("apple counter sync (Care reward wave)", () => {
     );
   });
 
-  it("manual red apple credit commits state.game.totalApples", () => {
+  it("live red apple sprites do not change server/client apple balance", () => {
     expect(pageSrc).toContain("applesCreditedThisWaveRef.current += 1");
     expect(pageSrc).toContain("applesCreditedThisWaveRef.current < redsInWave");
-    // Live red path mirrors tutorial: badge + stateRef stay aligned.
-    expect(pageSrc).toMatch(
-      /applesCreditedThisWaveRef\.current \+= 1;\s*setTotalApples\(nextApples\);\s*commitState\(\{[\s\S]*?totalApples: nextApples/,
-    );
+    const liveClick =
+      pageSrc.match(
+        /Income only — apples were already credited on sun claim[\s\S]*?if \(next\.length === appleCountRef\.current\)/,
+      )?.[0] ?? "";
+    expect(liveClick).not.toContain("setTotalApples(nextApples)");
+    expect(liveClick).not.toContain("totalApples: nextApples");
+    expect(pageSrc).toContain("setTotalApples(claimed.totalApples)");
+    expect(pageSrc).toContain("applesFromV3CareScores");
+    expect(pageSrc).toContain("resolveCareAppleSpriteCount");
   });
 
   it("handleClaimAll reconciles absolute totalApples from server", () => {
@@ -37,7 +42,10 @@ describe("apple counter sync (Care reward wave)", () => {
     expect(claim).toContain("result.totalApples");
     expect(claim).toContain("totalApples: claimedApples");
     expect(claim).toContain("setTotalApples(claimedApples)");
-    // Coin / claimAll must not accrue tree mm (that is growth-timer Step 5 only).
+    expect(claim).toContain("applyObjectIncomeToFarmCapital");
+    expect(claim).not.toContain("applyVaultIncomeToFarmCapital");
+    expect(claim).not.toContain("(cur.balances.vaultBalance ?? 0) + total");
+    // Coin / claimAll must not accrue tree mm (that is +мм accrual only).
     expect(claim).not.toContain("treeGrowthMM:");
     expect(claim).not.toContain("treeGrowthRemainder:");
   });
@@ -49,7 +57,7 @@ describe("apple counter sync (Care reward wave)", () => {
       )?.[0] ?? "";
     expect(fn).toContain("creditRemainingApples");
     expect(fn).toContain("redsToCredit");
-    expect(fn).toContain("void handleClaimAll(redsInWave)");
+    expect(fn).toContain("void handleClaimAll(0)");
     // Coin path must not always credit remaining reds.
     expect(fn).toMatch(
       /const creditRemainingApples = opts\?\.creditRemainingApples === true/,

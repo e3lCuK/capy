@@ -55,7 +55,126 @@ const SYNTHETIC_CLOCK_SLACK_MS = 60_000;
  */
 export const METELKA_CLIENT_ELAPSED_LAG_SLACK_MS = 3000;
 
-let state: MetelkaFinancialLiveState = INITIAL;
+/**
+ * Survive F5 and a closed browser. sessionStorage died when the player left
+ * and the server was off — grey flask then rejected the settle catch-up
+ * (>1.5s) as a dump and stayed on the leftover 12:00.
+ */
+export const METELKA_FINANCIAL_LIVE_STORAGE_KEY =
+  "rostok.v3.metelkaFinancialLive";
+
+const MAX_STORED_AGE_MS = 24 * 3600 * 1000;
+
+let memoryLive: MetelkaFinancialLiveState | null = null;
+/** First minting sample after load/reload may adopt server offline catch-up. */
+let pendingBootServerAdopt = true;
+
+function readKey(store: Storage | undefined): string | null {
+  if (!store) return null;
+  try {
+    return store.getItem(METELKA_FINANCIAL_LIVE_STORAGE_KEY);
+  } catch {
+    return null;
+  }
+}
+
+function writeKey(store: Storage | undefined, raw: string): void {
+  if (!store) return;
+  try {
+    store.setItem(METELKA_FINANCIAL_LIVE_STORAGE_KEY, raw);
+  } catch {
+    /* private mode / quota */
+  }
+}
+
+function removeKey(store: Storage | undefined): void {
+  if (!store) return;
+  try {
+    store.removeItem(METELKA_FINANCIAL_LIVE_STORAGE_KEY);
+  } catch {
+    /* ignore */
+  }
+}
+
+function localStore(): Storage | undefined {
+  return typeof localStorage === "undefined" ? undefined : localStorage;
+}
+
+function sessionStore(): Storage | undefined {
+  return typeof sessionStorage === "undefined" ? undefined : sessionStorage;
+}
+
+function readLiveStorage(): string | null {
+  return readKey(localStore()) ?? readKey(sessionStore());
+}
+
+function writeLiveStorage(raw: string): void {
+  writeKey(localStore(), raw);
+  writeKey(sessionStore(), raw);
+}
+
+function removeLiveStorage(): void {
+  removeKey(localStore());
+  removeKey(sessionStore());
+}
+
+function persistLiveState(next: MetelkaFinancialLiveState): void {
+  memoryLive = {
+    baseElapsedMs: Math.max(0, Math.trunc(next.baseElapsedMs)),
+    baseAtMs: Math.max(0, Math.trunc(next.baseAtMs)),
+    minting: next.minting === true,
+  };
+  writeLiveStorage(JSON.stringify(memoryLive));
+}
+
+function parseStoredLive(
+  raw: unknown,
+  nowMs: number,
+): MetelkaFinancialLiveState | null {
+  if (!raw || typeof raw !== "object") return null;
+  const o = raw as Partial<MetelkaFinancialLiveState>;
+  const baseElapsedMs = Number(o.baseElapsedMs);
+  const baseAtMs = Number(o.baseAtMs);
+  if (!Number.isFinite(baseElapsedMs) || baseElapsedMs < 0) return null;
+  if (!Number.isFinite(baseAtMs) || baseAtMs < 0) return null;
+  if (baseAtMs > nowMs + 5_000) return null;
+  if (baseAtMs > 0 && nowMs - baseAtMs > MAX_STORED_AGE_MS) return null;
+  const minting = o.minting === true;
+  let elapsed = Math.max(0, Math.trunc(baseElapsedMs));
+  if (minting && baseAtMs > 0) {
+    elapsed += Math.min(MAX_STORED_AGE_MS, Math.max(0, nowMs - baseAtMs));
+  }
+  return {
+    baseElapsedMs: elapsed,
+    baseAtMs: Math.trunc(nowMs),
+    minting,
+  };
+}
+
+function hydrateLiveFromStorage(nowMs: number): MetelkaFinancialLiveState {
+  let parsed: unknown = memoryLive;
+  const raw = readLiveStorage();
+  if (raw) {
+    try {
+      parsed = JSON.parse(raw);
+    } catch {
+      parsed = memoryLive;
+    }
+  }
+  return parseStoredLive(parsed, nowMs) ?? { ...INITIAL };
+}
+
+function commitLiveState(next: MetelkaFinancialLiveState): void {
+  state = next;
+  persistLiveState(next);
+}
+
+function clearLiveStorage(): void {
+  memoryLive = null;
+  removeLiveStorage();
+}
+
+let state: MetelkaFinancialLiveState = hydrateLiveFromStorage(Date.now());
 
 function resolveWallMs(nowMs: number): number {
   const wall = Date.now();
@@ -77,11 +196,26 @@ function projectFromBase(now: number): number {
 
 /** Test / remount / debug wipe helper. */
 export function resetMetelkaFinancialLive(nowMs: number = Date.now()): void {
+  clearLiveStorage();
   state = INITIAL;
   coldStartFromZero = true;
+  pendingBootServerAdopt = true;
   const base =
     Number.isFinite(nowMs) && nowMs >= 0 ? Math.trunc(nowMs) : Date.now();
   pinFromZeroUntilMs = base + PIN_AFTER_WIPE_MS;
+}
+
+/**
+ * Simulate a full page reload: drop in-memory pin, restore sessionStorage clock.
+ * @internal tests
+ */
+export function reloadMetelkaFinancialLive(nowMs: number = Date.now()): void {
+  coldStartFromZero = false;
+  pinFromZeroUntilMs = 0;
+  pendingBootServerAdopt = true;
+  const now =
+    Number.isFinite(nowMs) && nowMs >= 0 ? Math.trunc(nowMs) : Date.now();
+  commitLiveState(hydrateLiveFromStorage(now));
 }
 
 /**
@@ -92,6 +226,11 @@ export function resetMetelkaFinancialLive(nowMs: number = Date.now()): void {
 export function freezeMetelkaFinancialLive(
   nowMs: number = Date.now(),
 ): number {
+  // Virgin module (F5 before GET): do not pin 0. GamePage freezes while
+  // financialMintingLive is still false; that must not discard server elapsed.
+  if (state.baseAtMs <= 0 && !state.minting && !(state.baseElapsedMs > 0)) {
+    return 0;
+  }
   const now = resolveWallMs(
     Number.isFinite(nowMs) && nowMs > 0 ? Math.trunc(nowMs) : Date.now(),
   );
@@ -104,11 +243,11 @@ export function freezeMetelkaFinancialLive(
     frozen = Math.max(frozen, state.baseElapsedMs + catchUp);
   }
   coldStartFromZero = false;
-  state = {
+  commitLiveState({
     baseElapsedMs: frozen,
     baseAtMs: now,
     minting: false,
-  };
+  });
   return frozen;
 }
 
@@ -133,11 +272,11 @@ export function adoptMetelkaFinancialLiveMs(
     Math.max(0, state.baseElapsedMs),
   );
   const next = opts?.force === true ? incoming : Math.max(incoming, current);
-  state = {
+  commitLiveState({
     baseElapsedMs: next,
     baseAtMs: now,
     minting: minting === true,
-  };
+  });
   return next;
 }
 
@@ -177,11 +316,11 @@ export function readMetelkaFinancialLiveMs(input: {
         frozen = server;
       }
     }
-    state = {
+    commitLiveState({
       baseElapsedMs: frozen,
       baseAtMs: now,
       minting: false,
-    };
+    });
     if (!pinned) coldStartFromZero = false;
     return frozen;
   }
@@ -189,40 +328,50 @@ export function readMetelkaFinancialLiveMs(input: {
   // Explicit wipe only — do NOT treat minting resume after Care as cold start.
   if (coldStartFromZero || state.baseAtMs <= 0) {
     coldStartFromZero = false;
+    pendingBootServerAdopt = false;
     const base = pinned ? 0 : server;
-    state = {
+    commitLiveState({
       baseElapsedMs: base,
       baseAtMs: now,
       minting: true,
-    };
+    });
     return base;
   }
 
   // Resume after Care pause: keep frozen base, never restart from server=0.
-  // Also never absorb a multi-minute dump from fill/settle into the live clock.
+  // Also never absorb a multi-minute dump from fill/settle into the live clock
+  // — except the first sample after load, which is offline catch-up (server
+  // was off; leftover frozen clock must not hide hours of Excess).
   if (!state.minting) {
     let base = pinned ? 0 : Math.max(state.baseElapsedMs, server);
-    if (!pinned && server > state.baseElapsedMs + PIN_SERVER_JUMP_MS) {
+    const bootAdopt = pendingBootServerAdopt && !pinned;
+    pendingBootServerAdopt = false;
+    if (
+      !pinned &&
+      !bootAdopt &&
+      server > state.baseElapsedMs + PIN_SERVER_JUMP_MS
+    ) {
       base = state.baseElapsedMs;
     }
-    state = {
+    commitLiveState({
       baseElapsedMs: base,
       baseAtMs: now,
       minting: true,
-    };
+    });
     return base;
   }
 
+  pendingBootServerAdopt = false;
   const projected = projectFromBase(now);
 
   if (pinned) {
     // During pin: climb from 0 only — never adopt settle dumps (even +1–3s).
     // Still advance base so a later freeze keeps the live projection.
-    state = {
+    commitLiveState({
       baseElapsedMs: projected,
       baseAtMs: now,
       minting: true,
-    };
+    });
     return projected;
   }
 
@@ -231,29 +380,29 @@ export function readMetelkaFinancialLiveMs(input: {
   // from ~0–1s straight to 3s / 9s / hours.
   if (server >= projected) {
     if (server > projected + PIN_SERVER_JUMP_MS) {
-      state = {
+      commitLiveState({
         baseElapsedMs: projected,
         baseAtMs: now,
         minting: true,
-      };
+      });
       return projected;
     }
-    state = {
+    commitLiveState({
       baseElapsedMs: server,
       baseAtMs: now,
       minting: true,
-    };
+    });
     return server;
   }
 
   // Transfer / poll reset generation anchor but left stale serverElapsed —
   // keep projecting so the readout never rolls back. Advance base each tick
   // so freeze/fill cannot lose live time or dump idle gaps.
-  state = {
+  commitLiveState({
     baseElapsedMs: projected,
     baseAtMs: now,
     minting: true,
-  };
+  });
   return projected;
 }
 

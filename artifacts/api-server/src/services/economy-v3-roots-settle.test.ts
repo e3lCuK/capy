@@ -25,6 +25,15 @@ import { V2_SECONDS_PER_ENERGY_AT_REFERENCE } from "./economy-v2";
 const NOW = 1_700_000_000_000;
 const T = V2_SECONDS_PER_ENERGY_AT_REFERENCE;
 
+const FARM_ROW_100K = {
+  vault_balance: "0",
+  active_balance: "100000",
+  storage_capital: "100000",
+  juice_capital: "100000",
+  cleaner_capital: "0",
+  active_earned: "0",
+};
+
 describe("settleAndPersistEconomyV3Roots", () => {
   const prevFlag = process.env.ENABLE_ECONOMY_V3_ROOTS;
 
@@ -79,6 +88,9 @@ describe("settleAndPersistEconomyV3Roots", () => {
       if (text === "BEGIN" || text === "COMMIT" || text === "ROLLBACK") {
         return { rows: [] };
       }
+      if (String(text).includes("FROM accounts")) {
+        return { rows: [{ ...FARM_ROW_100K }] };
+      }
       if (String(text).includes("SELECT active_balance")) {
         return { rows: [{ active_balance: "100000" }] };
       }
@@ -127,7 +139,7 @@ describe("settleAndPersistEconomyV3Roots", () => {
     expect(third?.generationRrCursor).toBe(2);
   });
 
-  it("auto-transfer at deadline; second settle is idempotent", async () => {
+  it("insurance deadline thaws freeze without collecting remaining cell energy", async () => {
     process.env.ENABLE_ECONOMY_V3_ROOTS = "true";
     const frozenAt = NOW - 60_000;
     const deadline = frozenAt + 60_000;
@@ -155,6 +167,9 @@ describe("settleAndPersistEconomyV3Roots", () => {
       if (text === "BEGIN" || text === "COMMIT" || text === "ROLLBACK") {
         return { rows: [] };
       }
+      if (String(text).includes("FROM accounts")) {
+        return { rows: [{ ...FARM_ROW_100K }] };
+      }
       if (String(text).includes("SELECT active_balance")) {
         return { rows: [{ active_balance: "100000" }] };
       }
@@ -162,23 +177,15 @@ describe("settleAndPersistEconomyV3Roots", () => {
         return { rows: [{ ...state }] };
       }
       if (String(text).includes("UPDATE game_state")) {
-        // Auto-transfer UPDATE writes reserves + clears freeze fields.
-        if (String(text).includes("v3_generation_frozen_at = NULL")) {
-          state.v3_root_water_seconds = Number(params?.[1]);
-          state.v3_root_sun_seconds = Number(params?.[2]);
-          state.v3_root_fertilizer_seconds = Number(params?.[3]);
-          state.v3_reserve_water_seconds = Number(params?.[4]);
-          state.v3_reserve_sun_seconds = Number(params?.[5]);
-          state.v3_reserve_fertilizer_seconds = Number(params?.[6]);
-          state.v3_daily_cap_seconds = Number(params?.[7]);
-          state.v3_generation_progress = Number(params?.[8]);
-          state.v3_generation_rr_cursor = Number(params?.[9]);
-          state.v3_generation_anchor_at = params?.[10] as Date;
-          state.v3_day_key = String(params?.[11]);
+        state.v3_root_water_seconds = Number(params?.[1]);
+        state.v3_root_sun_seconds = Number(params?.[2]);
+        state.v3_root_fertilizer_seconds = Number(params?.[3]);
+        state.v3_reserve_water_seconds = Number(params?.[4]);
+        state.v3_reserve_sun_seconds = Number(params?.[5]);
+        state.v3_reserve_fertilizer_seconds = Number(params?.[6]);
+        if (params?.[18] === true) {
           state.v3_generation_frozen_at = null;
           state.v3_insurance_deadline_at = null;
-          state.v3_first_transferred_root = null;
-          state.v3_transferred_roots = [];
         }
         return { rows: [] };
       }
@@ -186,22 +193,21 @@ describe("settleAndPersistEconomyV3Roots", () => {
     });
 
     const first = await settleAndPersistEconomyV3Roots("42", deadline);
-    expect(first?.autoTransfer?.applied).toBe(true);
-    expect(first?.autoTransfer?.roots).toEqual(["sun", "fertilizer"]);
-    expect(first?.snapshot.reserves.sun.seconds).toBe(7);
-    expect(first?.snapshot.reserves.fertilizer.seconds).toBe(4);
+    expect(first?.autoTransfer).toBeNull();
+    expect(first?.snapshot.roots.sun.seconds).toBeGreaterThanOrEqual(7);
+    expect(first?.snapshot.roots.fertilizer.seconds).toBeGreaterThanOrEqual(4);
+    expect(first?.snapshot.reserves.sun.seconds).toBe(0);
+    expect(first?.snapshot.reserves.fertilizer.seconds).toBe(0);
     expect(first?.snapshot.reserves.water.seconds).toBe(3);
     expect(first?.snapshot.generation.frozenAt).toBeNull();
     expect(first?.snapshot.generation.insuranceDeadlineAt).toBeNull();
-    // Clock continues through freeze (60s ≈ 1/12 cycle) and is kept on thaw.
-    expect(first?.snapshot.generation.progress).toBeCloseTo(0.4 + 60 / T, 5);
-    expect(first?.generationAnchorAt).toBe(deadline);
+    expect(state.v3_transferred_roots).toEqual(["water"]);
+    expect(state.v3_first_transferred_root).toBe("water");
 
     const second = await settleAndPersistEconomyV3Roots("42", deadline + 1_000);
     expect(second?.autoTransfer).toBeNull();
-    expect(second?.snapshot.reserves.sun.seconds).toBe(7);
-    expect(second?.snapshot.reserves.fertilizer.seconds).toBe(4);
-    expect(second?.rootSunSeconds).toBe(0);
-    expect(second?.rootFertilizerSeconds).toBe(0);
+    expect(second?.snapshot.reserves.sun.seconds).toBe(0);
+    expect(second?.rootSunSeconds).toBeGreaterThanOrEqual(7);
+    expect(second?.rootFertilizerSeconds).toBeGreaterThanOrEqual(4);
   });
 });

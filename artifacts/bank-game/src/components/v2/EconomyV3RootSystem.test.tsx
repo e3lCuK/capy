@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { EconomyV3RootsState } from "@/lib/api";
+import { V3_ACTIVITY_FILL_WASH_COLORS } from "@/lib/v3ActivityColors";
 import EconomyV3RootSystem, {
   V3_ROOT_FILL_COLORS,
   V3_ROOT_WASH_COLORS,
@@ -444,6 +445,8 @@ describe("EconomyV3RootSystem", () => {
     expect(html).toContain('data-v3-root-glyph="fertilizer"');
     // One glyph per segment cell (3 roots × 5 segments).
     expect(html.match(/data-v3-root-glyph=/g)?.length).toBe(15);
+    expect(html).toContain('data-v3-energy-glyph="true"');
+    expect(html).toContain("lucide-zap");
     expect(html.match(/data-v3-segment=/g)?.length).toBe(15);
     expect(html).toContain(V3_ROOT_FILL_COLORS.water);
     expect(html).toContain(V3_ROOT_WASH_COLORS.water);
@@ -451,6 +454,22 @@ describe("EconomyV3RootSystem", () => {
     expect(html).toContain('data-v3-root-clickable="true"');
     expect(html).not.toContain("roots--metelka-locked");
     expect(html).toContain('data-v3-roots-metelka-locked="false"');
+  });
+
+  it("visibleKinds fertilizer: one stem, no water/sun", () => {
+    const html = renderToStaticMarkup(
+      <EconomyV3RootSystem
+        v3Roots={sampleV3()}
+        transferEnabled
+        visibleKinds={["fertilizer"]}
+      />,
+    );
+    expect(html).toContain('data-v3-root="fertilizer"');
+    expect(html).toContain("v3-root-system--solo");
+    expect(html).toContain('data-v3-root-system-solo="true"');
+    expect(html).not.toContain('data-v3-root="water"');
+    expect(html).not.toContain('data-v3-root="sun"');
+    expect(html.match(/data-v3-root-glyph=/g)?.length).toBe(5);
   });
 
   it("metelkaLocked: columns stay; gray fill; not clickable", () => {
@@ -903,7 +922,16 @@ describe("EconomyV3RootSystem", () => {
     );
     // Cell outline weight matches flask / activity buttons (~1.05).
     expect(cssSrc).toMatch(
-      /\.v3-root-segment\s*\{[\s\S]*?border:\s*var\(--v3-care-rim-width/,
+      /\.v3-root-segment\s*\{[\s\S]*?border:\s*var\(--v3-care-rim-width[\s\S]*?solid[\s\S]*?var\(--v3-activity-idle-rim/,
+    );
+    expect(cssSrc).toContain(
+      "background: var(--v3-shell-empty, var(--v3-shell, var(--field-caption-bg)));",
+    );
+    expect(cssSrc).toContain(
+      "Same cream + muted rim/ink as .action-btn-bank--v3-locked",
+    );
+    expect(cssSrc).toMatch(
+      /\.action-btn-bank--v3-locked[\s\S]*?border-color:\s*var\(--v3-activity-idle-rim/,
     );
     expect(shellBlock?.[0]).toMatch(/color:\s*var\(--v3-seg-color/);
     // Light wash interior (timer / activity contrast) — not rim RGB.
@@ -978,7 +1006,7 @@ describe("EconomyV3RootSystem", () => {
           state: m[3],
         });
       }
-      // DOM order remains 0..4; CSS column-reverse paints 0 at tip.
+      // DOM order remains 0..4; CSS row paints 0 at the left.
       expect(fills.map((f) => f.i)).toEqual([0, 1, 2, 3, 4]);
       return fills;
     }
@@ -1015,11 +1043,11 @@ describe("EconomyV3RootSystem", () => {
         true,
       );
       expect(cssSrc).toMatch(
-        /\.v3-root-segments\s*\{[\s\S]*?flex-direction:\s*column-reverse/,
+        /\.v3-root-segments\s*\{[\s\S]*?flex-direction:\s*row/,
       );
     });
 
-    it("first full segment is tip; second full sits above it (seg1)", () => {
+    it("first full segment is tip; second full sits to its right (seg1)", () => {
       const html = renderToStaticMarkup(
         <EconomyV3RootSystem
           v3Roots={sampleV3({
@@ -1115,7 +1143,7 @@ describe("EconomyV3RootSystem", () => {
       expect(remount).toContain('data-v3-segment="0"');
       expect(fillsForKind(remount, "water")[0].state).toBe("full");
       expect(cssSrc).toMatch(
-        /\.v3-root-segments\s*\{[\s\S]*?flex-direction:\s*column-reverse/,
+        /\.v3-root-segments\s*\{[\s\S]*?flex-direction:\s*row/,
       );
     });
 
@@ -1208,8 +1236,10 @@ describe("EconomyV3RootSystem", () => {
     expect(cssSrc).toContain(".v3-root--waiting");
     expect(cssSrc).toContain("max-height: 100%");
     // Hit area wider than stem; states must not change segment height.
-    expect(cssSrc).toMatch(/\.v3-root\s*\{[\s\S]*?width:\s*52px/);
-    expect(cssSrc).toMatch(/\.v3-root-segment\s*\{[\s\S]*?height:\s*15px/);
+    expect(cssSrc).toMatch(/\.v3-root\s*\{[\s\S]*?width:\s*auto/);
+    expect(cssSrc).toMatch(
+      /\.v3-root-segment\s*\{[\s\S]*?height:\s*var\(--action-btn-size/,
+    );
     expect(cssSrc).toContain("no layout shift");
   });
 
@@ -1836,18 +1866,21 @@ describe("manual transfer animation (7E)", () => {
     expect(compSrc).toContain("--v3-seg-wash");
     expect(compSrc).not.toContain("v3-root-transfer-energy");
     expect(compSrc).not.toContain("v3-root-transfer-channel");
-    expect(V3_ROOT_FILL_COLORS.water).toMatch(/#2b7fff/i);
+    expect(V3_ROOT_FILL_COLORS.water).toMatch(/#ef4444/i);
     expect(V3_ROOT_FILL_COLORS.sun).toMatch(/#ffc107/i);
     expect(V3_ROOT_FILL_COLORS.fertilizer).toMatch(/#f0a020/i);
     // Fertilizer energy pairs with warm amber accent — not green.
     expect(V3_ROOT_FILL_COLORS.fertilizer).not.toMatch(/#7eae74/i);
-    expect(V3_ROOT_FILL_COLORS.water).not.toBe(V3_ROOT_FILL_COLORS.sun);
-    expect(V3_ROOT_FILL_COLORS.sun).not.toBe(V3_ROOT_FILL_COLORS.fertilizer);
-    expect(cssSrc).toMatch(
-      /\.v3-root--water,\s*\.v3-root--sun,\s*\.v3-root--fertilizer\s*\{[\s\S]*?--v3-shell:\s*var\(--field-caption-bg\)/,
+    expect(V3_ROOT_WASH_COLORS.water).toBe(V3_ACTIVITY_FILL_WASH_COLORS.water);
+    expect(V3_ROOT_WASH_COLORS.sun).toBe(V3_ACTIVITY_FILL_WASH_COLORS.sun);
+    expect(V3_ROOT_WASH_COLORS.fertilizer).toBe(
+      V3_ACTIVITY_FILL_WASH_COLORS.fertilizer,
     );
     expect(cssSrc).toMatch(
-      /--field-caption-bg:\s*rgba\(255,\s*248,\s*236,\s*0\.92\)/,
+      /\.v3-root--water,\s*\.v3-root--sun,\s*\.v3-root--fertilizer\s*\{[\s\S]*?--v3-shell:\s*var\(--field-caption-bg/,
+    );
+    expect(cssSrc).toMatch(
+      /\.v3-root\s*\{[\s\S]*?--v3-shell:\s*var\(--field-caption-bg/,
     );
   });
 });

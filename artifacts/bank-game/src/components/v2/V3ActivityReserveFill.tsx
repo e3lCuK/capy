@@ -53,8 +53,9 @@ export default function V3ActivityReserveFill({
       style={
         {
           height: `${clamped}%`,
+          ["--ac-wash" as string]: V3_ACTIVITY_FILL_WASH_COLORS[kind],
           ["--v3-act-reserve-color" as string]:
-            V3_ACTIVITY_RESERVE_FILL_COLORS[kind],
+            V3_ACTIVITY_FILL_WASH_COLORS[kind],
         } as CSSProperties
       }
     />

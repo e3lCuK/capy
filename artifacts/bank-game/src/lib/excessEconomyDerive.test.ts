@@ -55,7 +55,7 @@ describe("excessEconomyDerive — T from ledger only", () => {
     // Simulate normalize path: caller passes only ledger.
     const live = deriveExcessLiveFields(25);
     expect(live.excessPresetSeconds).toBe(5);
-    expect(metelkaFillProgress(live.excessPresetSeconds)).toBeCloseTo(1 / 22, 10);
+    expect(metelkaFillProgress(live.excessPresetSeconds)).toBeCloseTo(5 / 25, 10);
     const t25 = deriveExcessLiveFields(minExcessSecondsForPreset(25));
     expect(t25.excessPresetSeconds).toBe(25);
     expect(metelkaFillProgress(t25.excessPresetSeconds)).toBeCloseTo(21 / 22, 10);

@@ -4,7 +4,7 @@
 // ============================================================
 
 /** Manual label — edit this; patch after the last dot is git commit count. */
-export const APP_VERSION_LABEL = "BETA V0.3";
+export const APP_VERSION_LABEL = "BETA V0.4";
 
 function readGitPushCount(): number {
   try {
@@ -21,7 +21,7 @@ function readGitPushCount(): number {
 
 /** `git rev-list --count HEAD` from Vite `define`. */
 export const APP_PUSH_COUNT = readGitPushCount();
-/** On-screen left badge: `BETA V0.3.{pushCount}`. */
+/** On-screen left badge: `BETA V0.4.{pushCount}`. */
 export const APP_VERSION = `${APP_VERSION_LABEL}.${APP_PUSH_COUNT}`;
 /** Short git SHA from Vite `define` (`__APP_GIT_SHA__`). */
 export const APP_GIT_SHA =
@@ -45,6 +45,15 @@ export interface UserState {
     balance: number;
     /** Capital in the vault icon (0 after tutorial transfer). */
     vaultBalance?: number;
+    /** v0.4 object buckets. Missing on older snapshots. */
+    farmCapital?: {
+      safe: number;
+      tree: number;
+      storage: number;
+      juice: number;
+      cleaner: number;
+      total: number;
+    };
     earned: number;
     totalDaysEarned: number;
     startDate: number;
@@ -72,6 +81,12 @@ export interface UserState {
     pendingStoredSessions: number;
     treeGrowthMM: number;
     treeGrowthRemainder: number;
+    /** Persisted development stage 1–5. Source of truth from GET /game/state. */
+    treeStage?: number;
+    /** Leftover Apple Progress 0–99 toward the next whole apple. */
+    appleProgress?: number;
+    warehouse?: import("@/lib/warehouse").WarehousePublicState;
+    factory?: import("@/lib/juiceProduction").FactoryPublicState;
     playerXP: number;
     playerLevel: number;
     xpHistory: XpHistoryEntry[];
@@ -168,7 +183,7 @@ export function getTreeStage(mm: number): 0 | 1 | 2 | 3 | 4 {
   return 4;
 }
 
-export const TREE_STAGE_NAMES = ["Росток", "Саженец", "Деревце", "Молодое дерево", "Могучее дерево"];
+export const TREE_STAGE_NAMES = ["I", "II", "III", "IV", "V"];
 
 // ---- Computed missed sessions (mirrors GamePage formula) ----
 export function computeMissedSessions(game: UserState["game"], startDate: number, now: number): number {
@@ -276,12 +291,6 @@ export function formatTreeGrowth(mm: number): string {
 export function formatLbLoginDays(n: number): string {
   const days = Math.max(0, Math.floor(Number(n) || 0));
   return `${days} дн.`;
-}
-
-export function formatLbGrowth(mm: number): string {
-  if (mm < 10) return `${mm} мм.`;
-  if (mm < 1000) return `${(mm / 10).toFixed(1)} см.`;
-  return `${(mm / 1000).toFixed(1)} м.`;
 }
 
 // ---- Formatters ----

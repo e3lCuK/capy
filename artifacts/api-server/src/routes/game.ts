@@ -12,9 +12,37 @@ import { buildEconomyV3RootsPublicState } from "../services/economy-v3-roots";
 import { settleAndPersistEconomyV3Roots } from "../services/economy-v3-roots-settle";
 import { V3_TUTORIAL_COMPLETE_CLEAR_SQL } from "../services/economy-v3-tutorial";
 import { computeTutorialCompensation } from "../services/economy-v3-tutorial-compensation";
+import {
+  formatIncomeHistoryDate,
+  incomeHistoryDateNow,
+} from "../services/income-history-date";
 import { readMetelkaPendingRewardFromRow } from "../services/economy-v2-excess-metelka-pending";
 import { computeVisitStreakOnLogin } from "../services/economy-v3-visit-streak";
 import { nextVisitStreakDays } from "../services/economy-v3-effective-capacity";
+import {
+  creditFarmIncome,
+  farmRootCapitals,
+  loadFarmCapitalForUser,
+  parseFarmCapitalRow,
+  resolveClaimedActivityIncomeObject,
+  toFarmCapitalPublic,
+  type FarmActivityIncomeObject,
+} from "../services/economy-v3-farm-capital";
+import {
+  clampAppleProgressRemainder,
+  resolvePersistedTreeStage,
+} from "../services/economy-v3-apple-production";
+import { warehousePublicFromRow } from "../services/economy-v3-warehouse";
+import { factoryPublicFromRow } from "../services/economy-v3-juice-production";
+import {
+  ACHIEVEMENT_BY_ID,
+  achievementClaimBlock,
+  achievementCountsFromRow,
+  applyAchievementReward,
+  parseClaimedAchievements,
+  retainCurrentAchievements,
+  warehouseSnapshotFromRow,
+} from "../services/economy-v3-achievements";
 
 const COOLDOWN_MS = 8 * 60 * 60 * 1000;
 const SESSIONS_PER_DAY = 3; // 1 session per 8 hours
@@ -39,6 +67,30 @@ function requireAuth(req: any, res: any, next: any) {
   if (!userId) return res.status(401).json({ error: "Unauthorized" });
   req.userId = String(userId);
   next();
+}
+
+/** Care / warehouse / factory income → the object that was played. */
+async function creditClaimedActivityIncome(
+  userId: string,
+  amount: number,
+  object: FarmActivityIncomeObject,
+) {
+  if (!(amount > 0)) return null;
+  if (isEconomyV3RootsEnabled()) {
+    await creditFarmIncome(pool, userId, amount, object);
+    const farm = await loadFarmCapitalForUser(pool, userId);
+    return {
+      balance: farm.capital.tree,
+      vaultBalance: farm.capital.safe,
+      farmCapital: toFarmCapitalPublic(farm.capital),
+      earned: farm.earned,
+    };
+  }
+  await pool.query(
+    `UPDATE accounts SET active_balance = active_balance + $1, active_earned = active_earned + $1 WHERE user_id = $2`,
+    [amount, userId],
+  );
+  return null;
 }
 
 // GET /api/game/state — load full user state
@@ -183,7 +235,10 @@ router.get("/game/state", requireAuth, async (req: any, res) => {
           }
         } else {
           const capital = parseFloat(String(acc.active_balance ?? "0")) || 0;
-          v3RootsSnapshot = buildEconomyV3RootsPublicState(game, { capital });
+          v3RootsSnapshot = buildEconomyV3RootsPublicState(game, {
+            capital,
+            rootCapitals: farmRootCapitals(parseFarmCapitalRow(acc)),
+          });
         }
       }
     }
@@ -193,6 +248,7 @@ router.get("/game/state", requireAuth, async (req: any, res) => {
       balances: {
         balance: parseFloat(acc.active_balance),
         vaultBalance: parseFloat(String(acc.vault_balance ?? "0")) || 0,
+        farmCapital: toFarmCapitalPublic(parseFarmCapitalRow(acc)),
         earned: parseFloat(acc.active_earned),
         totalDaysEarned: acc.total_days_earned,
         startDate: parseInt(acc.start_date),
@@ -211,6 +267,13 @@ router.get("/game/state", requireAuth, async (req: any, res) => {
         pendingStoredSessions: parseInt(game.pending_stored_sessions) || 1,
         treeGrowthMM: parseInt(game.tree_growth_mm) || 0,
         treeGrowthRemainder: parseFloat(game.tree_growth_remainder) || 0,
+        treeStage: resolvePersistedTreeStage({
+          treeStage: game.tree_stage,
+          treeGrowthMm: game.tree_growth_mm,
+        }),
+        appleProgress: clampAppleProgressRemainder(game.apple_progress),
+        warehouse: warehousePublicFromRow(game),
+        factory: factoryPublicFromRow(game),
         playerXP: parseInt(game.player_xp) || 0,
         playerLevel: parseInt(game.player_level) || 1,
         totalApples: parseInt(game.total_apples) || 0,
@@ -256,7 +319,7 @@ router.get("/game/state", requireAuth, async (req: any, res) => {
       history: historyRows.rows.map((r: any) => ({
         amount: parseFloat(r.amount),
         type: r.type,
-        date: r.earned_date,
+        date: formatIncomeHistoryDate(r.earned_date),
       })),
       /** Catalog: income for one completed mini-game by duration (SoT). */
       incomeByPreset: buildIncomeByPresetTable({
@@ -363,8 +426,8 @@ router.post("/game/tutorial/complete", requireAuth, async (req: any, res) => {
     await pool.query(`DELETE FROM income_history WHERE user_id = $1`, [userId]);
     await pool.query(
       `INSERT INTO income_history(user_id, amount, type, earned_date)
-       VALUES ($1, $2, 'tutorial', CURRENT_DATE)`,
-      [userId, amountRub],
+       VALUES ($1, $2, 'tutorial', $3)`,
+      [userId, amountRub, incomeHistoryDateNow(now)],
     );
 
     // Keep tutorial collectibles (compensation мм / 1 apple / claimed skill XP).
@@ -434,6 +497,7 @@ router.post("/game/tutorial/complete", requireAuth, async (req: any, res) => {
              last_streak_date = NULL,
              pending_base_reward = 0,
              pending_bonus_reward = 0,
+             pending_income_object = NULL,
              updated_at = NOW()
          WHERE user_id = $1`,
         [userId, now, growthMm],
@@ -719,13 +783,19 @@ router.post("/game/session/claimAll", requireAuth, async (req: any, res) => {
     const applesCollected = Math.max(0, parseInt(req.body?.applesCollected, 10) || 0);
     const prevApples = parseInt(g.total_apples, 10) || 0;
     const totalApples = prevApples + applesCollected;
+    const incomeObject = resolveClaimedActivityIncomeObject({
+      pendingObject: g.pending_income_object,
+      activityKind: g.v3_care_activity_kind,
+      clientHint: req.body?.incomeObject,
+    });
     await pool.query(
-      `UPDATE game_state SET pending_base_reward = 0, pending_bonus_reward = 0, total_apples = $2, updated_at = NOW() WHERE user_id = $1`,
+      `UPDATE game_state SET pending_base_reward = 0, pending_bonus_reward = 0, pending_income_object = NULL, total_apples = $2, updated_at = NOW() WHERE user_id = $1`,
       [userId, totalApples],
     );
-    await pool.query(
-      `UPDATE accounts SET active_balance = active_balance + $1, active_earned = active_earned + $1 WHERE user_id = $2`,
-      [totalAmount, userId],
+    const farmCredit = await creditClaimedActivityIncome(
+      userId,
+      totalAmount,
+      incomeObject,
     );
     if (baseAmount > 0) {
       await pool.query(
@@ -750,6 +820,7 @@ router.post("/game/session/claimAll", requireAuth, async (req: any, res) => {
       treeGrowthRemainder: newGrowthRemainder,
       applesCollected,
       totalApples,
+      ...(farmCredit ?? {}),
     });
   } catch (err) {
     req.log.error({ err }, "Error claiming all rewards");
@@ -793,14 +864,19 @@ router.post("/game/session/claim", requireAuth, async (req: any, res) => {
     const newGrowthMM = parseInt(g.tree_growth_mm) || 0;
     const newGrowthRemainder = parseFloat(g.tree_growth_remainder) || 0;
 
+    const incomeObject = resolveClaimedActivityIncomeObject({
+      pendingObject: g.pending_income_object,
+      activityKind: g.v3_care_activity_kind,
+      clientHint: req.body?.incomeObject,
+    });
     await pool.query(
-      `UPDATE game_state SET ${col} = 0, updated_at = NOW() WHERE user_id = $1`,
+      `UPDATE game_state SET ${col} = 0, pending_income_object = NULL, updated_at = NOW() WHERE user_id = $1`,
       [userId],
     );
-    await pool.query(
-      `UPDATE accounts SET active_balance = active_balance + $1, active_earned = active_earned + $1
-       WHERE user_id = $2`,
-      [amount, userId],
+    const farmCredit = await creditClaimedActivityIncome(
+      userId,
+      amount,
+      incomeObject,
     );
     await pool.query(
       `INSERT INTO income_history(user_id, amount, type, earned_date)
@@ -809,7 +885,13 @@ router.post("/game/session/claim", requireAuth, async (req: any, res) => {
     );
 
     req.log.info({ type, amount, newGrowthMM }, "Reward claimed");
-    return res.json({ success: true, amount, treeGrowthMM: newGrowthMM, treeGrowthRemainder: newGrowthRemainder });
+    return res.json({
+      success: true,
+      amount,
+      treeGrowthMM: newGrowthMM,
+      treeGrowthRemainder: newGrowthRemainder,
+      ...(farmCredit ?? {}),
+    });
   } catch (err) {
     req.log.error({ err }, "Error claiming reward");
     return res.status(500).json({ error: "Internal server error" });
@@ -832,10 +914,10 @@ router.get("/game/leaderboard", requireAuth, async (req: any, res) => {
       SELECT gs.user_id,
              u.nickname,
              gs.player_xp, gs.player_level, gs.total_login_days,
-             gs.tree_growth_mm, gs.xp_history
+             gs.xp_history
       FROM game_state gs
       INNER JOIN users u ON u.id::text = gs.user_id
-      WHERE gs.player_xp > 0 OR gs.tree_growth_mm > 0
+      WHERE gs.player_xp > 0 OR gs.total_login_days > 0
       ORDER BY gs.player_xp DESC
       LIMIT 100
     `);
@@ -848,7 +930,6 @@ router.get("/game/leaderboard", requireAuth, async (req: any, res) => {
         xp: r.player_xp ?? 0,
         level: r.player_level ?? 1,
         loginDays: parseInt(String(r.total_login_days ?? 0), 10) || 0,
-        treeGrowthMM: r.tree_growth_mm ?? 0,
         lastSessionXp: lastSession?.xp ?? 0,
         isMe: r.user_id === me,
       };
@@ -860,40 +941,43 @@ router.get("/game/leaderboard", requireAuth, async (req: any, res) => {
   }
 });
 
-/** Normalize boolean / int tutorial_done column to 0|1 for achievement counts. */
-function tutorialDoneCount(raw: unknown): number {
-  if (raw === true || raw === 1 || raw === "1" || raw === "t" || raw === "true") {
-    return 1;
-  }
-  return 0;
-}
-
-// GET /api/game/achievements — return current activity counts + claimed list
+// GET /api/game/achievements — counts + claimed list (legacy minigame ids stripped)
 router.get("/game/achievements", requireAuth, async (req: any, res) => {
   const userId = req.userId;
   try {
     const row = await pool.query(
-      `SELECT total_sessions, total_login_days, total_water_drops, total_sun_catches,
-              total_leaf_picks, claimed_achievements, total_apples, tutorial_done
+      `SELECT total_login_days, total_water_drops, total_sun_catches, total_leaf_picks,
+              claimed_achievements, total_apples, tutorial_done,
+              tree_growth_mm, warehouse_capacity, warehouse_juice, warehouse_gear_count,
+              warehouse_gear_progress, factory_lifetime_juice
          FROM game_state WHERE user_id = $1`,
       [userId],
     );
-    if (row.rows.length === 0) return res.json({ counts: {}, claimed: [], totalApples: 0 });
+    if (row.rows.length === 0) {
+      return res.json({
+        counts: {},
+        claimed: [],
+        totalApples: 0,
+        warehouse: { used: 0, capacity: 10 },
+      });
+    }
     const g = row.rows[0];
-    const claimed: string[] = Array.isArray(g.claimed_achievements)
-      ? g.claimed_achievements
-      : (g.claimed_achievements ? JSON.parse(g.claimed_achievements) : []);
+    const parsed = retainCurrentAchievements(parseClaimedAchievements(g.claimed_achievements));
+    if (parsed.changed) {
+      await pool.query(
+        `UPDATE game_state SET claimed_achievements = $2::jsonb, updated_at = NOW() WHERE user_id = $1`,
+        [userId, JSON.stringify(parsed.claimed)],
+      );
+    }
+    const snap = warehouseSnapshotFromRow(g);
     return res.json({
-      counts: {
-        total_sessions: parseInt(g.total_sessions) || 0,
-        total_login_days: parseInt(g.total_login_days) || 0,
-        total_water_drops: parseInt(g.total_water_drops) || 0,
-        total_sun_catches: parseInt(g.total_sun_catches) || 0,
-        total_leaf_picks: parseInt(g.total_leaf_picks) || 0,
-        tutorial_done: tutorialDoneCount(g.tutorial_done),
+      counts: achievementCountsFromRow(g),
+      claimed: parsed.claimed,
+      totalApples: snap.apples,
+      warehouse: {
+        used: snap.used,
+        capacity: snap.capacity,
       },
-      claimed,
-      totalApples: parseInt(g.total_apples) || 0,
     });
   } catch (err) {
     req.log.error({ err }, "Error fetching achievements");
@@ -901,130 +985,81 @@ router.get("/game/achievements", requireAuth, async (req: any, res) => {
   }
 });
 
-const ACHIEVEMENT_REWARDS: Record<string, number> = {
-  tutorial_1: 1,
-  days_1: 1, days_10: 30, days_100: 100,
-  water_100: 1, water_1000: 30, water_10000: 100,
-  sun_100: 1, sun_1000: 30, sun_10000: 100,
-  leaf_100: 1, leaf_1000: 30, leaf_10000: 100,
-};
-
-const ACHIEVEMENT_THRESHOLDS: Record<string, { field: string; threshold: number }> = {
-  tutorial_1:   { field: "tutorial_done",     threshold: 1 },
-  days_1:       { field: "total_login_days",  threshold: 1 },
-  days_10:      { field: "total_login_days",  threshold: 10 },
-  days_100:     { field: "total_login_days",  threshold: 100 },
-  water_100:    { field: "total_water_drops", threshold: 100 },
-  water_1000:   { field: "total_water_drops", threshold: 1000 },
-  water_10000:  { field: "total_water_drops", threshold: 10000 },
-  sun_100:      { field: "total_sun_catches", threshold: 100 },
-  sun_1000:     { field: "total_sun_catches", threshold: 1000 },
-  sun_10000:    { field: "total_sun_catches", threshold: 10000 },
-  leaf_100:     { field: "total_leaf_picks",  threshold: 100 },
-  leaf_1000:    { field: "total_leaf_picks",  threshold: 1000 },
-  leaf_10000:   { field: "total_leaf_picks",  threshold: 10000 },
-};
-
-// POST /api/game/achievements/claim — claim one achievement, award apples
+// POST /api/game/achievements/claim — apple / gear / juice (1 each)
 router.post("/game/achievements/claim", requireAuth, async (req: any, res) => {
   const userId = req.userId;
   const { id } = req.body;
+  const def = ACHIEVEMENT_BY_ID.get(id);
 
-  if (!(id in ACHIEVEMENT_REWARDS) || !ACHIEVEMENT_THRESHOLDS[id]) {
+  if (!def) {
     return res.status(400).json({ error: "Invalid achievement id" });
   }
 
   try {
     const row = await pool.query(
-      `SELECT total_sessions, total_login_days, total_water_drops, total_sun_catches,
-              total_leaf_picks, claimed_achievements, total_apples, tutorial_done
+      `SELECT total_login_days, total_water_drops, total_sun_catches, total_leaf_picks,
+              claimed_achievements, total_apples, tutorial_done,
+              tree_growth_mm, warehouse_capacity, warehouse_juice, warehouse_gear_count,
+              warehouse_gear_progress, factory_lifetime_juice
          FROM game_state WHERE user_id = $1`,
       [userId],
     );
     if (row.rows.length === 0) return res.status(404).json({ error: "Not found" });
     const g = row.rows[0];
+    const claimed = retainCurrentAchievements(
+      parseClaimedAchievements(g.claimed_achievements),
+    ).claimed;
+    const counts = achievementCountsFromRow(g);
+    const snap = warehouseSnapshotFromRow(g);
+    const block = achievementClaimBlock(def, counts, claimed, snap);
+    if (block === "already") return res.status(409).json({ error: "Already claimed" });
+    if (block === "locked") return res.status(409).json({ error: "Previous not claimed" });
+    if (block === "not_reached") return res.status(409).json({ error: "Not yet reached" });
+    if (block === "warehouse_full") {
+      return res.status(409).json({ error: "Warehouse full" });
+    }
 
-    const claimed: string[] = Array.isArray(g.claimed_achievements)
-      ? g.claimed_achievements
-      : (g.claimed_achievements ? JSON.parse(g.claimed_achievements) : []);
-
-    if (claimed.includes(id)) return res.status(409).json({ error: "Already claimed" });
-
-    const { field, threshold } = ACHIEVEMENT_THRESHOLDS[id];
-    const values: Record<string, number> = {
-      total_sessions: parseInt(g.total_sessions) || 0,
-      total_login_days: parseInt(g.total_login_days) || 0,
-      total_water_drops: parseInt(g.total_water_drops) || 0,
-      total_sun_catches: parseInt(g.total_sun_catches) || 0,
-      total_leaf_picks: parseInt(g.total_leaf_picks) || 0,
-      tutorial_done: tutorialDoneCount(g.tutorial_done),
-    };
-    const currentVal = values[field] ?? 0;
-    if (currentVal < threshold) return res.status(409).json({ error: "Not yet reached" });
-
-    const applesAwarded = ACHIEVEMENT_REWARDS[id];
+    const nextStock = applyAchievementReward(def.rewardKind, snap);
     const newClaimed = [...claimed, id];
-    const newTotalApples = (parseInt(g.total_apples) || 0) + applesAwarded;
+    const warehouse = warehousePublicFromRow({
+      warehouse_capacity: snap.capacity,
+      total_apples: nextStock.apples,
+      warehouse_juice: nextStock.juice,
+      warehouse_gear_count: nextStock.gearCount,
+      warehouse_gear_progress: g.warehouse_gear_progress,
+    });
 
     await pool.query(
-      `UPDATE game_state SET claimed_achievements = $2::jsonb, total_apples = $3, updated_at = NOW() WHERE user_id = $1`,
-      [userId, JSON.stringify(newClaimed), newTotalApples],
+      `UPDATE game_state
+          SET claimed_achievements = $2::jsonb,
+              total_apples = $3,
+              warehouse_juice = $4,
+              warehouse_gear_count = $5,
+              updated_at = NOW()
+        WHERE user_id = $1`,
+      [
+        userId,
+        JSON.stringify(newClaimed),
+        nextStock.apples,
+        nextStock.juice,
+        nextStock.gearCount,
+      ],
     );
 
-    req.log.info({ id, applesAwarded, newTotalApples }, "Achievement claimed");
-    return res.json({ success: true, applesAwarded, totalApples: newTotalApples });
+    req.log.info(
+      { id, rewardKind: def.rewardKind, apples: nextStock.apples },
+      "Achievement claimed",
+    );
+    return res.json({
+      success: true,
+      rewardKind: def.rewardKind,
+      amount: 1,
+      applesAwarded: def.rewardKind === "apple" ? 1 : 0,
+      totalApples: nextStock.apples,
+      warehouse,
+    });
   } catch (err) {
     req.log.error({ err }, "Error claiming achievement");
-    return res.status(500).json({ error: "Internal server error" });
-  }
-});
-
-
-// ── Shop ─────────────────────────────────────────────────────────────────────
-
-const VALID_SHOP_ITEMS: Record<string, number> = {
-  flowers:   30,
-  birds:     50,
-  butterfly: 70,
-};
-
-// POST /api/game/shop/buy
-router.post("/game/shop/buy", requireAuth, async (req: any, res) => {
-  const userId = req.userId;
-  const { itemId } = req.body;
-
-  if (!itemId || !VALID_SHOP_ITEMS[itemId]) {
-    return res.status(400).json({ error: "Unknown item" });
-  }
-  const price = VALID_SHOP_ITEMS[itemId];
-
-  try {
-    const row = await pool.query(
-      `SELECT total_apples, purchased_items FROM game_state WHERE user_id = $1`,
-      [userId],
-    );
-    if (row.rows.length === 0) return res.status(404).json({ error: "Not found" });
-
-    const g = row.rows[0];
-    const apples = parseInt(g.total_apples) || 0;
-    const owned: string[] = Array.isArray(g.purchased_items)
-      ? g.purchased_items
-      : (g.purchased_items ? JSON.parse(g.purchased_items) : []);
-
-    if (owned.includes(itemId)) return res.status(409).json({ error: "Already owned" });
-    if (apples < price) return res.status(402).json({ error: "Not enough apples" });
-
-    const newApples  = apples - price;
-    const newOwned   = [...owned, itemId];
-
-    await pool.query(
-      `UPDATE game_state SET total_apples = $2, purchased_items = $3::jsonb, updated_at = NOW() WHERE user_id = $1`,
-      [userId, newApples, JSON.stringify(newOwned)],
-    );
-
-    return res.json({ success: true, totalApples: newApples, purchasedItems: newOwned });
-  } catch (err) {
-    req.log.error({ err }, "Error buying shop item");
     return res.status(500).json({ error: "Internal server error" });
   }
 });

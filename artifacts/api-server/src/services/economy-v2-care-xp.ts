@@ -57,7 +57,10 @@ export function computeEconomyV2ActivityXp(
   return Math.max(0, xp);
 }
 
-/** Sum of per-activity XP for a Care cycle from snapshot durations + scores. */
+/**
+ * Sum of per-activity XP for a Care cycle from snapshot durations + scores.
+ * Each activity is independent: XP_i = round(100 × T_i / 25 × Skill_i).
+ */
 export function computeEconomyV2CycleXp(
   allocation: {
     waterSeconds: number;

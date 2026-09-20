@@ -28,12 +28,16 @@ describe("vault capital energy-wait help", () => {
     ]);
   });
 
-  it("safe itself opens help; modal has Время / Элементы tabs like tree stages", () => {
-    expect(vaultSrc).toContain("onHelpClick");
-    expect(vaultSrc).toContain("vault-badge--help");
-    expect(vaultSrc).toContain('data-testid="vault-capital-help"');
-    expect(vaultSrc).toContain("canOpenHelp");
+  it("side vault icon opens help; modal has Время / Элементы tabs like tree stages", () => {
+    expect(vaultSrc).not.toContain("onHelpClick");
+    expect(vaultSrc).not.toContain("vault-badge--help");
+    expect(vaultSrc).not.toContain("canOpenHelp");
     expect(vaultSrc).not.toContain("vault-help-hit");
+    expect(pageSrc).toContain('enterFieldMode("vault")');
+    expect(pageSrc).toContain('data-field-vault-btn="true"');
+    expect(pageSrc).toContain("VaultSafeIcon");
+    expect(pageSrc).not.toContain("<Vault size=");
+    expect(pageSrc).toContain("field-level-vault-btn");
     expect(pageSrc).toContain("VaultCapitalHelpModal");
     expect(pageSrc).toContain("setShowVaultCapitalHelp(true)");
     expect(pageSrc).toContain("treeCapital=");

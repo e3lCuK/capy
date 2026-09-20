@@ -156,11 +156,16 @@ describe("CareActionsRow — Metelka / cleaning / care", () => {
     const html = renderToStaticMarkup(
       <GameSessionActionsParent v2Excess={afterAckWithExcess} />,
     );
-    expect(html).toContain('data-care-actions-mode="metelka"');
-    expect(html).toContain('data-game-metelka="true"');
+    expect(html).toContain('data-care-actions-mode="care"');
+    expect(html).toContain('aria-label="Вода"');
     expect(html).not.toContain("Уборка завершена");
-    expect(html).not.toContain("Сначала уберите избыток");
-    expect(html).not.toContain('aria-label="Вода"');
+    const yard = renderToStaticMarkup(
+      <CareActionsRow excess={afterAckWithExcess} dvorishcheMode>
+        {careTrio()}
+      </CareActionsRow>,
+    );
+    expect(yard).toContain('data-care-actions-mode="metelka"');
+    expect(yard).toContain('data-game-metelka="true"');
   });
 
   it("after acknowledge with zero excess → care activities restored", () => {
@@ -277,17 +282,51 @@ describe("CareActionsRow — Metelka / cleaning / care", () => {
     expect(html).not.toContain('data-care-actions-mode="result"');
   });
 
-  it("2. excessAvailable inactive → Metelka only; Care buttons absent", () => {
+  it("2. excessAvailable in Care view → trio stays; Metelka only in the yard", () => {
     const html = renderToStaticMarkup(
       <GameSessionActionsParent v2Excess={availableInactive} />,
     );
-    expect(html).toContain('data-game-metelka="true"');
-    expect(html).toContain('data-care-actions-mode="metelka"');
-    expect(html).not.toContain("Сначала уберите избыток");
-    expect(html).not.toContain("Сначала завершите Метёлку");
+    expect(html).not.toContain('data-game-metelka="true"');
+    expect(html).toContain('data-care-actions-mode="care"');
+    expect(html).toContain('aria-label="Вода"');
+    const yard = renderToStaticMarkup(
+      <CareActionsRow excess={availableInactive} dvorishcheMode>
+        {careTrio()}
+      </CareActionsRow>,
+    );
+    expect(yard).toContain('data-game-metelka="true"');
+    expect(yard).toContain('data-care-actions-mode="metelka"');
+    expect(yard).not.toContain('aria-label="Вода"');
+  });
+
+  it("warehouse: fertilizer children, no Metelka, centered like Metelka", () => {
+    const html = renderToStaticMarkup(
+      <CareActionsRow excess={availableInactive} warehouseMode>
+        <button type="button" aria-label="Удобрение">
+          Удобрение
+        </button>
+      </CareActionsRow>,
+    );
+    expect(html).toContain('data-care-actions-mode="warehouse"');
+    expect(html).toContain("action-buttons-row--metelka");
+    expect(html).not.toContain('data-game-metelka="true"');
+    expect(html).toContain('aria-label="Удобрение"');
     expect(html).not.toContain('aria-label="Вода"');
-    expect(html).not.toContain('data-care-actions-slot="blocked-care"');
-    expect(html).not.toContain('data-care-actions-slot="cleaning"');
+  });
+
+  it("factory: water children, no Metelka, centered like Metelka", () => {
+    const html = renderToStaticMarkup(
+      <CareActionsRow excess={availableInactive} factoryMode>
+        <button type="button" aria-label="Вода">
+          Вода
+        </button>
+      </CareActionsRow>,
+    );
+    expect(html).toContain('data-care-actions-mode="factory"');
+    expect(html).toContain("action-buttons-row--metelka");
+    expect(html).not.toContain('data-game-metelka="true"');
+    expect(html).toContain('aria-label="Вода"');
+    expect(html).not.toContain('aria-label="Удобрение"');
   });
 
   it("careBlocksMetelka: excess available but Care awaiting «Уход» → trio, not Metelka", () => {
@@ -301,31 +340,30 @@ describe("CareActionsRow — Metelka / cleaning / care", () => {
     expect(html).toContain('aria-label="Вода"');
   });
 
-  it("cleaning frozen trio: no seconds label and no activity pulse", () => {
+  it("cleaning: Care trio unmounted; Metelka button stays without pulse", () => {
     const page = readFileSync(join(here, "../../pages/GamePage.tsx"), "utf8");
     const cssSrc = readFileSync(join(here, "../../bank.css"), "utf8");
     expect(page).toContain("!excessCleaning");
-    expect(page).toContain("Metelka cleaning: icon-only frozen grey");
+    expect(page).toContain("Metelka cleaning: Care trio unmounted (Metelka only).");
     expect(cssSrc).toMatch(
-      /\.action-buttons-row--cleaning[\s\S]*?\.v3-activity-reserve-seconds\s*\{[\s\S]*?display:\s*none/,
-    );
-    expect(cssSrc).toMatch(
-      /\.action-buttons-row--cleaning[\s\S]*?\.action-btn-bank\s*\{[\s\S]*?animation:\s*none/,
+      /\.action-buttons-row--cleaning[\s\S]*?\.metelka-action-btn\s*\{[\s\S]*?animation:\s*none/,
     );
   });
 
-  it("3–4. active session → Metelka hidden, care trio frozen (grey)", () => {
+  it("3–4. active session → one Metelka button, no Care trio", () => {
     expect(shouldShowMetelkaCard(sessionActive)).toBe(false);
     expect(isExcessCleaningMode(sessionActive)).toBe(true);
     const html = renderToStaticMarkup(
       <GameSessionActionsParent v2Excess={sessionActive} />,
     );
-    expect(html).not.toContain('data-game-metelka="true"');
+    expect(html).toContain('data-game-metelka="true"');
     expect(html).toContain('data-care-actions-mode="cleaning"');
-    expect(html).toContain('data-care-actions-slot="cleaning-frozen"');
-    expect(html).toContain('aria-label="Вода"');
-    expect(html).toContain('aria-label="Свет"');
-    expect(html).toContain('aria-label="Удобрение"');
+    expect(html).toContain("disabled");
+    expect(html).toContain('data-metelka-filled="false"');
+    expect(html).not.toContain('data-metelka-seconds-label="true"');
+    expect(html).not.toContain('aria-label="Вода"');
+    expect(html).not.toContain('aria-label="Свет"');
+    expect(html).not.toContain('aria-label="Удобрение"');
   });
 
   it("cleaning mode: left actions column is out of hit-testing", () => {
@@ -353,13 +391,13 @@ describe("CareActionsRow — Metelka / cleaning / care", () => {
     expect(Number(webZ?.[1])).toBeGreaterThan(15);
   });
 
-  it("active + excessAvailable=false → still cleaning, frozen care trio", () => {
+  it("active + excessAvailable=false → still cleaning, one Metelka button", () => {
     const html = renderToStaticMarkup(
       <GameSessionActionsParent v2Excess={sessionActiveNoAvail} />,
     );
     expect(html).toContain('data-care-actions-mode="cleaning"');
-    expect(html).toContain('data-care-actions-slot="cleaning-frozen"');
-    expect(html).toContain('aria-label="Удобрение"');
+    expect(html).toContain('data-game-metelka="true"');
+    expect(html).not.toContain('aria-label="Удобрение"');
   });
 
   it("after reset → care returns", () => {
@@ -387,17 +425,34 @@ describe("CareActionsRow — Metelka / cleaning / care", () => {
     }
   });
 
+  it("after Metelka game, yard row is «Уход» shovel not the care trio", () => {
+    const html = renderToStaticMarkup(
+      <CareActionsRow
+        dvorishcheMode
+        metelkaShovelPending
+        onMetelkaShovelClick={() => {}}
+      >
+        {careTrio()}
+      </CareActionsRow>,
+    );
+    expect(html).toContain('data-care-actions-mode="metelka-shovel"');
+    expect(html).toContain('data-care-shovel="true"');
+    expect(html).toContain('data-care-activity="metelka"');
+    expect(html).toContain('aria-label="Уход"');
+    expect(html).not.toContain('aria-label="Вода"');
+  });
+
   it("GamePage start wiring + cleaning timer mount", () => {
     const page = readFileSync(join(here, "../../pages/GamePage.tsx"), "utf8");
     expect(page).toContain("CareActionsRow");
     expect(page).toContain("handleStartMetelka");
+    expect(page).toContain("metelkaShovelPending");
+    expect(page).toContain("confirmMetelkaShovel");
     expect(page).toContain("startEconomyV2ExcessSession");
     expect(page).toContain("ExcessCleaningTimer");
     expect(page).toContain("hideEnergyTimer={excessCleaning}");
-    expect(page).toContain("frozen={excessCleaning}");
-    expect(page).toContain(
-      "useUndergroundRootsScene && tutorialDone && !excessCleaning",
-    );
+    expect(page).toContain("frozen={flaskFrozen}");
+    expect(page).toContain("setSkyHudClosed(false)");
     expect(page).toContain("excess_session_already_active");
     expect(page).toContain("excess_not_available");
   });
@@ -505,8 +560,30 @@ describe("MetelkaActionCard visual — button fill + Brush", () => {
   const cardSrc = readFileSync(join(here, "MetelkaActionCard.tsx"), "utf8");
   const css = readFileSync(join(here, "../../bank.css"), "utf8");
 
+  it("empty until column collect when filled=false", () => {
+    const html = renderToStaticMarkup(
+      <MetelkaActionCard excess={availableInactive} filled={false} />,
+    );
+    expect(html).toContain('data-metelka-filled="false"');
+    expect(html).toContain("height:0%");
+    expect(html).not.toContain('data-metelka-seconds-label="true"');
+  });
+
+  it("shows 1…4s from reserve without unlocking start fill of T=5", () => {
+    const html = renderToStaticMarkup(
+      <MetelkaActionCard
+        excess={availableInactive}
+        reserveSeconds={1}
+        forceVisible
+      />,
+    );
+    expect(html).toContain("1 с");
+    expect(html).toContain('data-metelka-seconds="1"');
+    expect(html).not.toContain('data-metelka-visual-preset="5"');
+  });
+
   it("uses Brush; solid fill from economy excessPresetSeconds", () => {
-    expect(cardSrc).toContain('import { Brush } from "lucide-react"');
+    expect(cardSrc).toContain('import { Brush, Shovel } from "lucide-react"');
     expect(cardSrc).toContain('data-metelka-btn-fill="true"');
     expect(cardSrc).toContain("metelka-action-fill");
     expect(cardSrc).toContain("resolveMetelkaPresetSeconds");
@@ -517,10 +594,57 @@ describe("MetelkaActionCard visual — button fill + Brush", () => {
     );
     expect(html).toContain('data-metelka-icon="brush"');
     expect(html).toContain("metelka-action-fill");
-    // availableInactive: excessPresetSeconds 5 → 1/22 ≈ 4.5%
-    expect(html).toContain("height:4.5%");
+    // availableInactive: excessPresetSeconds 5 → 5/25 = 20%
+    expect(html).toContain("height:20%");
     expect(html).toContain('data-metelka-visual-preset="5"');
     expect(html).not.toContain("metelka-icon__fill-clip");
+  });
+
+  it("F5 first paint skips fill tween; live updates use activity-style height transition", () => {
+    const html = renderToStaticMarkup(
+      <MetelkaActionCard excess={availableInactive} reserveSeconds={5} forceVisible />,
+    );
+    expect(html).toContain('data-metelka-fill-animate="false"');
+    expect(html).not.toContain("metelka-action-fill--animate");
+    expect(cardSrc).toContain("metelka-action-fill--animate");
+    expect(css).toContain("metelka-action-fill--animate");
+    expect(css).toMatch(
+      /\.metelka-action-fill--animate\s*\{[^}]*transition:\s*height 450ms ease-out/s,
+    );
+    expect(css).toMatch(
+      /prefers-reduced-motion:\s*reduce[\s\S]*?\.metelka-action-fill--animate/,
+    );
+  });
+
+  it("shows Metelka preset seconds (5–25), not the unlimited ledger", () => {
+    const html = renderToStaticMarkup(
+      <MetelkaActionCard excess={availableInactive} />,
+    );
+    expect(html).toContain('data-metelka-seconds-label="true"');
+    expect(html).toContain("5 с");
+    expect(html).toContain("v3-activity-reserve-seconds");
+    expect(html).toContain("action-btn-content");
+
+    const empty = renderToStaticMarkup(
+      <MetelkaActionCard
+        excess={{ ...inactiveNone, excessPresetSeconds: 0 }}
+        forceVisible
+      />,
+    );
+    expect(empty).not.toContain('data-metelka-seconds-label="true"');
+    expect(empty).not.toContain("0 с");
+
+    const ledger = renderToStaticMarkup(
+      <MetelkaActionCard excess={withPreset(5, 2500)} />,
+    );
+    expect(ledger).toContain("5 с");
+    expect(ledger).not.toContain("2500 с");
+
+    const max = renderToStaticMarkup(
+      <MetelkaActionCard excess={withPreset(25, 3690)} />,
+    );
+    expect(max).toContain("25 с");
+    expect(max).not.toContain("3690 с");
   });
 
   it("active excess does not render Metelka card", () => {
@@ -535,14 +659,14 @@ describe("MetelkaActionCard visual — button fill + Brush", () => {
     const htmlLedger = renderToStaticMarkup(
       <MetelkaActionCard excess={withPreset(5, 2500)} />,
     );
-    expect(htmlLedger).toContain("height:4.5%");
+    expect(htmlLedger).toContain("height:20%");
     expect(htmlLedger).toContain('data-metelka-visual-preset="5"');
 
     for (const [preset, pct, visual] of [
-      [5, "4.5%", "5"],
-      [6, "9.1%", "6"],
-      [11, "31.8%", "11"],
-      [20, "72.7%", "20"],
+      [5, "20%", "5"],
+      [6, "24%", "6"],
+      [11, "44%", "11"],
+      [20, "80%", "20"],
       [25, "95.5%", "25"],
     ] as const) {
       const html = renderToStaticMarkup(
@@ -575,20 +699,20 @@ describe("MetelkaActionCard visual — button fill + Brush", () => {
     const first = renderToStaticMarkup(
       <MetelkaActionCard excess={withPreset(6, 60)} />,
     );
-    expect(first).toContain("height:9.1%");
-    expect(first).toContain('data-metelka-fill="0.091"');
+    expect(first).toContain("height:24%");
+    expect(first).toContain('data-metelka-fill="0.240"');
 
     const second = renderToStaticMarkup(
       <MetelkaActionCard excess={withPreset(11, 200)} />,
     );
-    expect(second).toContain("height:31.8%");
-    expect(second).toContain('data-metelka-fill="0.318"');
-    expect(second).not.toContain("height:9.1%");
+    expect(second).toContain("height:44%");
+    expect(second).toContain('data-metelka-fill="0.440"');
+    expect(second).not.toContain("height:24%");
   });
 
   it("css keeps cleaning slot + Metelka timer-contrast wash", () => {
     expect(css).toContain("excess-cleaning-timer");
-    expect(css).toContain("action-buttons-row-cleaning-frozen");
+    expect(css).toContain(".action-buttons-row--cleaning .metelka-action-btn");
     expect(css).toContain(".metelka-action-fill");
     expect(css).toMatch(/\.metelka-action-fill[\s\S]*?bottom:\s*0/);
     // Opaque --ac rim + light --ac-wash (not rim RGB).

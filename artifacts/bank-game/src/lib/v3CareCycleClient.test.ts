@@ -8,11 +8,16 @@ import {
   growthMmFromV3CareCycle,
   resolveV3CareCycleRecovery,
   resolveV3CareShovelAction,
+  applesFromV3CareScores,
+  resolveCareAppleSpriteCount,
   sessionScoresFromV3Claim,
   sessionScoresFromV3RewardPreview,
   shouldAcknowledgeV3CareCycle,
   shouldShowV3CareShovel,
   shouldShowV3RewardPreview,
+  shouldRenderV3SunAsShovel,
+  shouldRenderV3ActivityAsShovel,
+  shouldAutoAckV3CareActivity,
 } from "./v3CareClient";
 import { computeEconomyV3TreeGrowth } from "./v3TreeGrowth";
 import { mayStartLegacyCareFromActivityCard } from "./v3ActivityCards";
@@ -129,6 +134,19 @@ function baseV3(
 describe("v3 Care cycle — shovel / preview / claim helpers", () => {
   it("ready shows «Уход» only when readyToFinish (not bare status ready)", () => {
     expect(shouldShowV3CareShovel(baseV3())).toBe(true);
+    expect(shouldRenderV3SunAsShovel(baseV3())).toBe(true);
+    expect(
+      shouldRenderV3SunAsShovel(
+        baseV3({
+          careCycle: {
+            ...baseV3().careCycle,
+            readyToFinish: false,
+            status: "in_progress",
+            allCompleted: false,
+          },
+        }),
+      ),
+    ).toBe(false);
     // status ready + session still pending ack → must NOT hide activity row
     expect(
       shouldShowV3CareShovel(
@@ -176,6 +194,44 @@ describe("v3 Care cycle — shovel / preview / claim helpers", () => {
         }),
       ),
     ).toBe(false);
+  });
+
+  it("live water/fertilizer «Уход» waits for shovel; tutorial still auto-acks", () => {
+    expect(shouldAutoAckV3CareActivity("sun", true)).toBe(true);
+    expect(shouldAutoAckV3CareActivity("sun", false)).toBe(true);
+    expect(shouldAutoAckV3CareActivity("water", true)).toBe(false);
+    expect(shouldAutoAckV3CareActivity("fertilizer", true)).toBe(false);
+    expect(shouldAutoAckV3CareActivity("water", false)).toBe(true);
+    expect(shouldAutoAckV3CareActivity("fertilizer", false)).toBe(true);
+
+    const idleCycle = {
+      ...baseV3().careCycle,
+      readyToFinish: false,
+      allCompleted: false,
+      status: "in_progress",
+      activities: {
+        water: { completed: true, presetSeconds: 10, skill: 0.7 },
+        sun: { completed: false, presetSeconds: null, skill: null },
+        fertilizer: { completed: false, presetSeconds: null, skill: null },
+      },
+    };
+    const waterDone = baseV3({
+      careSession: {
+        ...baseV3().careSession,
+        activity: "water",
+        status: "completed",
+        active: false,
+      },
+      careCycle: idleCycle,
+    });
+    expect(shouldRenderV3ActivityAsShovel("water", waterDone, true)).toBe(true);
+    expect(shouldRenderV3ActivityAsShovel("water", waterDone, false)).toBe(
+      false,
+    );
+    expect(shouldRenderV3ActivityAsShovel("sun", waterDone, true)).toBe(false);
+    expect(shouldRenderV3ActivityAsShovel("fertilizer", waterDone, true)).toBe(
+      false,
+    );
   });
 
   it("resolveV3CareShovelAction orders finish → claim → acknowledge", () => {
@@ -237,7 +293,7 @@ describe("v3 Care cycle — shovel / preview / claim helpers", () => {
         rewardPreview: {
           available: true,
           xp: 42,
-          apples: 0,
+          apples: 2,
           treeGrowth: 7,
           income: { base: 10.5, bonus: 2.25, total: 12.75 },
         },
@@ -252,6 +308,7 @@ describe("v3 Care cycle — shovel / preview / claim helpers", () => {
       base: 10.5,
       bonus: 2.25,
       mm: 7,
+      apples: 2,
     });
   });
 
@@ -307,11 +364,51 @@ describe("v3 Care cycle — shovel / preview / claim helpers", () => {
     });
   });
 
+  it("applesFromV3CareScores prefers claim award after ack wipes preview", () => {
+    const preview = {
+      available: true,
+      apples: 3,
+      xp: 1,
+      treeGrowth: 0,
+      appleProgressAfter: 0,
+      treeStage: 1,
+      income: { base: 0, bonus: 0, total: 0 },
+    };
+    expect(applesFromV3CareScores({ apples: 2 }, preview)).toBe(2);
+    expect(applesFromV3CareScores({ apples: 0 }, preview)).toBe(0);
+    expect(applesFromV3CareScores(null, preview)).toBe(3);
+  });
+
+  it("leftover-only sun claim still shows one presentation apple", () => {
+    expect(
+      resolveCareAppleSpriteCount({
+        wholeApples: 0,
+        progressBefore: 0,
+        progressAfter: 25,
+      }),
+    ).toBe(1);
+    expect(
+      resolveCareAppleSpriteCount({
+        wholeApples: 2,
+        progressBefore: 40,
+        progressAfter: 40,
+      }),
+    ).toBe(2);
+    expect(
+      resolveCareAppleSpriteCount({
+        wholeApples: 0,
+        progressBefore: 40,
+        progressAfter: 40,
+      }),
+    ).toBe(0);
+  });
+
   it("sessionScoresFromV3Claim maps xp/income; mm from treeGrowth, journal, or absolute delta", () => {
     expect(
       sessionScoresFromV3Claim({
         xp: 15,
         treeGrowth: 4,
+        apples: 2,
         income: { base: 3, bonus: 1, total: 4 },
       }),
     ).toEqual({
@@ -322,6 +419,7 @@ describe("v3 Care cycle — shovel / preview / claim helpers", () => {
       base: 3,
       bonus: 1,
       mm: 4,
+      apples: 2,
     });
     expect(
       sessionScoresFromV3Claim({
@@ -383,7 +481,7 @@ describe("v3 Care cycle — shovel / preview / claim helpers", () => {
         },
         0,
       ),
-    ).toMatchObject({ mm: 34 });
+    ).toMatchObject({ mm: 11 });
     expect(
       growthMmFromV3CareCycle({
         startedAt: null,
@@ -553,18 +651,52 @@ describe("v3 Care cycle — GamePage / api wiring (7I)", () => {
     );
   });
 
-  it("after activity ack, ready cycle converges trio into shovel UI", () => {
+  it("after sun ack, sun slot is «Уход»; water/fertilizer stay (no trio converge)", () => {
     expect(pageSrc).toContain("shouldShowV3CareShovel(ack.v3Roots)");
-    expect(pageSrc).toContain("beginV3CareTrioConverge()");
-    expect(pageSrc).toContain("function beginV3CareTrioConverge");
-    expect(pageSrc).toContain("v3LiveConvergeRef");
-    // Recovery must not restore_shovel while live converge is armed
-    expect(pageSrc).toContain("v3LiveConvergeRef.current");
-    expect(pageSrc).toMatch(
-      /v3LiveConvergeRef\.current &&[\s\S]*?show-shovel/,
+    expect(pageSrc).toContain("shouldRenderV3SunAsShovel");
+    expect(pageSrc).toContain("shouldRenderV3ActivityAsShovel");
+    expect(pageSrc).toContain("shouldAutoAckV3CareActivity");
+    expect(pageSrc).toContain("${btn.key}-shovel");
+    expect(pageSrc).toContain("keepV3ActivityRowForShovel: useV3");
+    expect(pageSrc).toContain("handleGoToProductionRewards");
+    const finishFn =
+      pageSrc.match(
+        /async function finishV3CareActivityWithSkill\([\s\S]*?setV3PendingAck\(activity\)/,
+      )?.[0] ?? "";
+    expect(finishFn).not.toContain("handleGoToProductionRewards()");
+    expect(finishFn).not.toContain("setGearProgressPulse");
+    expect(finishFn).toContain("gearProgressHoldRef.current = true");
+    const production =
+      pageSrc.match(
+        /function handleGoToProductionRewards\(\) \{[\s\S]*?growthTimeoutsRef\.current\.push\(coinTimer\)/,
+      )?.[0] ?? "";
+    expect(production).toContain('productionKind === "fertilizer" || productionKind === "water"');
+    expect(production).toContain("setActiveAnim(productionKind)");
+    expect(production).toContain("setShowWarehouseGearToken(true)");
+    expect(pageSrc).toContain("handleWarehouseGearCollect");
+    expect(pageSrc).toContain("playWarehouseGearProgressAward()");
+    expect(pageSrc).toContain("playAppleProgressAward");
+    expect(pageSrc).toContain("appleProgressUiHoldRef.current = true");
+    expect(pageSrc).toContain("formatWarehouseGearAwardLabel");
+    expect(production).toContain(
+      'setRewardCoinHost(productionKind === "fertilizer" ? "warehouse" : "tree")',
     );
-    // F5 / recovery still skips converge when live flag is off
+    expect(pageSrc).toContain("function playSunRewardAnim");
+    const goToRewards =
+      pageSrc.match(
+        /function handleGoToRewards\([\s\S]*?setCareClicked\(true\)/,
+      )?.[0] ?? "";
+    expect(goToRewards).toContain("playSunRewardAnim()");
+    const minigameDone =
+      pageSrc.match(
+        /async function handleMinigameComplete\([\s\S]*?const waterScore/,
+      )?.[0] ?? "";
+    expect(minigameDone).not.toContain("setActiveAnim(type)");
+    expect(minigameDone).not.toContain("playSunRewardAnim");
     expect(pageSrc).toContain("function enterV3CareShovelUi");
+    expect(pageSrc).toContain("function beginV3CareTrioConverge");
+    expect(pageSrc).toContain("never split shovel→trio");
+    expect(pageSrc).toContain("v3PostCareMute");
   });
 
   it("v3 shovel path does not replace tutorial shovel handler", () => {

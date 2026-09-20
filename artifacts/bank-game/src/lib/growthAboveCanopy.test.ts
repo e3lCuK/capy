@@ -13,7 +13,7 @@ const here = dirname(fileURLToPath(import.meta.url));
 const pageSrc = readFileSync(join(here, "../pages/GamePage.tsx"), "utf8");
 const cssSrc = readFileSync(join(here, "../bank.css"), "utf8");
 
-describe("growth timer / +мм above canopy", () => {
+describe("+мм above canopy", () => {
   it("keeps a constant gap above each stage canopy height", () => {
     for (let stage = 0; stage <= 4; stage++) {
       expect(growthAboveHostBottomPx(stage)).toBe(
@@ -21,9 +21,7 @@ describe("growth timer / +мм above canopy", () => {
       );
       expect(treeCanopyHeightPx(stage)).toBe(STAGE_DIMS[stage][1]);
     }
-    expect(growthAboveHostBottomPx(4)).toBeGreaterThan(
-      growthAboveHostBottomPx(0),
-    );
+    expect(growthAboveHostBottomPx(4)).toBe(growthAboveHostBottomPx(0));
   });
 
   it("GamePage hosts pill above tree with stage-aware bottom", () => {

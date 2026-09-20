@@ -4,6 +4,7 @@
  */
 
 import type { UserState } from "./engine";
+import { applyWarehouseToState } from "./warehouse";
 import type {
   EconomyV3ActivityReserve,
   EconomyV3AutoTransferPublic,
@@ -14,6 +15,8 @@ import type {
   EconomyV3CareCycleStatus,
   EconomyV3CareRewardPreview,
   EconomyV3CareSessionState,
+  EconomyV3EnergyOrigin,
+  EconomyV3EnergySpendSnapshot,
   EconomyV3ExcessGateState,
   EconomyV3GenerationState,
   EconomyV3MetelkaCycleState,
@@ -112,8 +115,8 @@ export function clampV3ReserveSeconds(
 /**
  * True when every activity holds max energy in its shared pool
  * (root + matching reserve ≥ effectivePreset). Energy on the root or on the
- * activity button both count — flask greys from this without waiting for
- * the next settle `generatingExcess` tick.
+ * activity button both count. Metelka / all-column checks still use this;
+ * Excess minting uses {@link isV3CapitalBackedExcessReady}.
  */
 export function isV3SharedPoolEnergyAtMaximum(
   v3Roots: EconomyV3RootsState | null | undefined,
@@ -135,9 +138,29 @@ export function isV3SharedPoolEnergyAtMaximum(
   return true;
 }
 
+/** Shared pool of one activity (root + button) is at today's effective cap. */
+export function isV3KindSharedPoolFull(
+  v3Roots: EconomyV3RootsState | null | undefined,
+  kind: EconomyV3RootKind,
+): boolean {
+  if (!v3Roots || v3Roots.enabled !== true) return false;
+  const cap = clampV3CapacitySecondsField(
+    v3Roots.effectivePresetSeconds ??
+      v3Roots.roots?.[kind]?.capacitySeconds ??
+      v3Roots.dailyCapSeconds,
+  );
+  const root = clampV3RootSeconds(v3Roots.roots?.[kind]?.seconds, cap);
+  const reserve = clampV3ReserveSeconds(
+    v3Roots.reserves?.[kind]?.seconds,
+    cap,
+  );
+  return root + reserve >= cap;
+}
+
 /**
- * Excess-phase flask / capital stone-grey. Prefer live shared-pool max so the
- * flask greys as soon as energy is full in roots and/or buttons.
+ * Excess-phase flask / capital stone-grey. Prefer live capital-backed gate so
+ * the flask greys as soon as every object with K > 0 is full — do not wait
+ * for K = 0 free energy, and do not wait for the next settle tick.
  * Care keeps grey + financial clock only when the cycle latched holdExcess
  * at start (capacity path — never during tutorial / partial-fill Care).
  */
@@ -150,21 +173,65 @@ export function isV3CareCycleHoldingExcess(
   return v3Roots.careCycle?.holdExcess === true;
 }
 
+export function isV3CapitalBackedExcessReady(
+  v3Roots: EconomyV3RootsState | null | undefined,
+  farmCapital?: {
+    tree?: number;
+    storage?: number;
+    juice?: number;
+    total?: number;
+  } | null,
+): boolean {
+  if (!v3Roots || v3Roots.enabled !== true) return false;
+  const hasFarm = farmCapital != null;
+  const tree = Math.max(0, Number(farmCapital?.tree) || 0);
+  const storage = Math.max(0, Number(farmCapital?.storage) || 0);
+  const juice = Math.max(0, Number(farmCapital?.juice) || 0);
+  const kTotal = Math.max(0, Number(farmCapital?.total) || 0);
+  const caps = hasFarm
+    ? { water: juice, sun: tree, fertilizer: storage }
+    : { water: 1, sun: 1, fertilizer: 1 };
+  const total = hasFarm ? kTotal : 1;
+  if (!(total > 0)) return false;
+  const backed = (["water", "sun", "fertilizer"] as const).filter(
+    (kind) => caps[kind] > 0,
+  );
+  if (backed.length === 0) return false;
+  const cap = clampV3CapacitySecondsField(
+    v3Roots.effectivePresetSeconds ??
+      v3Roots.roots?.water?.capacitySeconds ??
+      v3Roots.dailyCapSeconds,
+  );
+  for (const kind of backed) {
+    const root = clampV3RootSeconds(v3Roots.roots?.[kind]?.seconds, cap);
+    const reserve = clampV3ReserveSeconds(
+      v3Roots.reserves?.[kind]?.seconds,
+      cap,
+    );
+    if (root + reserve < cap) return false;
+  }
+  return true;
+}
+
 export function shouldGreyV3ExcessFlask(input: {
   v3Roots?: EconomyV3RootsState | null;
   excessCleaning?: boolean;
   excessAvailable?: boolean;
+  farmCapital?: {
+    tree?: number;
+    storage?: number;
+    juice?: number;
+    total?: number;
+  } | null;
   /** Tutorial must never enter excess / grey-flask UX. */
   tutorialDone?: boolean;
 }): boolean {
   if (input.tutorialDone === false) return false;
   if (input.excessCleaning === true) return true;
-  if (input.excessAvailable === true) return true;
   if (isV3CareCycleHoldingExcess(input.v3Roots, true)) return true;
   const gate = input.v3Roots?.excessGate;
   if (gate?.generatingExcess === true) return true;
-  if (gate?.ordinaryFull === true) return true;
-  return isV3SharedPoolEnergyAtMaximum(input.v3Roots);
+  return isV3CapitalBackedExcessReady(input.v3Roots, input.farmCapital);
 }
 
 function asFiniteNumber(raw: unknown, fallback = 0): number {
@@ -198,6 +265,70 @@ function emptyRootState(): EconomyV3RootState {
   };
 }
 
+function normalizeOriginPortions(
+  raw: unknown,
+): { seconds: number; sourceK: number }[] {
+  if (!Array.isArray(raw)) return [];
+  const out: { seconds: number; sourceK: number }[] = [];
+  for (const item of raw) {
+    if (!item || typeof item !== "object") continue;
+    const row = item as { seconds?: unknown; sourceK?: unknown };
+    const seconds = floorNonNeg(row.seconds);
+    if (seconds <= 0) continue;
+    const k = asFiniteNumber(row.sourceK, 0);
+    out.push({ seconds, sourceK: k > 0 ? Math.round(k * 100) / 100 : 0 });
+  }
+  return out;
+}
+
+function normalizeEnergyOrigin(
+  raw: unknown,
+): EconomyV3EnergyOrigin | undefined {
+  if (!raw || typeof raw !== "object") return undefined;
+  const o = raw as {
+    freeSeconds?: unknown;
+    backedSeconds?: unknown;
+    portions?: unknown;
+  };
+  const portions = normalizeOriginPortions(o.portions);
+  const freeSeconds = floorNonNeg(o.freeSeconds);
+  const backedSeconds = floorNonNeg(o.backedSeconds);
+  if (portions.length === 0 && freeSeconds === 0 && backedSeconds === 0) {
+    return undefined;
+  }
+  return { freeSeconds, backedSeconds, portions };
+}
+
+function normalizeEnergySpendSnapshot(
+  raw: unknown,
+): EconomyV3EnergySpendSnapshot | null {
+  if (raw == null || raw === "") return null;
+  const origin = normalizeEnergyOrigin(raw);
+  if (!origin) return null;
+  const row = raw as { totalSeconds?: unknown };
+  const totalSeconds = Math.max(
+    origin.freeSeconds + origin.backedSeconds,
+    floorNonNeg(row.totalSeconds),
+  );
+  return { ...origin, totalSeconds };
+}
+
+function originReadoutFromBank(
+  origin: EconomyV3EnergyOrigin | undefined,
+  seconds: number,
+): EconomyV3EnergyOrigin {
+  if (origin) return origin;
+  const whole = Math.max(0, Math.floor(seconds) || 0);
+  if (whole <= 0) {
+    return { freeSeconds: 0, backedSeconds: 0, portions: [] };
+  }
+  return {
+    freeSeconds: whole,
+    backedSeconds: 0,
+    portions: [{ seconds: whole, sourceK: 0 }],
+  };
+}
+
 function normalizeRootState(raw: unknown): EconomyV3RootState {
   if (!raw || typeof raw !== "object") return emptyRootState();
   const o = raw as Record<string, unknown>;
@@ -205,6 +336,7 @@ function normalizeRootState(raw: unknown): EconomyV3RootState {
     o.capacitySeconds ?? V3_ROOT_CAPACITY_SECONDS,
   );
   const seconds = clampV3RootSeconds(o.seconds, capacitySeconds);
+  const origin = normalizeEnergyOrigin(o.origin);
   return {
     seconds,
     fullSegments: floorNonNeg(o.fullSegments),
@@ -218,6 +350,7 @@ function normalizeRootState(raw: unknown): EconomyV3RootState {
     playableFromRoot: asBool(o.playableFromRoot),
     transferred: asBool(o.transferred),
     frozen: asBool(o.frozen),
+    ...(origin != null ? { origin } : {}),
   };
 }
 
@@ -233,10 +366,12 @@ function normalizeReserve(
     o.capacitySeconds ?? fallbackCapacity,
   );
   const seconds = clampV3ReserveSeconds(o.seconds, capacitySeconds);
+  const origin = normalizeEnergyOrigin(o.origin);
   return {
     seconds,
     capacitySeconds,
     playable: asBool(o.playable),
+    ...(origin != null ? { origin } : {}),
   };
 }
 
@@ -284,6 +419,7 @@ function normalizeCareSession(raw: unknown): EconomyV3CareSessionState {
       : Number.isInteger(asFiniteNumber(presetRaw, NaN))
         ? Math.trunc(asFiniteNumber(presetRaw))
         : null;
+  const snapshot = normalizeEnergySpendSnapshot(o.energySnapshot);
   return {
     active: asBool(o.active),
     activity: parseRootKind(o.activity),
@@ -292,6 +428,7 @@ function normalizeCareSession(raw: unknown): EconomyV3CareSessionState {
     finishedAt: asNullableString(o.finishedAt),
     status,
     skill,
+    ...(snapshot != null ? { energySnapshot: snapshot } : {}),
   };
 }
 
@@ -343,6 +480,12 @@ function normalizeRewardPreview(raw: unknown): EconomyV3CareRewardPreview {
     available: asBool(o.available),
     xp: floorNonNeg(o.xp),
     apples: floorNonNeg(o.apples),
+    ...(o.appleProgressAfter != null
+      ? { appleProgressAfter: asFiniteNumber(o.appleProgressAfter) }
+      : {}),
+    ...(o.treeStage != null
+      ? { treeStage: floorNonNeg(o.treeStage) || 1 }
+      : {}),
     treeGrowth: floorNonNeg(o.treeGrowth),
     income: {
       base: asFiniteNumber(income.base),
@@ -452,6 +595,7 @@ function normalizeGeneration(raw: unknown): EconomyV3GenerationState {
     return {
       anchorAt: null,
       progress: 0,
+      freeProgress: 0,
       frozenAt: null,
       insuranceDeadlineAt: null,
       firstTransferredRoot: null,
@@ -488,6 +632,10 @@ function normalizeGeneration(raw: unknown): EconomyV3GenerationState {
     anchorAt: asNullableString(o.anchorAt),
     progress:
       Number.isFinite(progress) && progress >= 0 && progress < 1 ? progress : 0,
+    freeProgress: (() => {
+      const raw = asFiniteNumber(o.freeProgress);
+      return Number.isFinite(raw) && raw >= 0 && raw < 1 ? raw : 0;
+    })(),
     rrCursor,
     nextRoot: nextRootParsed ?? nextRootFromCursor,
     frozenAt: asNullableString(o.frozenAt),
@@ -711,6 +859,7 @@ export function applyEconomyV3FromServerGame(
     | {
         v3Roots?: EconomyV3RootsState | null;
         v3AutoTransfer?: EconomyV3AutoTransferPublic | null;
+        warehouse?: import("./warehouse").WarehousePublicState | null;
       }
     | null
     | undefined,
@@ -718,8 +867,9 @@ export function applyEconomyV3FromServerGame(
   if (!game) return state;
   const hasRoots = Object.prototype.hasOwnProperty.call(game, "v3Roots");
   const hasAuto = Object.prototype.hasOwnProperty.call(game, "v3AutoTransfer");
-  if (!hasRoots && !hasAuto) return state;
-  return {
+  const hasWarehouse = Object.prototype.hasOwnProperty.call(game, "warehouse");
+  if (!hasRoots && !hasAuto && !hasWarehouse) return state;
+  const next: UserState = {
     ...state,
     game: {
       ...state.game,
@@ -733,6 +883,7 @@ export function applyEconomyV3FromServerGame(
         : {}),
     },
   };
+  return hasWarehouse ? applyWarehouseToState(next, game.warehouse) : next;
 }
 
 /** Compact DEV readout from a normalized snapshot (null when disabled). */
@@ -759,11 +910,19 @@ export type EconomyV3DebugReadout = {
   excessAvailable: boolean;
   metelkaRequired: boolean;
   metelkaPhase: EconomyV3RootsState["metelkaCycle"]["phase"] | null;
+  /** Object K at snapshot time: water←juice, sun←tree, fertilizer←storage. */
+  farmK: { water: number; sun: number; fertilizer: number };
+  origins: {
+    water: EconomyV3EnergyOrigin;
+    sun: EconomyV3EnergyOrigin;
+    fertilizer: EconomyV3EnergyOrigin;
+  };
 };
 
 export function economyV3DebugReadout(
   snap: EconomyV3RootsState | null | undefined,
   excess?: { excessAvailable?: boolean } | null,
+  farmCapital?: { juice?: number; tree?: number; storage?: number } | null,
 ): EconomyV3DebugReadout | null {
   if (!snap || snap.enabled !== true) return null;
   const effectivePresetSeconds =
@@ -809,5 +968,21 @@ export function economyV3DebugReadout(
     excessAvailable: excess?.excessAvailable === true,
     metelkaRequired: snap.metelkaCycle?.required === true,
     metelkaPhase: snap.metelkaCycle?.phase ?? null,
+    farmK: {
+      water: Math.max(0, Number(farmCapital?.juice) || 0),
+      sun: Math.max(0, Number(farmCapital?.tree) || 0),
+      fertilizer: Math.max(0, Number(farmCapital?.storage) || 0),
+    },
+    origins: {
+      water: originReadoutFromBank(
+        snap.roots.water.origin,
+        snap.roots.water.seconds,
+      ),
+      sun: originReadoutFromBank(snap.roots.sun.origin, snap.roots.sun.seconds),
+      fertilizer: originReadoutFromBank(
+        snap.roots.fertilizer.origin,
+        snap.roots.fertilizer.seconds,
+      ),
+    },
   };
 }

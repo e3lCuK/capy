@@ -8,7 +8,9 @@ import {
   clampV3ReserveSeconds,
   clampV3RootSeconds,
   economyV3DebugReadout,
+  isV3CapitalBackedExcessReady,
   isV3CareCycleHoldingExcess,
+  isV3KindSharedPoolFull,
   isV3SharedPoolEnergyAtMaximum,
   normalizeEconomyV3RootsSnapshot,
   recommendedV3RootToCollect,
@@ -404,10 +406,46 @@ describe("economyV3DebugReadout", () => {
       excessAvailable: false,
       metelkaRequired: false,
       metelkaPhase: "roots_accumulating",
+      farmK: { water: 0, sun: 0, fertilizer: 0 },
+      origins: {
+        water: {
+          freeSeconds: 7,
+          backedSeconds: 0,
+          portions: [{ seconds: 7, sourceK: 0 }],
+        },
+        sun: {
+          freeSeconds: 3,
+          backedSeconds: 0,
+          portions: [{ seconds: 3, sourceK: 0 }],
+        },
+        fertilizer: { freeSeconds: 0, backedSeconds: 0, portions: [] },
+      },
     });
     expect(
       economyV3DebugReadout(snap, { excessAvailable: true })?.excessAvailable,
     ).toBe(true);
+  });
+
+  it("preserves mixed origin through F5 normalize", () => {
+    const origin = {
+      freeSeconds: 1,
+      backedSeconds: 2,
+      portions: [
+        { seconds: 1, sourceK: 0 },
+        { seconds: 2, sourceK: 50000 },
+      ],
+    };
+    const snap = normalizeEconomyV3RootsSnapshot(
+      sampleServerV3({
+        roots: {
+          water: { seconds: 3, origin },
+          sun: { seconds: 0 },
+          fertilizer: { seconds: 0 },
+        },
+      }),
+    );
+    expect(snap?.roots.water.origin).toEqual(origin);
+    expect(snap?.roots.water.seconds).toBe(3);
   });
 });
 
@@ -454,6 +492,7 @@ describe("shared-pool max → grey flask (roots or buttons)", () => {
       }),
     );
     expect(isV3SharedPoolEnergyAtMaximum(snap)).toBe(true);
+    expect(isV3KindSharedPoolFull(snap, "water")).toBe(true);
     expect(
       shouldGreyV3ExcessFlask({
         v3Roots: snap,
@@ -637,6 +676,103 @@ describe("shared-pool max → grey flask (roots or buttons)", () => {
         excessCleaning: false,
         excessAvailable: false,
         tutorialDone: false,
+      }),
+    ).toBe(false);
+  });
+});
+
+describe("Kapitsa v0.4 capital-backed Excess UI gate", () => {
+  function treeFullSnap(): EconomyV3RootsState {
+    return normalizeEconomyV3RootsSnapshot(
+      sampleServerV3({
+        effectivePresetSeconds: 25,
+        dailyCapSeconds: 25,
+        roots: {
+          water: {
+            seconds: 0,
+            capacitySeconds: 25,
+            playableFromRoot: false,
+            transferred: false,
+            frozen: false,
+          },
+          sun: {
+            seconds: 25,
+            capacitySeconds: 25,
+            playableFromRoot: true,
+            transferred: false,
+            frozen: false,
+          },
+          fertilizer: {
+            seconds: 0,
+            capacitySeconds: 25,
+            playableFromRoot: false,
+            transferred: false,
+            frozen: false,
+          },
+        },
+        reserves: {
+          water: { seconds: 25, capacitySeconds: 25, playable: true },
+          sun: { seconds: 0, capacitySeconds: 25, playable: false },
+          fertilizer: { seconds: 25, capacitySeconds: 25, playable: true },
+        },
+        excessGate: {
+          ordinaryFull: false,
+          rootsFull: false,
+          reservesFull: { water: true, sun: false, fertilizer: false },
+          generatingExcess: false,
+        },
+      }),
+    );
+  }
+
+  it("tree-only capital + tree full → Excess UI ready (K=0 free energy ignored)", () => {
+    const snap = treeFullSnap();
+    const farm = {
+      safe: 0,
+      tree: 100_000,
+      storage: 0,
+      juice: 0,
+      total: 100_000,
+    };
+    expect(isV3CapitalBackedExcessReady(snap, farm)).toBe(true);
+    expect(
+      shouldGreyV3ExcessFlask({
+        v3Roots: snap,
+        excessCleaning: false,
+        excessAvailable: false,
+        farmCapital: farm,
+      }),
+    ).toBe(true);
+  });
+
+  it("tree-only capital + tree not full → Excess UI not ready", () => {
+    const snap = treeFullSnap();
+    snap.roots.sun.seconds = 20;
+    const farm = {
+      tree: 100_000,
+      storage: 0,
+      juice: 0,
+      total: 100_000,
+    };
+    expect(isV3CapitalBackedExcessReady(snap, farm)).toBe(false);
+    expect(
+      shouldGreyV3ExcessFlask({
+        v3Roots: snap,
+        excessCleaning: false,
+        excessAvailable: false,
+        farmCapital: farm,
+      }),
+    ).toBe(false);
+  });
+
+  it("K_total=0 → Excess UI not ready even when columns are full", () => {
+    const snap = treeFullSnap();
+    expect(
+      isV3CapitalBackedExcessReady(snap, {
+        tree: 0,
+        storage: 0,
+        juice: 0,
+        total: 0,
       }),
     ).toBe(false);
   });

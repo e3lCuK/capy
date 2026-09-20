@@ -125,6 +125,16 @@ export function generateEnergyFromElapsed(
   return safeElapsed / t;
 }
 
+/**
+ * Excess ledger ticks — 1 game-second per 12 min wall, independent of T(K).
+ * Gold ordinary energy still uses {@link generateEnergyFromElapsed}.
+ */
+export function excessLedgerSecondsFromElapsedMs(elapsedMs: number): number {
+  const ms = Number.isFinite(elapsedMs) ? Math.max(0, elapsedMs) : 0;
+  if (ms <= 0) return 0;
+  return ms / (V2_SECONDS_PER_ENERGY_AT_REFERENCE * 1000);
+}
+
 export function clampV2EnergyBank(value: number): number {
   if (!Number.isFinite(value)) return V2_ENERGY_BANK_MIN;
   return Math.min(V2_ENERGY_BANK_MAX, Math.max(V2_ENERGY_BANK_MIN, value));

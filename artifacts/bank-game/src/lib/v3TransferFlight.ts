@@ -6,6 +6,8 @@
 import type { EconomyV3RootKind } from "@/lib/api";
 import { V3_ACTIVITY_ENERGY_COLORS } from "@/lib/v3ActivityColors";
 
+export type V3TransferFlightKind = EconomyV3RootKind | "excess";
+
 /** Soft flight blob colors — same tokens as root filled energy. */
 export const V3_TRANSFER_FLIGHT_COLORS: Record<EconomyV3RootKind, string> =
   V3_ACTIVITY_ENERGY_COLORS;
@@ -28,8 +30,14 @@ export const V3_TRANSFER_FLIGHT_HOST_SELECTOR = ".bank-app";
  */
 export const V3_TRANSFER_LABEL_GAP_PX = 8;
 
+export const DVORISHCHE_EXCESS_STEM_SELECTOR =
+  '[data-dvorishche-excess-stem="true"]';
+export const METELKA_CARD_SELECTOR = '[data-game-metelka="true"]';
+/** Grey stem → Metelka pill — same stone family as the excess column wash. */
+export const V3_EXCESS_TRANSFER_FLIGHT_COLOR = "#8a847c";
+
 export type V3TransferFlightPoints = {
-  kind: EconomyV3RootKind;
+  kind: V3TransferFlightKind;
   fromX: number;
   fromY: number;
   midX: number;
@@ -126,6 +134,71 @@ export function measureV3TransferFlight(
   };
 }
 
+/**
+ * Last-resort path when stem/Metelka rects are missing — still show `+X с`.
+ */
+export function fallbackV3TransferFlightPoints(
+  kind: V3TransferFlightKind,
+  hostRect?: Pick<DOMRect, "width" | "height"> | null,
+): V3TransferFlightPoints {
+  const w = Math.max(1, Number(hostRect?.width) || 430);
+  const h = Math.max(1, Number(hostRect?.height) || 800);
+  const fromX = w * 0.5;
+  const fromY = h * 0.58;
+  const toX = w * 0.5;
+  const toY = h * 0.74;
+  const midX = fromX;
+  const midY = Math.min(fromY, toY) - 48;
+  return {
+    kind,
+    fromX,
+    fromY,
+    midX,
+    midY,
+    toX,
+    toY,
+    color:
+      kind === "excess"
+        ? V3_EXCESS_TRANSFER_FLIGHT_COLOR
+        : V3_TRANSFER_FLIGHT_COLORS[kind],
+  };
+}
+
+/**
+ * Yard excess column → Metelka button. Same cream `+X с` arc as Care roots.
+ */
+export function measureDvorishcheExcessTransferFlight(
+  doc: Document = document,
+  hostRect?: Pick<DOMRect, "left" | "top"> | null,
+): V3TransferFlightPoints | null {
+  const fromEl = doc.querySelector(DVORISHCHE_EXCESS_STEM_SELECTOR);
+  if (!fromEl) return null;
+
+  const fromClient = centerOf(fromEl.getBoundingClientRect());
+  const from = toFlightHostPoint(fromClient.x, fromClient.y, hostRect);
+  const toEl = doc.querySelector(METELKA_CARD_SELECTOR);
+  let to: { x: number; y: number };
+  if (toEl) {
+    const anchor = activityCardTopAnchor(toEl.getBoundingClientRect());
+    to = toFlightHostPoint(anchor.x, anchor.y, hostRect);
+  } else {
+    to = { x: from.x, y: from.y - 96 };
+  }
+  const midX = from.x + (to.x - from.x) * 0.45;
+  const midY = Math.min(from.y, to.y) - Math.abs(to.y - from.y) * 0.28 - 24;
+
+  return {
+    kind: "excess",
+    fromX: from.x,
+    fromY: from.y,
+    midX,
+    midY,
+    toX: to.x,
+    toY: to.y,
+    color: V3_EXCESS_TRANSFER_FLIGHT_COLOR,
+  };
+}
+
 /** Map root kind → activity card kind (1:1 Water/Sun/Fertilizer). */
 export function v3RootToActivityKind(
   kind: EconomyV3RootKind,
@@ -152,6 +225,27 @@ export function pulseV3ActivityReceive(
   durationMs = 420,
 ): void {
   const el = doc.querySelector(V3_ACTIVITY_CARD_SELECTOR(kind));
+  if (!el) return;
+  const prev = pulseTimers.get(el);
+  if (prev != null && typeof globalThis.clearTimeout === "function") {
+    globalThis.clearTimeout(prev);
+    pulseTimers.delete(el);
+  }
+  el.classList.add("v3-activity-card--receive");
+  if (typeof globalThis.setTimeout !== "function") return;
+  const id = globalThis.setTimeout(() => {
+    el.classList.remove("v3-activity-card--receive");
+    pulseTimers.delete(el);
+  }, durationMs);
+  pulseTimers.set(el, id);
+}
+
+/** Brief receive pulse on the Metelka button after excess collect. */
+export function pulseMetelkaReceive(
+  doc: Document = document,
+  durationMs = 420,
+): void {
+  const el = doc.querySelector(METELKA_CARD_SELECTOR);
   if (!el) return;
   const prev = pulseTimers.get(el);
   if (prev != null && typeof globalThis.clearTimeout === "function") {

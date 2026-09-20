@@ -4,16 +4,16 @@
  * Metelka / ordinaryFull opens only when all three activity reserves are at
  * effectivePreset. Roots alone never open that product gate.
  *
- * Excess financial time / ledger minting:
- * - all reserves full (ordinaryFull), OR
- * - shared pool full on every activity (root + reserve ≥ cap) — energy on a
- *   root OR on its activity button counts the same, OR
- * - shared pool full on every still-eligible root (no ordinary room left).
+ * Kapitsa v0.4 Excess financial time / ledger minting:
+ * - K_total > 0, AND
+ * - every energy object with K_object > 0 has no shared-pool room for new
+ *   capital-backed energy (sun ← tree, fertilizer ← storage, water ← juice).
+ * - Objects with K = 0 (including full free energy) do not participate.
+ * - Safe / cleaner are not energy banks and do not gate Excess.
+ * - Care already latched excess at capacity (holdExcess) keeps minting.
  *
- * After the transfer trio is complete (all roots transferred) and reserves are
- * not full, generation pauses — do NOT mint excess. That matched
- * `generation.accumulating === false` and stops the “jumps to ~5s then resets
- * when roots form again” flicker.
+ * After the transfer trio is complete (all roots transferred) and capital-
+ * backed streams still have room, generation pauses — do NOT mint excess.
  *
  * Reuses v2 split / elapsed-share helpers without changing the v2 cap-60 path.
  */
@@ -50,6 +50,22 @@ export type V3ExcessGatePublic = {
   reservesFull: V3ReservesFullMap;
   /** True when this settle window directs new elapsed into the excess ledger. */
   generatingExcess: boolean;
+};
+
+/** Ordinary T(K) buckets that can block Excess (not safe / cleaner). */
+export type V3EnergyObjectCapitals = {
+  water: number;
+  sun: number;
+  fertilizer: number;
+};
+
+export type V3CapitalBackedExcessGate = {
+  /** K_total > 0 and every energy object with K > 0 is at capital-backed cap. */
+  ready: boolean;
+  /** Shared-pool free room on ordinary-eligible objects with K > 0. */
+  ordinaryFreeGameSeconds: number;
+  /** Energy kinds that currently hold capital (K > 0). */
+  backedKinds: RootKind[];
 };
 
 function resolveEffectiveCapacity(raw: unknown): number {
@@ -155,21 +171,200 @@ export function isV3SharedPoolEnergyAtMaximum(input: {
 }
 
 /**
+ * True when every activity has a full energy column: the root is at cap
+ * OR the matching activity button is at cap. 10s on the button + 15s on
+ * the root does not count — that leftover+refill mix is not a full column.
+ *
+ * After the farm split, fertilizer may sit on the warehouse root while
+ * water/sun sit on Care buttons; this still opens excess.
+ *
+ * `kinds` limits the check to capital-backed objects (K>0). Empty K=0
+ * factory/storage must not block Excess after the tree column is full.
+ */
+export function areV3EnergyColumnsFull(input: {
+  rootWaterSeconds: unknown;
+  rootSunSeconds: unknown;
+  rootFertilizerSeconds: unknown;
+  reserveWaterSeconds?: unknown;
+  reserveSunSeconds?: unknown;
+  reserveFertilizerSeconds?: unknown;
+  effectivePresetSeconds?: unknown;
+  rootCapacitySeconds?: unknown;
+  /** When set and non-empty, only these kinds must have a full column. */
+  kinds?: readonly RootKind[];
+}): boolean {
+  const cap = resolveEffectiveCapacity(
+    input.rootCapacitySeconds ??
+      input.effectivePresetSeconds ??
+      V3_EFFECTIVE_CAPACITY_MAX,
+  );
+  const kinds =
+    input.kinds && input.kinds.length > 0 ? input.kinds : V3_ROOT_KINDS;
+  for (const kind of kinds) {
+    const root =
+      kind === "water"
+        ? input.rootWaterSeconds
+        : kind === "sun"
+          ? input.rootSunSeconds
+          : input.rootFertilizerSeconds;
+    const reserve =
+      kind === "water"
+        ? input.reserveWaterSeconds
+        : kind === "sun"
+          ? input.reserveSunSeconds
+          : input.reserveFertilizerSeconds;
+    const rootFull = isV3ActivityReserveFull(root, cap);
+    const reserveFull = isV3ActivityReserveFull(reserve ?? 0, cap);
+    if (!rootFull && !reserveFull) return false;
+  }
+  return true;
+}
+
+function parseObjectCapital(raw: unknown): number {
+  const n = typeof raw === "number" ? raw : parseFloat(String(raw ?? "0"));
+  if (!Number.isFinite(n) || n <= 0) return 0;
+  return n;
+}
+
+/**
+ * Legacy single-bucket: omitted per-object capitals copy `capital` onto every
+ * energy object. Explicit zeros stay zero (farm v0.4 distribution).
+ */
+export function resolveV3EnergyObjectCapitals(
+  capital: unknown,
+  rootCapitals?: V3EnergyObjectCapitals | null,
+): V3EnergyObjectCapitals {
+  const fallback = parseObjectCapital(capital);
+  if (!rootCapitals) {
+    return { water: fallback, sun: fallback, fertilizer: fallback };
+  }
+  return {
+    water: parseObjectCapital(rootCapitals.water),
+    sun: parseObjectCapital(rootCapitals.sun),
+    fertilizer: parseObjectCapital(rootCapitals.fertilizer),
+  };
+}
+
+export function v3CapitalBackedKinds(
+  rootCapitals: V3EnergyObjectCapitals,
+): RootKind[] {
+  return V3_ROOT_KINDS.filter((kind) => parseObjectCapital(rootCapitals[kind]) > 0);
+}
+
+function v3KindSeconds(input: {
+  kind: RootKind;
+  rootWaterSeconds: unknown;
+  rootSunSeconds: unknown;
+  rootFertilizerSeconds: unknown;
+  reserveWaterSeconds?: unknown;
+  reserveSunSeconds?: unknown;
+  reserveFertilizerSeconds?: unknown;
+}): { root: unknown; reserve: unknown } {
+  if (input.kind === "water") {
+    return { root: input.rootWaterSeconds, reserve: input.reserveWaterSeconds ?? 0 };
+  }
+  if (input.kind === "sun") {
+    return { root: input.rootSunSeconds, reserve: input.reserveSunSeconds ?? 0 };
+  }
+  return {
+    root: input.rootFertilizerSeconds,
+    reserve: input.reserveFertilizerSeconds ?? 0,
+  };
+}
+
+/**
+ * Kapitsa v0.4 Excess start condition.
+ *
+ * Ready when K_total > 0 and every energy object that currently holds capital
+ * has no shared-pool room. K = 0 objects are ignored even if their free energy
+ * is full. An empty energy-object set (all money in safe / cleaner) is not ready.
+ */
+export function computeV3CapitalBackedExcessGate(input: {
+  capital: unknown;
+  /** K_total (safe + tree + storage + juice + cleaner). Defaults to `capital`. */
+  excessCapital?: unknown;
+  rootCapitals?: V3EnergyObjectCapitals | null;
+  rootWaterSeconds: unknown;
+  rootSunSeconds: unknown;
+  rootFertilizerSeconds: unknown;
+  reserveWaterSeconds?: unknown;
+  reserveSunSeconds?: unknown;
+  reserveFertilizerSeconds?: unknown;
+  effectivePresetSeconds?: unknown;
+  rootCapacitySeconds?: unknown;
+  reservesFull?: V3ReservesFullMap;
+  transferredRoots?: ReadonlySet<RootKind> | readonly RootKind[];
+}): V3CapitalBackedExcessGate {
+  const kTotal = parseObjectCapital(
+    input.excessCapital != null ? input.excessCapital : input.capital,
+  );
+  const objectCapitals = resolveV3EnergyObjectCapitals(
+    input.capital,
+    input.rootCapitals,
+  );
+  const backedKinds = v3CapitalBackedKinds(objectCapitals);
+  const cap =
+    input.rootCapacitySeconds ??
+    input.effectivePresetSeconds ??
+    V3_EFFECTIVE_CAPACITY_MAX;
+  const reservesFull = input.reservesFull ?? {
+    water: false,
+    sun: false,
+    fertilizer: false,
+  };
+  const transferredRoots = input.transferredRoots ?? [];
+
+  let ordinaryFreeGameSeconds = 0;
+  let allBackedFull = backedKinds.length > 0;
+  const roomOf = (kind: RootKind): number => {
+    const seconds = v3KindSeconds({ ...input, kind });
+    return v3SharedPoolRootFreeRoom({
+      rootSeconds: seconds.root,
+      reserveSeconds: seconds.reserve,
+      capacitySeconds: cap,
+    });
+  };
+  for (const kind of backedKinds) {
+    if (roomOf(kind) > 0) allBackedFull = false;
+  }
+  for (const kind of v3CapitalBackedFillKinds({
+    backedKinds,
+    reservesFull,
+    transferredRoots,
+    roomOf,
+  })) {
+    ordinaryFreeGameSeconds += roomOf(kind);
+  }
+
+  return {
+    ready: kTotal > 0 && allBackedFull,
+    ordinaryFreeGameSeconds,
+    backedKinds,
+  };
+}
+
+/**
  * True when this settle window should mint excess (ledger + financial elapsed).
  *
- * - Care holding excess (capacity path already started) → yes
- * - ordinaryFull → yes (reserves at cap)
- * - shared-pool full on every activity (roots and/or buttons) → yes
- * - shared-pool full on eligible roots → yes
- * - all roots transferred and reserves not full → no (pause; wait for cycle)
- *   unless Care is holding excess (capacity path already started)
+ * Kapitsa v0.4: capital-backed gate (objects with K > 0 are full) is the
+ * production start condition. Care-hold keeps minting through a cycle.
+ * When `capitalBackedExcessReady` is omitted, legacy all-column / ordinaryFull
+ * checks still apply (tests / pre-farm callers).
  */
 export function shouldRouteV3GeneratedToExcess(input: {
   ordinaryFull: boolean;
   ordinaryAcceptBlocked: boolean;
   allRootsTransferred: boolean;
+  /** Each activity has root-at-cap or button-at-cap. */
+  energyColumnsFull?: boolean;
   /** root+reserve ≥ cap on every activity (buttons count). */
   sharedPoolEnergyAtMaximum?: boolean;
+  /**
+   * Farm v0.4: every energy object with K > 0 has no capital-backed room.
+   * When set, this replaces ordinaryFull / columns / shared-pool-all as the
+   * start condition (K = 0 objects must not block).
+   */
+  capitalBackedExcessReady?: boolean;
   /**
    * Care activities running after financial excess already started from
    * capacity — keep minting until the cycle leaves in_progress.
@@ -178,10 +373,16 @@ export function shouldRouteV3GeneratedToExcess(input: {
   careCycleHoldingExcess?: boolean;
 }): boolean {
   if (input.careCycleHoldingExcess === true) return true;
+  if (input.capitalBackedExcessReady === true) return true;
+  if (input.capitalBackedExcessReady === false) {
+    if (input.allRootsTransferred === true) return false;
+    return false;
+  }
   if (input.ordinaryFull === true) return true;
+  if (input.energyColumnsFull === true) return true;
   if (input.allRootsTransferred === true) return false;
   if (input.sharedPoolEnergyAtMaximum === true) return true;
-  return input.ordinaryAcceptBlocked === true;
+  return false;
 }
 
 /**
@@ -200,9 +401,13 @@ export function isV3CareCycleHoldingExcess(input: {
 
 /**
  * Soft Care / post-collect window: keep ordinary (gold flask) accruing, but do
- * not mint excess unless capacity was already latched (care hold) or reserves
- * are truly full. Stops idle capital without reopening false shared-pool excess
- * when roots refill on top of button energy.
+ * not mint excess unless capacity was already latched (care hold), reserves
+ * are truly full, or each activity already has a full column (root or button).
+ * Leftover button energy + a refilling root must not reopen excess.
+ *
+ * Callers should pass energyColumnsFull scoped to K>0 objects so a full tree
+ * on the button is not blocked by empty K=0 factory/storage after a long
+ * absence / auto-collect.
  */
 export function shouldSuppressV3ExcessForCarePhase(input: {
   careCycleStatus?: unknown;
@@ -210,9 +415,12 @@ export function shouldSuppressV3ExcessForCarePhase(input: {
   /** Latched when transfer trio completed; awaiting Care / shovel ack. */
   postCollectPause?: boolean;
   ordinaryFull: boolean;
+  /** Root-at-cap or button-at-cap on every activity (or every K>0 object). */
+  energyColumnsFull?: boolean;
 }): boolean {
   if (input.careHoldExcess === true) return false;
   if (input.ordinaryFull === true) return false;
+  if (input.energyColumnsFull === true) return false;
   if (input.careCycleStatus === "in_progress") return true;
   return input.postCollectPause === true;
 }
@@ -295,6 +503,9 @@ export function canAcceptV3OrdinaryRootUnit(input: {
  * A root receives ordinary generation only when its matching reserve is not
  * yet full and the root has not been transferred.
  * (Shared-pool free room is checked by callers via v3SharedPoolRootFreeRoom.)
+ *
+ * Farm split: if every capital-backed kind is already collected, those empty
+ * cells still refill — see {@link v3CapitalBackedFillKinds}.
  */
 export function isV3RootOrdinaryEligible(input: {
   kind: RootKind;
@@ -307,6 +518,32 @@ export function isV3RootOrdinaryEligible(input: {
       : new Set(input.transferredRoots);
   if (transferred.has(input.kind)) return false;
   return !input.reservesFull[input.kind];
+}
+
+/**
+ * Capital-backed kinds that should receive gold this window.
+ * Prefer untransferred objects with room (trio collect still skips a
+ * collected slot while siblings fill). If no such slot remains — capital
+ * only in the tree after collecting sun — refill those empty cells.
+ */
+export function v3CapitalBackedFillKinds(input: {
+  backedKinds: readonly RootKind[];
+  reservesFull: V3ReservesFullMap;
+  transferredRoots: ReadonlySet<RootKind> | readonly RootKind[];
+  roomOf: (kind: RootKind) => number;
+}): RootKind[] {
+  const withRoom = input.backedKinds.filter(
+    (kind) => input.roomOf(kind) > 0 && input.reservesFull[kind] !== true,
+  );
+  const live = withRoom.filter((kind) =>
+    isV3RootOrdinaryEligible({
+      kind,
+      reservesFull: input.reservesFull,
+      transferredRoots: input.transferredRoots,
+    }),
+  );
+  if (live.length > 0) return live;
+  return withRoom;
 }
 
 /**

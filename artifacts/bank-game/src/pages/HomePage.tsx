@@ -7,6 +7,7 @@ import {
   getTreeProgressFromMM,
   TREE_STAGE_NAMES,
 } from "@/lib/engine";
+import { formatIncomeHistoryDate } from "@/lib/incomeHistoryDate";
 import TreeSVG from "@/components/TreeSVG";
 import { motion } from "framer-motion";
 import { TrendingUp, Sprout, Zap } from "lucide-react";
@@ -23,7 +24,10 @@ export default function HomePage({ state, notif, onClearNotif }: Props) {
   const { balance, earned } = state.balances;
 
   const treeGrowthMM = state.game.treeGrowthMM ?? 0;
-  const stage = getTreeStage(treeGrowthMM);
+  const stage =
+    (state.game.treeStage != null
+      ? Math.max(0, Math.min(4, Math.trunc(state.game.treeStage) - 1))
+      : getTreeStage(treeGrowthMM)) as 0 | 1 | 2 | 3 | 4;
   const treeGrowthPct = getTreeProgressFromMM(treeGrowthMM) * 100;
   void treeGrowthPct;
 
@@ -91,7 +95,9 @@ export default function HomePage({ state, notif, onClearNotif }: Props) {
                     <div key={idx} className="history-item">
                       <div className="history-cell-left">
                         <span className="history-type">Доход</span>
-                        <span className="history-date">{item.date}</span>
+                        <span className="history-date">
+                          {formatIncomeHistoryDate(item.date)}
+                        </span>
                       </div>
                       <span className="history-amount">+{formatRub(item.amount)}</span>
                     </div>

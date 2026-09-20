@@ -10,7 +10,9 @@
  */
 
 import {
+  excessLedgerSecondsFromElapsedMs,
   secondsPerGameSecondForCapital,
+  V2_SECONDS_PER_ENERGY_AT_REFERENCE,
 } from "./economy-v2";
 import {
   roundMoneyToKopecks,
@@ -123,6 +125,49 @@ export function normalizeExcessElapsedMs(raw: unknown): number {
   const n = typeof raw === "number" ? raw : parseFloat(String(raw ?? "0"));
   if (!Number.isFinite(n) || n < 0) return 0;
   return n;
+}
+
+/**
+ * Wall-clock implied by Excess mint: 1 game-second = 12 min, independent of T(K).
+ * Used when the seconds ledger is ahead of stored t_excess (missing elapsed).
+ */
+export function excessMintElapsedMsForLedgerSeconds(excessSeconds: number): number {
+  const sec =
+    Number.isFinite(excessSeconds) && excessSeconds > 0 ? excessSeconds : 0;
+  if (sec <= 0) return 0;
+  return sec * V2_SECONDS_PER_ENERGY_AT_REFERENCE * 1000;
+}
+
+/**
+ * Metelka pay/deduct must not treat a fat Excess ledger as an unpaid tail just
+ * because v2_excess_elapsed_ms is 0 or shorter than the 12-min mint clock.
+ * Stored elapsed still wins when it is already ≥ that floor (real partial cycle).
+ */
+export function reconcileExcessElapsedMsWithLedgerSeconds(
+  excessElapsedMs: number,
+  excessSeconds: number,
+): number {
+  return Math.max(
+    normalizeExcessElapsedMs(excessElapsedMs),
+    excessMintElapsedMsForLedgerSeconds(excessSeconds),
+  );
+}
+
+/**
+ * Inverse of {@link reconcileExcessElapsedMsWithLedgerSeconds}: when t_excess
+ * has been minting (grey flask / debug «Финансовое время») but the seconds
+ * ledger lagged at 0, lift seconds so the yard column matches the flask.
+ */
+export function reconcileExcessSecondsWithElapsedMs(
+  excessSeconds: number,
+  excessElapsedMs: number,
+): number {
+  const stored =
+    Number.isFinite(excessSeconds) && excessSeconds > 0 ? excessSeconds : 0;
+  return Math.max(
+    stored,
+    excessLedgerSecondsFromElapsedMs(excessElapsedMs),
+  );
 }
 
 /**

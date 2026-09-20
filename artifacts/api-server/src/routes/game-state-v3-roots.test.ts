@@ -242,6 +242,8 @@ function mockHappyPathQueries() {
           available: false,
           xp: 0,
           apples: 0,
+          appleProgressAfter: 0,
+          treeStage: 1,
           treeGrowth: 0,
           income: { base: 0, bonus: 0, total: 0 },
         },
@@ -393,6 +395,23 @@ describe("GET /game/state Economy v3Roots settle wiring", () => {
       },
     });
     expect(game.v2EnergySeconds).toBe(11.4);
+    expect(game.warehouse).toMatchObject({
+      capacity: 10,
+      apples: 0,
+      juice: 0,
+      used: 0,
+      stage: 1,
+      gearCount: 0,
+      gearProgress: 0,
+    });
+    expect(game.factory).toMatchObject({
+      loadedApples: 0,
+      maxLoad: 3,
+      juiceProgress: 0,
+      lifetimeJuice: 0,
+      stage: 1,
+      stageName: "I",
+    });
   });
 });
 

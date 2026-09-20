@@ -93,7 +93,7 @@ describe("Economy v2 debug moved to right panel", () => {
     expect(localPanel).toContain("readMetelkaFinancialLiveMs");
     expect(localPanel).toContain("excessFinancialMinting");
     expect(localPanel).toContain("mayLiveProjectFinancial");
-    expect(page).toContain("isV3SharedPoolEnergyAtMaximum");
+    expect(page).toContain("isV3CapitalBackedExcessReady");
     expect(page).toContain("mintingFinancial");
     expect(page).toContain("excessFinancialMinting: mintingFinancial");
     expect(localPanel).toContain("previewMetelkaDebugReward");
@@ -223,8 +223,8 @@ describe("Economy v2 debug moved to right panel", () => {
     expect(localPanel).not.toContain("reset-skip-tutorial");
     expect(localPanel).toContain("Сброс аккаунта");
     expect(localPanel).toContain("Удалить аккаунт");
-    // Must wipe F5 wait clock or the new life resumes the old ~10:xx deadline.
-    expect(localPanel).toContain("clearTutorialWaitClock");
+    // Must wipe F5 flask + Metelka clocks or T(0) resumes ~56:00 / grey flask ~4h.
+    expect(localPanel).toContain("clearPersistedEconomyClocks");
     expect(localPanel).toMatch(
       /clearStaleWaitClockBeforeAccountWipe[\s\S]*?reset-progress/,
     );
@@ -388,16 +388,43 @@ describe("Economy v2 debug moved to right panel", () => {
     expect(localPanel).not.toContain("transferV3Root");
   });
 
-  it("v3 debug controls: set roots/reserves without reload; no reset button", () => {
+  it("v3 origin debug: separate free vs backed energy buttons, +1s, no mix with excess", () => {
+    expect(localPanel).toContain("debugEconomyV3EnergyOrigin");
+    expect(localPanel).toContain('"addFreeEnergy"');
+    expect(localPanel).toContain('"addBackedEnergy"');
+    expect(localPanel).toContain("addV3EnergyOrigin");
+    expect(localPanel).toContain("Добавить энергию без капитала");
+    expect(localPanel).toContain("Добавить энергию с капиталом");
+    expect(localPanel).toContain('data-v3-debug-origin-free="true"');
+    expect(localPanel).toContain('data-v3-debug-origin-backed="true"');
+    expect(localPanel).toContain("data-v3-debug-origin=");
+    expect(localPanel).toContain("energy total =");
+    expect(localPanel).toContain("formatEnergyOriginLedgerLines");
+    expect(localPanel).toContain('seconds: 1');
+    expect(localPanel).toContain("💧 Вода");
+    expect(localPanel).toContain("☀️ Солнце");
+    expect(localPanel).toContain("🌱 Удобрение");
+    expect(localPanel).toContain("farmK?.water");
+    expect(localPanel).toContain("farmK?.sun");
+    expect(localPanel).toContain("farmK?.fertilizer");
+    expect(apiSrc).toContain("/game/debug/economy-v3/energy-origin");
+    expect(localPanel).toMatch(
+      /data-v3-debug="roots-readout"[\s\S]*data-v3-debug-origin-free[\s\S]*data-v3-debug-origin-backed/,
+    );
+    expect(localPanel).not.toMatch(
+      /debugEconomyV3EnergyOrigin[\s\S]{0,200}window\.location\.reload/,
+    );
+  });
+
+  it("v3 debug controls: origin buttons without typed set; fill without reload; no reset button", () => {
     expect(localPanel).toContain('data-v3-debug-controls="true"');
     expect(localPanel).toContain("debugEconomyV3Roots");
-    expect(localPanel).toContain('action: "set"');
-    expect(localPanel).not.toMatch(
-      /debugEconomyV3Roots\(\{\s*action:\s*"reset"/,
-    );
+    expect(localPanel).not.toContain("setV3Root");
+    expect(localPanel).not.toContain("data-v3-root-input");
+    expect(localPanel).not.toContain('action: "set"');
+    expect(localPanel).not.toContain("Установить");
     expect(localPanel).toContain("onV3RootsApplied");
     expect(localPanel).toContain("parseNonNegativeIntInput");
-    expect(localPanel).toContain("Установить");
     expect(localPanel).not.toContain("Сбросить v3");
     expect(localPanel).not.toContain("Сбросить V3");
     expect(localPanel).not.toContain("Reset V3");
@@ -462,7 +489,7 @@ describe("Economy v2 debug moved to right panel", () => {
     expect(localPanel).toContain("Вместимость =");
     expect(localPanel).not.toContain("capacity =");
     expect(localPanel).not.toContain("(effectivePreset)");
-    expect(localPanel).toContain("v3CapPlaceholder");
+    expect(localPanel).not.toContain("v3CapPlaceholder");
     expect(localPanel).toContain("effectivePresetSeconds");
     expect(localPanel).not.toContain('placeholder="0–25"');
     expect(localPanel).not.toContain('data-v3-debug-excess-hint="true"');

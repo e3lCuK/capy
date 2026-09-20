@@ -89,16 +89,17 @@ describe("tutorialWaitClock — F5-safe energy wait", () => {
     const { fileURLToPath } = await import("node:url");
     const here = dirname(fileURLToPath(import.meta.url));
     const appSrc = readFileSync(join(here, "../App.tsx"), "utf8");
-    expect(appSrc).toContain("clearTutorialWaitClock");
-    expect(appSrc).toContain("clearTutorialFastFillUsed");
-    expect(appSrc).toMatch(/if\s*\(\s*!data\.exists\s*\)[\s\S]*?clearTutorialWaitClock/);
+    expect(appSrc).toContain("clearPersistedEconomyClocks");
     expect(appSrc).toMatch(
-      /handleOnboardingComplete[\s\S]*?clearTutorialWaitClock[\s\S]*?initAccount/,
+      /if\s*\(\s*!data\.exists\s*\)[\s\S]*?clearPersistedEconomyClocks/,
+    );
+    expect(appSrc).toMatch(
+      /handleOnboardingComplete[\s\S]*?clearPersistedEconomyClocks[\s\S]*?initAccount/,
     );
     const panelPath = join(here, "../local/debug-panel.tsx");
     if (existsSync(panelPath)) {
       const panelSrc = readFileSync(panelPath, "utf8");
-      expect(panelSrc).toContain("clearTutorialWaitClock");
+      expect(panelSrc).toContain("clearPersistedEconomyClocks");
       expect(panelSrc).toContain("reset-progress");
       expect(panelSrc).toMatch(
         /clearStaleWaitClockBeforeAccountWipe[\s\S]*?reset-progress/,

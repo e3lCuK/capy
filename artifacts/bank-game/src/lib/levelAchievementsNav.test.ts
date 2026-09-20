@@ -6,6 +6,7 @@ const root = resolve(__dirname, "..");
 const pageSrc = readFileSync(resolve(root, "pages/GamePage.tsx"), "utf8");
 const cssSrc = readFileSync(resolve(root, "bank.css"), "utf8");
 const achSrc = readFileSync(resolve(root, "components/AchievementsModal.tsx"), "utf8");
+const catalogSrc = readFileSync(resolve(root, "lib/achievements.ts"), "utf8");
 const lvlSrc = readFileSync(resolve(root, "components/LevelWidget.tsx"), "utf8");
 
 describe("Level modal embeds achievements; no bottom nav", () => {
@@ -51,10 +52,11 @@ describe("Level modal embeds achievements; no bottom nav", () => {
   });
 
   it("tutorial achievement «Пройти обучение» + blink after dismiss", () => {
-    expect(achSrc).toContain('id: "tutorial_1"');
-    expect(achSrc).toContain("Пройти обучение");
-    expect(achSrc).toContain('countKey: "tutorial_done"');
-    expect(achSrc).toMatch(/tutorial_1[\s\S]*?reward:\s*1/);
+    expect(catalogSrc).toContain('id: "tutorial_1"');
+    expect(catalogSrc).toContain("Пройти обучение");
+    expect(catalogSrc).toContain('countKey: "tutorial_done"');
+    expect(catalogSrc).toMatch(/tutorial_1[\s\S]*?rewardKind:\s*"apple"/);
+    expect(achSrc).toContain('export { ACHIEVEMENTS } from "@/lib/achievements"');
     expect(pageSrc).toContain("checkPendingAchievements()");
     expect(pageSrc).toMatch(
       /handleTutorialDismiss[\s\S]*?checkPendingAchievements\(\)/,

@@ -1,7 +1,7 @@
 /**
  * Tutorial Care flow.
  * Legacy path: local minigames only (isolated from Economy v2 energy).
- * V3 path: collect all three roots → then Care activities → finish/claim/ack.
+ * V3 path: after any root collect that activity can start; sun → «Уход».
  */
 
 import type {
@@ -380,8 +380,9 @@ export function isV3TutorialLiveCareStep(step: TutorialStep): boolean {
 }
 
 /**
- * Welcome / intro / root-teaching: activity icons stay grey & non-interactive
- * until all three roots have been collected.
+ * Welcome / plant / capital: activity icons stay grey.
+ * After any one root is collected, that activity can start (root steps
+ * no longer lock the whole row).
  */
 export function isV3TutorialActivitiesInteractionLocked(
   step: TutorialStep,
@@ -393,8 +394,7 @@ export function isV3TutorialActivitiesInteractionLocked(
     step === "welcome" ||
     step === "plant-sprout" ||
     step === "capital-transfer" ||
-    step === "intro" ||
-    isV3TutorialRootStep(step)
+    step === "intro"
   );
 }
 
@@ -778,10 +778,10 @@ export const V3_TUTORIAL_COLLECT_ROOTS_OVERLAY: V3TutorialOverlayConfig = {
   accent: TUTORIAL_PLAN_ICON_COLORS.energy,
 };
 
-/** After three Care activities: point at the merged shovel «Уход». */
+/** After sun Care: point at the shovel «Уход». */
 export const V3_TUTORIAL_CARE_OVERLAY: V3TutorialOverlayConfig = {
   icon: "care",
-  text: "Отлично! Все три этапа пройдены!",
+  text: "Отлично! Солнце пройдено!",
   hint: "Нажмите на\u00A0кнопку «Уход».",
   accent: TUTORIAL_PLAN_ICON_COLORS.care,
 };

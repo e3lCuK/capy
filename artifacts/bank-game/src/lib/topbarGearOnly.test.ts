@@ -61,24 +61,23 @@ describe("Stage 1 — no top nav; floating gear only", () => {
     expect(css).not.toContain(".game-session-status");
     expect(css).not.toContain(".session-status-badge");
     expect(css).toContain(".game-top-controls");
-    expect(bg).toContain("game-area-bg-bush");
-    expect(css).toMatch(
-      /\.game-area\s*\{[^}]*linear-gradient\(180deg,\s*#b7dff5/s,
-    );
+    expect(bg).not.toContain("game-area-bg-bush");
+    expect(bg).not.toContain("BgBush");
+    expect(css).toMatch(/\.game-area\s*\{[^}]*background:\s*#a0c250/s);
+    expect(bg).not.toContain("BgSun");
+    expect(bg).not.toContain("BgCloud");
+    expect(bg).not.toContain("bg-sky-wash");
+    expect(css).not.toContain("bg-cloud-drift-left");
+    expect(css).not.toContain("bg-sun-pulse");
   });
 
-  it("8. sun right of clouds, inset from the settings gear", () => {
-    expect(bg).toContain('className="bg-sun"');
-    expect(bg).toContain("<BgSun cx={280} cy={26}");
-    expect(bg).toContain('className="bg-cloud-left"');
-    expect(bg).toContain("ox={130} oy={22}");
-    expect(bg).toContain('className="bg-cloud-right"');
-    expect(bg).toContain("ox={226} oy={20}");
-    expect(bg).toContain("bg-sky-wash");
-    expect(bg).not.toContain('cy="65"');
-    expect(bg).not.toContain('y2="-3"');
-    expect(css).toMatch(/bg-cloud-drift-left[\s\S]*translateX\(22px\)/);
-    expect(css).toMatch(/bg-cloud-drift-right[\s\S]*translateX\(-12px\)/);
+  it("8. play field is solid grass — no sun, clouds, or sky wash", () => {
+    expect(bg).toContain('GRASS = "#a0c250"');
+    expect(bg).toContain('className="game-area-bg-sky"');
+    expect(bg).not.toContain("BgSun");
+    expect(bg).not.toContain("BgCloud");
+    expect(bg).not.toContain("bg-sky-wash");
+    expect(css).toContain("background: #a0c250");
   });
 });
 

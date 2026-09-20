@@ -113,9 +113,12 @@ describe("Economy v3 continuous generation clock (variant B)", () => {
     });
     expect(auto.applied).toBe(true);
     if (!auto.applied) return;
+    expect(auto.rootSunSeconds).toBe(3);
+    expect(auto.reserveSunSeconds).toBe(0);
     expect(auto.generationProgress).toBe(0.5);
     expect(auto.generationAnchorAt).toBe(anchor);
     expect(auto.generationFrozenAt).toBeNull();
+    expect(auto.cycleCompleted).toBe(false);
 
     const trio = transferEconomyV3RootPure({
       root: "fertilizer",

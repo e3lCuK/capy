@@ -1,6 +1,6 @@
 /**
- * Tutorial v3: all roots first, then all activities.
- * Activity icons stay grey until all three reserves are ready.
+ * Tutorial v3: collect a root, then that activity can start.
+ * Welcome / plant / capital still lock the activity row.
  */
 
 import { readFileSync } from "node:fs";
@@ -208,7 +208,7 @@ describe("tutorial v3: all roots then all activities", () => {
     ).toBe("complete");
   });
 
-  it("2–3. activities stay locked after 1st and 2nd transfer", () => {
+  it("2–3. after 1st/2nd transfer the collected activity can start", () => {
     const afterWater = sampleV3(transferredRoot("water", ["water"]));
     expect(areV3TutorialAllReservesReady(afterWater)).toBe(false);
     expect(
@@ -218,16 +218,15 @@ describe("tutorial v3: all roots then all activities", () => {
       }),
     ).toBe("v3-root-sun");
     expect(isV3TutorialActivitiesInteractionLocked("v3-root-sun", false)).toBe(
-      true,
+      false,
     );
     expect(
       shouldThemeV3ActivityButton(resolveV3ActivityCard("water", afterWater)),
-    ).toBe(true); // reserve exists…
-    // Same as live rootsCollectionLocked: bright --ac, clicks gated separately
+    ).toBe(true);
     expect(
       isV3ActivityButtonVisuallyLocked(
         resolveV3ActivityCard("water", afterWater),
-        true,
+        false,
       ),
     ).toBe(false);
 
@@ -241,7 +240,7 @@ describe("tutorial v3: all roots then all activities", () => {
     ).toBe("v3-root-fertilizer");
     expect(
       isV3TutorialActivitiesInteractionLocked("v3-root-fertilizer", false),
-    ).toBe(true);
+    ).toBe(false);
   });
 
   it("4–5. after third transfer all three activities unlock together", () => {
@@ -358,7 +357,7 @@ describe("tutorial v3: all roots then all activities", () => {
       icon: "water",
       text: "Пройдите активность",
       hint: "Ловите капли воды.",
-      accent: "#2b7fff",
+      accent: "#ef4444",
     });
     expect(
       v3TutorialOverlayConfig("v3-activities-intro", {

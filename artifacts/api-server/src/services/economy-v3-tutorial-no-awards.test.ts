@@ -64,6 +64,12 @@ function baseCareState(overrides: Record<string, unknown> = {}) {
     v3_care_activity_status: "active" as string | null,
     v3_care_activity_skill: null as number | null,
     v3_care_activity_finished_at: null as Date | null,
+    v3_care_activity_energy_snapshot: {
+      totalSeconds: 7,
+      freeSeconds: 0,
+      backedSeconds: 7,
+      portions: [{ seconds: 7, sourceK: 100000 }],
+    },
     v3_care_cycle_water_completed: false,
     v3_care_cycle_water_preset_seconds: null as number | null,
     v3_care_cycle_water_skill: null as number | null,

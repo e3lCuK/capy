@@ -18,6 +18,11 @@ export const ECONOMY_V3_ROOT_MIGRATION_SQL: readonly string[] = [
   `ALTER TABLE game_state ADD COLUMN IF NOT EXISTS v3_first_transferred_root TEXT NULL`,
   `ALTER TABLE game_state ADD COLUMN IF NOT EXISTS v3_transferred_roots TEXT[] NOT NULL DEFAULT '{}'`,
   `ALTER TABLE game_state ADD COLUMN IF NOT EXISTS v3_generation_progress NUMERIC NOT NULL DEFAULT 0`,
+  /**
+   * Fractional T(0) progress for objects with K = 0. Independent of gold /
+   * Excess generation_progress so free energy keeps ticking while Excess mints.
+   */
+  `ALTER TABLE game_state ADD COLUMN IF NOT EXISTS v3_free_generation_progress NUMERIC NOT NULL DEFAULT 0`,
   `ALTER TABLE game_state ADD COLUMN IF NOT EXISTS v3_care_activity_kind TEXT NULL`,
   `ALTER TABLE game_state ADD COLUMN IF NOT EXISTS v3_care_activity_preset_seconds INTEGER NULL`,
   `ALTER TABLE game_state ADD COLUMN IF NOT EXISTS v3_care_activity_started_at TIMESTAMP NULL`,
@@ -65,11 +70,85 @@ export const ECONOMY_V3_ROOT_MIGRATION_SQL: readonly string[] = [
   `ALTER TABLE game_state ADD COLUMN IF NOT EXISTS sprout_planted BOOLEAN NOT NULL DEFAULT FALSE`,
   /** Starting capital parked in vault until drag-to-chest (accounts). */
   `ALTER TABLE accounts ADD COLUMN IF NOT EXISTS vault_balance NUMERIC(15,2) NOT NULL DEFAULT 0`,
+  /** Farm object capital — K_storage / K_juice / K_cleaner (K_tree = active_balance). */
+  `ALTER TABLE accounts ADD COLUMN IF NOT EXISTS storage_capital NUMERIC(15,2) NOT NULL DEFAULT 0`,
+  `ALTER TABLE accounts ADD COLUMN IF NOT EXISTS juice_capital NUMERIC(15,2) NOT NULL DEFAULT 0`,
+  `ALTER TABLE accounts ADD COLUMN IF NOT EXISTS cleaner_capital NUMERIC(15,2) NOT NULL DEFAULT 0`,
   /**
    * Lifetime successful Care cycle claims (N for LongCare).
    * Never daily-reset; increments once per production claim award.
    */
   `ALTER TABLE game_state ADD COLUMN IF NOT EXISTS v3_long_care_cycles INTEGER NOT NULL DEFAULT 0`,
+  /**
+   * FIFO energy origin ledger (free vs capital-backed with formation K).
+   * Integer root/reserve counters remain gameplay totals; this JSON is the
+   * origin SoT and is hydrated as free when missing.
+   */
+  `ALTER TABLE game_state ADD COLUMN IF NOT EXISTS v3_energy_ledger JSONB NOT NULL DEFAULT '{}'::jsonb`,
+  /** Origin snapshot of energy spent into the current Care activity (start). */
+  `ALTER TABLE game_state ADD COLUMN IF NOT EXISTS v3_care_activity_energy_snapshot JSONB NULL`,
+  /** Per-activity origin snapshots for the current Care cycle (preview / audit). */
+  `ALTER TABLE game_state ADD COLUMN IF NOT EXISTS v3_care_cycle_energy_snapshots JSONB NOT NULL DEFAULT '{}'::jsonb`,
+  /**
+   * Persisted tree stage (1–5) and leftover Apple Progress (0–99).
+   * One-shot backfill from legacy mm thresholds; live stage is not derived
+   * from mm after this.
+   */
+  `ALTER TABLE game_state ADD COLUMN IF NOT EXISTS tree_stage SMALLINT`,
+  `ALTER TABLE game_state ADD COLUMN IF NOT EXISTS apple_progress NUMERIC NOT NULL DEFAULT 0`,
+  `ALTER TABLE game_state ADD COLUMN IF NOT EXISTS v3_care_sun_session_stage SMALLINT`,
+  /**
+   * Farm object that should receive the current Care / warehouse / factory
+   * pending ₽ (tree / storage / juice). Cleared on claim. Metelka is separate.
+   */
+  `ALTER TABLE game_state ADD COLUMN IF NOT EXISTS pending_income_object TEXT NULL`,
+];
+
+/** One-shot backfill after the ADD COLUMN statements. Safe to re-run. */
+export const ECONOMY_V3_TREE_STAGE_BACKFILL_SQL: readonly string[] = [
+  `UPDATE game_state SET tree_stage = CASE
+      WHEN COALESCE(tree_growth_mm, 0) < 50 THEN 1
+      WHEN tree_growth_mm < 200 THEN 2
+      WHEN tree_growth_mm < 500 THEN 3
+      WHEN tree_growth_mm < 850 THEN 4
+      ELSE 5
+    END
+    WHERE tree_stage IS NULL`,
+  `ALTER TABLE game_state ALTER COLUMN tree_stage SET DEFAULT 1`,
+];
+
+/**
+ * Warehouse v0.4 columns. Capacity is nullable on add so existing apple
+ * counts can be backfilled before the DEFAULT 10 / NOT NULL are applied.
+ */
+export const ECONOMY_V3_WAREHOUSE_MIGRATION_SQL: readonly string[] = [
+  `ALTER TABLE game_state ADD COLUMN IF NOT EXISTS warehouse_capacity INTEGER`,
+  `ALTER TABLE game_state ADD COLUMN IF NOT EXISTS warehouse_gear_count INTEGER NOT NULL DEFAULT 0`,
+  `ALTER TABLE game_state ADD COLUMN IF NOT EXISTS warehouse_gear_progress NUMERIC NOT NULL DEFAULT 0`,
+  `ALTER TABLE game_state ADD COLUMN IF NOT EXISTS warehouse_juice INTEGER NOT NULL DEFAULT 0`,
+];
+
+/** One-shot: keep existing apples, never start below 10. Safe to re-run. */
+export const ECONOMY_V3_WAREHOUSE_BACKFILL_SQL: readonly string[] = [
+  `UPDATE game_state
+   SET warehouse_capacity = GREATEST(
+     10,
+     COALESCE(total_apples, 0) + COALESCE(warehouse_juice, 0)
+   )
+   WHERE warehouse_capacity IS NULL`,
+  `ALTER TABLE game_state ALTER COLUMN warehouse_capacity SET DEFAULT 10`,
+  `UPDATE game_state SET warehouse_capacity = 10 WHERE warehouse_capacity IS NULL`,
+  `ALTER TABLE game_state ALTER COLUMN warehouse_capacity SET NOT NULL`,
+];
+
+/**
+ * Factory juice buffer + leftover Juice Progress + lifetime produced juice.
+ * Stage is derived from lifetime juice; no independent factory_stage column.
+ */
+export const ECONOMY_V3_FACTORY_MIGRATION_SQL: readonly string[] = [
+  `ALTER TABLE game_state ADD COLUMN IF NOT EXISTS factory_loaded_apples INTEGER NOT NULL DEFAULT 0`,
+  `ALTER TABLE game_state ADD COLUMN IF NOT EXISTS factory_juice_progress NUMERIC NOT NULL DEFAULT 0`,
+  `ALTER TABLE game_state ADD COLUMN IF NOT EXISTS factory_lifetime_juice INTEGER NOT NULL DEFAULT 0`,
 ];
 
 export type EconomyV3MigrationClient = {
@@ -80,6 +159,18 @@ export async function applyEconomyV3RootMigrations(
   client: EconomyV3MigrationClient,
 ): Promise<void> {
   for (const sql of ECONOMY_V3_ROOT_MIGRATION_SQL) {
+    await client.query(sql);
+  }
+  for (const sql of ECONOMY_V3_TREE_STAGE_BACKFILL_SQL) {
+    await client.query(sql);
+  }
+  for (const sql of ECONOMY_V3_WAREHOUSE_MIGRATION_SQL) {
+    await client.query(sql);
+  }
+  for (const sql of ECONOMY_V3_WAREHOUSE_BACKFILL_SQL) {
+    await client.query(sql);
+  }
+  for (const sql of ECONOMY_V3_FACTORY_MIGRATION_SQL) {
     await client.query(sql);
   }
 }

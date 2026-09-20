@@ -5,6 +5,7 @@ import {
   getMetelkaFillProgress,
   metelkaFillProgress,
   metelkaPresetIndex,
+  metelkaReserveFillProgress,
   metelkaVisualPresetSeconds,
 } from "./metelkaFillProgress";
 
@@ -25,15 +26,15 @@ describe("metelkaVisualPresetSeconds", () => {
 });
 
 describe("metelkaFillProgress from T_excess preset", () => {
-  it("T → presetIndex / 22", () => {
+  it("T → T/25 on the Care 25s scale, capped at 21/22", () => {
     const cases: Array<[number, number]> = [
-      [5, 1 / 22],
-      [6, 2 / 22],
-      [7, 3 / 22],
-      [11, 7 / 22],
-      [20, 16 / 22],
-      [24, 20 / 22],
-      [25, 21 / 22],
+      [5, 5 / 25],
+      [6, 6 / 25],
+      [7, 7 / 25],
+      [11, 11 / 25],
+      [20, 20 / 25],
+      [24, METELKA_FILL_MAX_VISUAL],
+      [25, METELKA_FILL_MAX_VISUAL],
     ];
     for (const [t, expected] of cases) {
       expect(metelkaFillProgress(t)).toBeCloseTo(expected, 10);
@@ -54,5 +55,14 @@ describe("metelkaFillProgress from T_excess preset", () => {
     // If someone wrongly passes excessSeconds=25, fill would look max — that is a
     // caller bug. Helper only interprets Metelka duration presets.
     expect(metelkaFillProgress(25)).toBeCloseTo(21 / 22, 10);
+  });
+});
+
+describe("metelkaReserveFillProgress", () => {
+  it("uses the Care 25s scale so 5s is a visible 20% wash", () => {
+    expect(metelkaReserveFillProgress(0)).toBe(0);
+    expect(metelkaReserveFillProgress(1)).toBeCloseTo(1 / 25, 10);
+    expect(metelkaReserveFillProgress(5)).toBeCloseTo(5 / 25, 10);
+    expect(metelkaReserveFillProgress(25)).toBeCloseTo(21 / 22, 10);
   });
 });

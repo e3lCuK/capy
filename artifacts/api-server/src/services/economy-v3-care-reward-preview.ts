@@ -1,16 +1,20 @@
 /**
- * Economy v3 Care reward preview — XP from cycle journal; money = sum of
- * per-game incomes (preset × skill) so income tracks chosen durations.
- * Tree mm = T × Skill × Care × LongCare (not rub→mm).
+ * Economy v3 Care reward preview — XP, money, mm and apples from sun only.
+ * Water / fertilizer pay on finish-activity, not here.
  */
 
-import { computeIncomeForOneGame } from "./economy-v2-care-income";
 import { computeEconomyV2CycleXp } from "./economy-v2-care-xp";
 import type {
   V3CareCycleActivityResult,
   V3CareCycleState,
   V3CareCycleStatus,
 } from "./economy-v3-roots";
+import {
+  computeV3ActivityIncomeFromOrigin,
+  v3CareSkillToV2Score,
+} from "./economy-v3-activity-rewards";
+import type { EnergySpendSnapshot } from "./economy-v3-energy-origin";
+import { computeSessionAppleAward } from "./economy-v3-apple-production";
 import { computeEconomyV3TreeGrowth } from "./economy-v3-tree-growth";
 
 export type EconomyV3CareRewardEconomyContext = {
@@ -30,6 +34,15 @@ export type EconomyV3CareRewardEconomyContext = {
    * Defaults to 0 when omitted.
    */
   longCareCycles?: number;
+  /** Origin of sun energy spent this cycle; when set, money uses formation K. */
+  sunEnergySnapshot?: EnergySpendSnapshot | null;
+  /**
+   * Stage frozen at sun session start (1–5). Mid-cycle stage changes
+   * must not affect this preview.
+   */
+  treeStage?: number;
+  /** Leftover Apple Progress 0–99 before this cycle's award. */
+  appleProgress?: number;
 };
 
 export type EconomyV3CareRewardPreviewIncome = {
@@ -41,8 +54,12 @@ export type EconomyV3CareRewardPreviewIncome = {
 export type EconomyV3CareRewardPreview = {
   available: boolean;
   xp: number;
-  /** Care does not award apples in v2 — always 0 when available. */
+  /** Whole apples this claim will add to total_apples (leftover included). */
   apples: number;
+  /** Leftover Apple Progress 0–99 after this claim. */
+  appleProgressAfter: number;
+  /** Session stage used for the apple formula. */
+  treeStage: number;
   /** Integer mm from Growth_mm = T×Skill×Care×LongCare (floor). */
   treeGrowth: number;
   income: EconomyV3CareRewardPreviewIncome;
@@ -52,15 +69,14 @@ const UNAVAILABLE: EconomyV3CareRewardPreview = {
   available: false,
   xp: 0,
   apples: 0,
+  appleProgressAfter: 0,
+  treeStage: 1,
   treeGrowth: 0,
   income: { base: 0, bonus: 0, total: 0 },
 };
 
 /** v3 skill ∈ [0, 1] → v2 skillScore ∈ [0, 100] (rounded like normalizeSkillScore). */
-export function v3CareSkillToV2Score(skill: number): number {
-  if (!Number.isFinite(skill)) return 0;
-  return Math.min(100, Math.max(0, Math.round(skill * 100)));
-}
+export { v3CareSkillToV2Score } from "./economy-v3-activity-rewards";
 
 function activityDataValid(a: V3CareCycleActivityResult): boolean {
   return (
@@ -86,8 +102,7 @@ function roundKopecks(value: number): number {
 
 /**
  * Pure Care reward preview from a completed cycle journal + economy context.
- * Money = sum of one-game incomes for Water/Sun/Fertilizer presets.
- * Skill 0 trio → 1 XP (cycle participation floor).
+ * XP / money / mm / apples = sun only (water/fertilizer pay on finish-activity).
  */
 export function buildEconomyV3CareRewardPreview(
   careCycle: Pick<
@@ -96,64 +111,59 @@ export function buildEconomyV3CareRewardPreview(
   >,
   economyContext: EconomyV3CareRewardEconomyContext,
 ): EconomyV3CareRewardPreview {
-  const { water, sun, fertilizer } = careCycle.activities;
+  const { sun } = careCycle.activities;
 
   if (
     !statusAllowsPreview(careCycle.status) ||
-    !careCycle.allCompleted ||
-    !activityDataValid(water) ||
-    !activityDataValid(sun) ||
-    !activityDataValid(fertilizer)
+    !activityDataValid(sun)
   ) {
     return { ...UNAVAILABLE, income: { ...UNAVAILABLE.income } };
   }
 
-  const waterScore = v3CareSkillToV2Score(water.skill!);
   const sunScore = v3CareSkillToV2Score(sun.skill!);
-  const fertilizerScore = v3CareSkillToV2Score(fertilizer.skill!);
-
-  const xp = computeEconomyV2CycleXp(
+  const rawXp = computeEconomyV2CycleXp(
     {
-      waterSeconds: water.presetSeconds!,
+      waterSeconds: 0,
       sunSeconds: sun.presetSeconds!,
-      fertilizerSeconds: fertilizer.presetSeconds!,
+      fertilizerSeconds: 0,
     },
-    { water: waterScore, sun: sunScore, fertilizer: fertilizerScore },
-    { water: true, sun: true, fertilizer: true },
+    { water: 0, sun: sunScore, fertilizer: 0 },
+    { water: false, sun: true, fertilizer: false },
   );
+  const xp = rawXp > 0 ? rawXp : 1;
 
-  const parts = [water, sun, fertilizer].map((a) =>
-    computeIncomeForOneGame({
-      capital: economyContext.capital,
-      presetSeconds: a.presetSeconds!,
-      skill: a.skill!,
-      freshness: economyContext.freshness,
-    }),
-  );
-  const base = roundKopecks(parts.reduce((s, p) => s + p.base, 0));
-  const bonus = roundKopecks(parts.reduce((s, p) => s + p.bonus, 0));
-  const total = roundKopecks(parts.reduce((s, p) => s + p.total, 0));
+  const sunIncome = computeV3ActivityIncomeFromOrigin({
+    snapshot: economyContext.sunEnergySnapshot,
+    skill01: sun.skill!,
+    freshness: economyContext.freshness,
+  });
+  const base = roundKopecks(sunIncome.base);
+  const bonus = roundKopecks(sunIncome.bonus);
+  const total = roundKopecks(sunIncome.total);
 
   const growth = computeEconomyV3TreeGrowth({
-    water: {
-      presetSeconds: water.presetSeconds!,
-      skill: water.skill!,
-    },
+    water: { presetSeconds: 5, skill: 0 },
     sun: {
       presetSeconds: sun.presetSeconds!,
       skill: sun.skill!,
     },
-    fertilizer: {
-      presetSeconds: fertilizer.presetSeconds!,
-      skill: fertilizer.skill!,
-    },
+    fertilizer: { presetSeconds: 5, skill: 0 },
     longCareCycles: economyContext.longCareCycles ?? 0,
+  });
+
+  const appleAward = computeSessionAppleAward({
+    T: sun.presetSeconds!,
+    skill: sun.skill!,
+    stage: economyContext.treeStage ?? 1,
+    currentProgress: economyContext.appleProgress ?? 0,
   });
 
   return {
     available: true,
     xp,
-    apples: 0,
+    apples: appleAward.wholeApples,
+    appleProgressAfter: appleAward.nextProgress,
+    treeStage: appleAward.stage,
     treeGrowth: growth.awardedMm,
     income: { base, bonus, total },
   };

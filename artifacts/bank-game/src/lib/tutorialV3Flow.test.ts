@@ -172,7 +172,7 @@ describe("Economy v3 Tutorial flow (8E)", () => {
     expect(resolveV3CareMinigameDurationSec(null, true)).toBe(5);
     expect(pageSrc).toContain("V3TutorialFillTimer");
     expect(pageSrc).toContain("tutorialFillDeadlineMs");
-    expect(pageSrc).toContain("!excessUiGrey");
+    expect(pageSrc).toContain("!flaskGrey");
     expect(pageSrc).toContain("grantTutorialRootFromFlask");
     expect(pageSrc).toContain("rearmTutorialWaitCycle");
     expect(pageSrc).toContain("startTutorialFastFill");
@@ -695,7 +695,7 @@ describe("Economy v3 Tutorial flow (8E)", () => {
   it("GamePage: shovel during v3 tutorial uses v3 cycle, not legacy finish", () => {
     expect(pageSrc).toContain("void handleV3CareShovelClick()");
     expect(pageSrc).toMatch(
-      /if\s*\(\s*useV3\s*\)\s*\{\s*\r?\n\s*void handleV3CareShovelClick\(\)/,
+      /pressCareShovelRef[\s\S]*?if\s*\(\s*useV3\s*\)\s*\{[\s\S]*?void handleV3CareShovelClick\(\)/,
     );
     expect(pageSrc).toContain("acknowledgeV3CareCycleOnce");
   });

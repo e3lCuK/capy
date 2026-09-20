@@ -122,9 +122,12 @@ describe("Economy v3 tutorial grant (8E)", () => {
     expect(rootsSrc).toMatch(/V3_TRANSFER_INSURANCE_MS\s*=\s*60_000/);
   });
 
-  it("skips auto-transfer while tutorial is active", () => {
-    expect(settleSrc).toContain("Tutorial: player must transfer remaining roots manually");
-    expect(settleSrc).toMatch(/rowTutorialActive\s*\n\s*\?\s*null/);
+  it("skips cell-energy auto-collect; freeze thaws after insurance without filling buttons", () => {
+    expect(settleSrc).toContain("thawInsurance");
+    expect(settleSrc).not.toContain("autoTransferEconomyV3RemainingPure");
+    expect(settleSrc).toContain(
+      "thaws insurance freeze when due without collecting",
+    );
   });
 
   it("tutorial transfer upgrades stale sibling fills before collect", () => {

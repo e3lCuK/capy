@@ -31,8 +31,10 @@ describe("tree stage transition after growth mm", () => {
     // Old path: wait-for-exit + long opacity:0 left a blank trunk for ~1s.
     const treeBlock =
       pageSrc.match(
-        /data-tree-stages-hit[\s\S]*?<TreeSVG stage=\{currentStage\}/,
+        /data-tree-hud-hit[\s\S]*?<AppleTreeStage1Art \/>/,
       )?.[0] ?? "";
+    expect(treeBlock).toContain("AppleTreeStage1Art");
+    expect(treeBlock).not.toContain("<TreeSVG");
     expect(treeBlock).not.toContain('mode="wait"');
     expect(cssSrc).toContain(".tree-stage-swap");
     expect(cssSrc).toContain(".tree-stage-layer");

@@ -119,10 +119,9 @@ describe("V3UndergroundWrapRoots", () => {
     expect(WRAP_ROOT_EDGE_STROKE_WIDTH).toBe(TREE_WOOD_STROKE * 2);
   });
 
-  it("is mounted in the v3 underground stack and reaches the grass/trunk line", () => {
-    expect(pageSrc).toContain("V3UndergroundWrapRoots");
-    expect(pageSrc).toContain("<V3UndergroundWrapRoots treeStage={currentStage}");
-    expect(pageSrc).toContain("undergroundWrapRootsWipeAnimate");
+  it("is not mounted on the play field (decorative drawing only)", () => {
+    expect(pageSrc).not.toContain("V3UndergroundWrapRoots");
+    expect(pageSrc).not.toContain("undergroundWrapRootsWipeAnimate");
     expect(pageSrc).not.toContain("TreeTrunkNeckFillets");
     expect(cssSrc).not.toMatch(/\.tree-trunk-neck-fillets\s*\{/);
     expect(cssSrc).toMatch(

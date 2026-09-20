@@ -1,23 +1,25 @@
 /**
- * Economy v3 tree growth SoT (production Care cycles only).
+ * Economy v3 tree growth SoT — sun activity only.
  *
- *   Growth_mm = T × Skill × Care × LongCare
+ *   Growth_mm = T_sun × Skill_sun × C(T_sun) × LongCare
  *
- * - T      = sum of three activity presets (5–25 each) → 15…75
- * - Skill  = mean of three activity skills ∈ [0, 1]
- * - Care   = mean of per-preset C(t), where C(t) = 1.25 − 0.01t (Metelka table)
- *            Care is NEVER C(sum T) — C applies to one preset only
+ * - T      = sun preset (5–25)
+ * - Skill  = sun skill ∈ [0, 1]
+ * - Care   = C(t) = 1.25 − 0.01t for the sun preset (Metelka table)
  * - LongCare = 1 + 0.5(1 − e^{−0.01N}), N = lifetime successful Care claims
  *            range [1.00, 1.50)
- * - Skill 0 → award 1 mm (participation for a completed Care trio)
+ * - Sun skill 0 → award 1 mm (participation)
+ *
+ * Water / fertilizer presets and skills are ignored (kept on the input so
+ * existing cycle-journal callers do not change shape).
  *
  * Capital / rubles do not enter this formula. Tutorial uses fixed demo mm.
  */
 
 export const V3_TREE_GROWTH_PRESET_MIN = 5;
 export const V3_TREE_GROWTH_PRESET_MAX = 25;
-export const V3_TREE_GROWTH_T_MIN = 15;
-export const V3_TREE_GROWTH_T_MAX = 75;
+export const V3_TREE_GROWTH_T_MIN = 5;
+export const V3_TREE_GROWTH_T_MAX = 25;
 
 /** Per-preset Care: C(t) = 1.25 − 0.01t for t ∈ [5, 25]. */
 export const V3_CARE_COEFF_INTERCEPT = 1.25;
@@ -44,7 +46,7 @@ export type V3TreeGrowthInput = {
 export type V3TreeGrowthBreakdown = {
   T: number;
   skill: number;
-  /** Mean of C(T_i) for the three presets. */
+  /** C(T_sun) for the sun preset. */
   care: number;
   longCare: number;
   /** Raw Growth_mm before integer flooring. */
@@ -117,19 +119,14 @@ export function computeLongCare(longCareCycles: number): number {
 export function computeEconomyV3TreeGrowth(
   input: V3TreeGrowthInput,
 ): V3TreeGrowthBreakdown {
-  const tw = clampPresetSeconds(input.water.presetSeconds);
   const ts = clampPresetSeconds(input.sun.presetSeconds);
-  const tf = clampPresetSeconds(input.fertilizer.presetSeconds);
-  const sw = coerceV3CareSkill(input.water.skill);
   const ss = coerceV3CareSkill(input.sun.skill);
-  const sf = coerceV3CareSkill(input.fertilizer.skill);
 
-  const T = tw + ts + tf;
-  const skill = (sw + ss + sf) / 3;
-  const care = computeCycleCareCoeff(tw, ts, tf);
+  const T = ts;
+  const skill = ss;
+  const care = computeCareCoeffForPreset(ts);
   const longCare = computeLongCare(input.longCareCycles);
   const growthMm = T * skill * care * longCare;
-  // Skill 0: still award 1 mm for a completed Care trio (participation).
   const awardedMm =
     Number.isFinite(growthMm) && growthMm > 0
       ? Math.floor(growthMm)
@@ -138,6 +135,17 @@ export function computeEconomyV3TreeGrowth(
         : 0;
 
   return { T, skill, care, longCare, growthMm, awardedMm };
+}
+
+/**
+ * Red apples from sun skill only (same bands the tree used to apply to the
+ * trio average): ≥90% → 3, ≥70% → 2, else 1.
+ */
+export function computeEconomyV3SunApples(skill: number): number {
+  const pct = Math.round(coerceV3CareSkill(skill) * 100);
+  if (pct >= 90) return 3;
+  if (pct >= 70) return 2;
+  return 1;
 }
 
 /**

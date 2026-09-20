@@ -96,8 +96,8 @@ describe("economy-v3-metelka-cycle", () => {
       metelkaPendingResult: false,
     });
     expect(available.phase).toBe("metelka_available");
-    expect(available.transferLocked).toBe(true);
-    expect(available.careLocked).toBe(true);
+    expect(available.transferLocked).toBe(false);
+    expect(available.careLocked).toBe(false);
     expect(
       isV3MetelkaCycleReadyForStart({
         required: false,
@@ -151,14 +151,6 @@ describe("economy-v3-metelka-cycle", () => {
         excessAvailable: true,
         metelkaSessionActive: false,
       }),
-    ).toBe(true);
-    expect(
-      isV3RootTransferLockedByMetelka({
-        required: false,
-        completedForCycle: true,
-        excessAvailable: false,
-        metelkaSessionActive: false,
-      }),
     ).toBe(false);
     expect(
       isV3RootTransferLockedByMetelka({
@@ -170,7 +162,7 @@ describe("economy-v3-metelka-cycle", () => {
     ).toBe(true);
   });
 
-  it("isCareBlockedByMetelka: excess or active session only", () => {
+  it("isCareBlockedByMetelka: active session only", () => {
     expect(
       isCareBlockedByMetelka({
         excessAvailable: false,
@@ -182,7 +174,7 @@ describe("economy-v3-metelka-cycle", () => {
         excessAvailable: true,
         metelkaSessionActive: false,
       }),
-    ).toBe(true);
+    ).toBe(false);
     expect(
       isCareBlockedByMetelka({
         excessAvailable: false,

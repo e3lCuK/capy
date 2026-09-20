@@ -1,6 +1,7 @@
 import type { Router } from "express";
 import { pool } from "@workspace/db";
 import { areDebugRoutesEnabled } from "./debug-enabled";
+import { incomeHistoryDateNow } from "../services/income-history-date";
 
 function requireAuth(req: any, res: any, next: any) {
   const raw = req.session?.userId;
@@ -28,6 +29,9 @@ export function registerDebugResetRoutes(router: Router) {
         `UPDATE game_state SET
            tree_growth_mm = 0,
            tree_growth_remainder = 0,
+           tree_stage = 1,
+           apple_progress = 0,
+           v3_care_sun_session_stage = NULL,
            updated_at = NOW()
          WHERE user_id = $1`,
         [gameUserId],
@@ -80,8 +84,8 @@ export function registerDebugResetRoutes(router: Router) {
       );
       await client.query(
         `INSERT INTO income_history(user_id, amount, type, earned_date)
-         VALUES ($1, 1, 'tutorial', CURRENT_DATE)`,
-        [userId],
+         VALUES ($1, 1, 'tutorial', $2)`,
+        [userId, incomeHistoryDateNow()],
       );
       await client.query(
         `INSERT INTO game_state(
