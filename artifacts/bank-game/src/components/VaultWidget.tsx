@@ -7,6 +7,7 @@
 import { useRef, useState } from "react";
 import { motion } from "framer-motion";
 import vaultFieldUrl from "@/assets/vault-field.png";
+import { tileCenterInBox } from "@/lib/isoTilePlatform";
 import { vaultFieldArtImageStyle } from "@/lib/vaultFieldArt";
 
 /** Same gold as flask rim / capital face. */
@@ -123,14 +124,16 @@ export function VaultSafeIcon({
 
 function VaultFieldArt() {
   return (
-    <img
-      className="vault-field-art"
-      src={vaultFieldUrl}
-      alt=""
-      draggable={false}
-      aria-hidden="true"
-      style={vaultFieldArtImageStyle()}
-    />
+    <>
+      <img
+        className="vault-field-art"
+        src={vaultFieldUrl}
+        alt=""
+        draggable={false}
+        aria-hidden="true"
+        style={vaultFieldArtImageStyle(tileCenterInBox("vault") ?? undefined)}
+      />
+    </>
   );
 }
 

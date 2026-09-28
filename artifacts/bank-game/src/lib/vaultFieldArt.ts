@@ -4,6 +4,11 @@
  */
 
 import type { CSSProperties } from "react";
+import {
+  OBJECT_GROUND_ANCHORS,
+  padPlantPoint,
+  plantRasterOnTileCenter,
+} from "@/lib/objectGroundAnchors";
 
 /** Same 52×44 wrap as the previous field vault SVG. */
 export const VAULT_DISPLAY_SIZE = [52, 44] as const;
@@ -25,10 +30,10 @@ export type VaultFieldAssetLayout = {
 export const VAULT_FIELD_ASSET: VaultFieldAssetLayout = {
   nativeWidth: 1024,
   nativeHeight: 1024,
-  contentHeight: 847,
-  bodyWidth: 845,
-  baseX: 510,
-  baseY: 938,
+  contentHeight: 951,
+  bodyWidth: 971,
+  baseX: OBJECT_GROUND_ANCHORS.safe.x,
+  baseY: OBJECT_GROUND_ANCHORS.safe.y,
 };
 
 export function vaultFieldArtScale(): number {
@@ -37,17 +42,19 @@ export function vaultFieldArtScale(): number {
   );
 }
 
-/** Place the raster so its feet hit the existing 52×44 box bottom-center. */
-export function vaultFieldArtImageStyle(): CSSProperties {
+/** Place the raster so objectScreen + groundAnchor * artScale = tileCenter. */
+export function vaultFieldArtImageStyle(
+  tileCenter?: { x: number; y: number },
+): CSSProperties {
   const [boxW, boxH] = VAULT_DISPLAY_SIZE;
   const asset = VAULT_FIELD_ASSET;
   const scale = vaultFieldArtScale();
+  const tile = padPlantPoint(tileCenter ?? { x: boxW / 2, y: boxH });
   return {
     width: asset.nativeWidth * scale,
     height: asset.nativeHeight * scale,
     maxWidth: "none",
     maxHeight: "none",
-    left: boxW / 2 - asset.baseX * scale,
-    top: boxH - asset.baseY * scale,
+    ...plantRasterOnTileCenter(tile, scale, OBJECT_GROUND_ANCHORS.safe),
   };
 }

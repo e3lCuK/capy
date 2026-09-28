@@ -10,7 +10,7 @@ import {
   type FieldRasterAssetLayout,
 } from "@/lib/fieldRasterArt";
 
-/** ~8 cell widths (48px tile). Art may overflow the wrap. */
+/** ~8 cell widths (48px tile). Raster is clipped to this wrap. */
 export const MOUNTAIN_DISPLAY_SIZE = [384, 330] as const;
 
 /**

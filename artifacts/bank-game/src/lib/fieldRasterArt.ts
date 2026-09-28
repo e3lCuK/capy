@@ -4,6 +4,7 @@
  */
 
 import type { CSSProperties } from "react";
+import { plantRasterOnTileCenter } from "@/lib/objectGroundAnchors";
 
 export type FieldRasterAssetLayout = {
   nativeWidth: number;
@@ -24,15 +25,19 @@ export function fieldRasterScale(
 export function fieldRasterImageStyle(
   box: readonly [number, number],
   asset: FieldRasterAssetLayout,
+  tileCenter?: { x: number; y: number },
 ): CSSProperties {
   const [boxW, boxH] = box;
   const scale = fieldRasterScale(boxW, asset);
+  const tile = tileCenter ?? { x: boxW / 2, y: boxH };
   return {
     width: asset.nativeWidth * scale,
     height: asset.nativeHeight * scale,
     maxWidth: "none",
     maxHeight: "none",
-    left: boxW / 2 - asset.baseX * scale,
-    top: boxH - asset.baseY * scale,
+    ...plantRasterOnTileCenter(tile, scale, {
+      x: asset.baseX,
+      y: asset.baseY,
+    }),
   };
 }

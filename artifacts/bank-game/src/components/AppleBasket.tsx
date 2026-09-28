@@ -9,6 +9,7 @@ import warehouseFieldUrl from "@/assets/warehouse-field.png";
 import FieldObjectCapital from "@/components/v2/FieldObjectCapital";
 import IsoAnchorMarker from "@/components/IsoAnchorMarker";
 import { fieldIsoHostAttrs } from "@/lib/fieldIsoObjects";
+import { tileCenterInBox } from "@/lib/isoTilePlatform";
 import {
   WAREHOUSE_FIELD_RASTER_READY,
   warehouseFieldArtImageStyle,
@@ -138,7 +139,9 @@ function WarehouseFieldArt({
           alt=""
           draggable={false}
           aria-hidden="true"
-          style={warehouseFieldArtImageStyle()}
+          style={warehouseFieldArtImageStyle(
+            tileCenterInBox("warehouse") ?? undefined,
+          )}
         />
       ) : (
         <WarehouseSvg stage={stage} />

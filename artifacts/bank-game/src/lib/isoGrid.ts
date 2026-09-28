@@ -15,6 +15,7 @@
  * change cell or world coordinates.
  */
 
+import type { CSSProperties } from "react";
 import {
   FIELD_SLOT_CENTER,
   FIELD_VIEW_MOBILE,
@@ -29,6 +30,145 @@ export const ISO_TILE_HEIGHT = ISO_TILE_WIDTH / 2;
 
 export const ISO_TILE_HALF_WIDTH = ISO_TILE_WIDTH / 2;
 export const ISO_TILE_HALF_HEIGHT = ISO_TILE_HEIGHT / 2;
+
+/** Screen aspect of one grid cell face (height / width). Always 1/2. */
+export const GRID_CELL_FACE_ASPECT = ISO_TILE_HEIGHT / ISO_TILE_WIDTH;
+
+/**
+ * Top-face aspect of true-isometric (30°) tile rasters (height / width).
+ * iso-tile.png and stub-lot-field.png are drawn in that projection.
+ * The play grid is 2:1 dimetric, so those rasters must be scaled in Y
+ * — never rotated — to share the cell diagonals.
+ */
+export const TRUE_ISO_FACE_ASPECT = 1 / Math.sqrt(3);
+
+/**
+ * Vertical scale that maps a 30° tile face onto a Kapitsa 2:1 cell.
+ * Width stays on the cell's horizontal diagonal; no rotate / skew.
+ */
+export const GRID_PLATFORM_SCALE_Y =
+  GRID_CELL_FACE_ASPECT / TRUE_ISO_FACE_ASPECT;
+
+/**
+ * Horizontal dual of GRID_PLATFORM_SCALE_Y. Keeps sprite height;
+ * widens a 30° ground plane onto the 2:1 cell.
+ */
+export const GRID_ALIGN_SCALE_X =
+  TRUE_ISO_FACE_ASPECT / GRID_CELL_FACE_ASPECT;
+
+/**
+ * Hairline raise of the pad face above the grass.
+ * Smaller than PATH_TILE_HEIGHT — a thin tile, not a curb.
+ * Applied only to the platform face, never to a building host.
+ */
+export const FIELD_PLATFORM_LIFT_PX = 2;
+
+export function gridPlatformScaleY(
+  assetFaceWidth: number,
+  assetFaceHeight: number,
+): number {
+  if (assetFaceWidth <= 0 || assetFaceHeight <= 0) return 1;
+  return GRID_CELL_FACE_ASPECT / (assetFaceHeight / assetFaceWidth);
+}
+
+/**
+ * Screen outline of `cellDiamond` (and any N×N pad face).
+ * Same polygon path tiles already clip to.
+ */
+export const GRID_CELL_DIAMOND_CLIP =
+  "polygon(50% 0, 100% 50%, 50% 100%, 0 50%)";
+
+export function gridPlatformFaceSize(cellsX: number, cellsY: number): {
+  width: number;
+  height: number;
+} {
+  return {
+    width: cellsX * ISO_TILE_WIDTH,
+    height: cellsY * ISO_TILE_HEIGHT,
+  };
+}
+
+/** 30° source box that `scaleY(GRID_PLATFORM_SCALE_Y)` maps onto `gridPlatformFaceSize`. */
+export function gridPlatformSourceSize(cellsX: number, cellsY: number): {
+  width: number;
+  height: number;
+} {
+  const width = cellsX * ISO_TILE_WIDTH;
+  return {
+    width,
+    height: width * TRUE_ISO_FACE_ASPECT * (cellsY / cellsX),
+  };
+}
+
+export type GridPlatformArtAsset = {
+  nativeWidth: number;
+  nativeHeight: number;
+  faceWidth: number;
+  faceCenterX: number;
+  faceCenterY: number;
+};
+
+/**
+ * 30° art → 2:1 grid axes. Origin is the ground / face contact.
+ * Use on a sprite only — never on a host that also wraps other layers.
+ */
+export function getGridAlignTransform(
+  originX: number,
+  originY: number,
+): CSSProperties {
+  return {
+    transform: `scaleY(${GRID_PLATFORM_SCALE_Y})`,
+    transformOrigin: `${originX}px ${originY}px`,
+  };
+}
+
+/** Same 30°→2:1 align without squashing height (for locks / lanterns). */
+export function getGridAlignWidthTransform(
+  originX: number,
+  originY: number,
+): CSSProperties {
+  return {
+    transform: `scaleX(${GRID_ALIGN_SCALE_X})`,
+    transformOrigin: `${originX}px ${originY}px`,
+  };
+}
+
+export type GridAlignMode = false | "y" | "x";
+
+/**
+ * Decorative pad sprite on a cell. Uniform size, then 30°→2:1 align
+ * from the face center. No clip-path, no rotate.
+ * `x` keeps height (stubs with locks); `y` is for flat pads.
+ */
+export function gridPlatformArtStyle(
+  asset: GridPlatformArtAsset,
+  cellsX: number,
+  cellsY: number,
+  align: GridAlignMode = "y",
+): CSSProperties {
+  const face = gridPlatformFaceSize(cellsX, cellsY);
+  const scale =
+    align === "x"
+      ? face.height / (asset.faceWidth * TRUE_ISO_FACE_ASPECT)
+      : face.width / asset.faceWidth;
+  const width = asset.nativeWidth * scale;
+  const height = asset.nativeHeight * scale;
+  const originX = asset.faceCenterX * scale;
+  const originY = asset.faceCenterY * scale;
+  const alignTx =
+    align === "x"
+      ? getGridAlignWidthTransform(originX, originY)
+      : align === "y"
+        ? getGridAlignTransform(originX, originY)
+        : {};
+  return {
+    width,
+    height,
+    left: -originX,
+    bottom: -(height - originY) + FIELD_PLATFORM_LIFT_PX,
+    ...alignTx,
+  };
+}
 
 /**
  * CSS `bottom` of cell (0, 0)'s center. Matches `--v3-field-lift` (planting line).
@@ -170,7 +310,8 @@ function overlayY(bottom: number, areaHeight: number): number {
   return areaHeight - bottom;
 }
 
-function cellRangeForWorld(): {
+/** Integer cell-index bounds covering the 1920×1080 world (padded). */
+export function cellRangeForWorld(): {
   minX: number;
   maxX: number;
   minY: number;

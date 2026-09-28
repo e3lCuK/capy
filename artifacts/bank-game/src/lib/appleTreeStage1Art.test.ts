@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { TREE_DISPLAY_SIZE } from "@/components/TreeSVG";
 import { APPLE_TREE_SCALE, FIELD_ISO_OBJECTS } from "@/lib/fieldIsoObjects";
+import { padPlantPoint } from "@/lib/objectGroundAnchors";
 import {
   APPLE_TREE_STAGE1_ASSET,
   appleTreeStage1ImageStyle,
@@ -24,16 +25,17 @@ describe("stage I apple tree raster", () => {
     expect(TREE_DISPLAY_SIZE).toEqual([52, 62]);
     expect(APPLE_TREE_SCALE).toBe(1.5);
     expect(FIELD_ISO_OBJECTS.tree).toEqual({
-      cellX: -22,
-      cellY: -18,
+      cellX: -18,
+      cellY: -19,
       artBackCells: 0,
     });
     const [boxW, boxH] = TREE_DISPLAY_SIZE;
     const asset = APPLE_TREE_STAGE1_ASSET;
     const style = appleTreeStage1ImageStyle();
     const scale = appleTreeStage1Scale();
-    expect(Number(style.left) + asset.trunkX * scale).toBeCloseTo(boxW / 2, 5);
-    expect(Number(style.top) + asset.trunkY * scale).toBeCloseTo(boxH, 5);
+    const plant = padPlantPoint({ x: boxW / 2, y: boxH });
+    expect(Number(style.left) + asset.trunkX * scale).toBeCloseTo(plant.x, 5);
+    expect(Number(style.top) + asset.trunkY * scale).toBeCloseTo(plant.y, 5);
     expect(cssSrc).toContain("max-width: none !important");
   });
 

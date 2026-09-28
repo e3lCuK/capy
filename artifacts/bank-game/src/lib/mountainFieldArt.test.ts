@@ -56,10 +56,10 @@ describe("field mountain raster", () => {
       x: fromWorld.cellX,
       y: fromWorld.cellY,
     });
-    expect(FIELD_ISO_OBJECTS.tree).toMatchObject({ cellX: -22, cellY: -18 });
+    expect(FIELD_ISO_OBJECTS.tree).toMatchObject({ cellX: -18, cellY: -19 });
     expect(FIELD_ISO_OBJECTS.dvorishche).toMatchObject({
-      cellX: -17,
-      cellY: -23,
+      cellX: -12,
+      cellY: -24,
     });
     const [boxW, boxH] = MOUNTAIN_DISPLAY_SIZE;
     const asset = MOUNTAIN_FIELD_ASSET;
@@ -91,7 +91,7 @@ describe("field mountain raster", () => {
     expect(cssSrc).not.toMatch(/\.mountain-host\s*\{[^}]*position:\s*fixed/);
     expect(cssSrc).not.toMatch(/\.mountain-host\s*\{[^}]*position:\s*sticky/);
     expect(cssSrc).toMatch(
-      /\.mountain-art-wrap\s*\{[\s\S]*?translate\(\s*var\(--field-mountain-visual-x/,
+      /\.mountain-art-wrap\s*\{[\s\S]*?overflow:\s*hidden/,
     );
     expect(
       existsSync(join(here, "../assets/mountain-field.png")),

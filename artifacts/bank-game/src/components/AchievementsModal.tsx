@@ -152,10 +152,17 @@ export function AchievementsPanel({
 type ModalProps = {
   onClose: () => void;
   onClaimed: (result: AchievementClaimResult) => void;
+  warehouseUsed?: number;
+  warehouseCapacity?: number;
 };
 
-/** Standalone achievements modal (legacy entry). Prefer embedding AchievementsPanel. */
-export default function AchievementsModal({ onClose, onClaimed }: ModalProps) {
+/** Standalone achievements modal from the field achievements button. */
+export default function AchievementsModal({
+  onClose,
+  onClaimed,
+  warehouseUsed,
+  warehouseCapacity,
+}: ModalProps) {
   return (
     <motion.div
       className="help-overlay"
@@ -178,7 +185,11 @@ export default function AchievementsModal({ onClose, onClaimed }: ModalProps) {
           <button className="help-modal-close" onClick={onClose}><X size={16} /></button>
         </div>
         <div className="ach-header-divider" />
-        <AchievementsPanel onClaimed={onClaimed} />
+        <AchievementsPanel
+          warehouseUsed={warehouseUsed}
+          warehouseCapacity={warehouseCapacity}
+          onClaimed={onClaimed}
+        />
       </motion.div>
     </motion.div>
   );

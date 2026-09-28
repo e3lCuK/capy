@@ -57,11 +57,11 @@ describe("fieldWorld — fixed 1920×1080 world + camera crop", () => {
   });
 
   it("pins object anchors on the iso grid (cell centers, not art left edges)", () => {
-    expect(FIELD_WORLD_X.tree).toBe(864);
-    expect(FIELD_WORLD_X.vault).toBe(960);
-    expect(FIELD_WORLD_X.warehouse).toBe(936);
-    expect(FIELD_WORLD_X.factory).toBe(1032);
-    expect(FIELD_WORLD_X.dvorishche).toBe(1104);
+    expect(FIELD_WORLD_X.tree).toBe(984);
+    expect(FIELD_WORLD_X.vault).toBe(840);
+    expect(FIELD_WORLD_X.warehouse).toBe(864);
+    expect(FIELD_WORLD_X.factory).toBe(1128);
+    expect(FIELD_WORLD_X.dvorishche).toBe(1248);
     expect(FIELD_WORLD_X.mountain).toBe(WORLD_WIDTH);
     expect(FIELD_WORLD_X.pier).toBe(0);
     for (const [id, x] of Object.entries(FIELD_WORLD_X)) {
@@ -79,13 +79,13 @@ describe("fieldWorld — fixed 1920×1080 world + camera crop", () => {
     expect(fieldCameraStart(1920, 1080)).toEqual({ x: 0, y: 0 });
     expect(fieldCameraStart(390, 800)).toEqual({ x: 765, y: 140 });
 
-    const vaultWorld = { x: FIELD_WORLD_X.vault, y: worldYFromBottom(504) };
+    const vaultWorld = { x: FIELD_WORLD_X.vault, y: worldYFromBottom(468) };
     const atMobile = worldToViewport(vaultWorld, mobile);
     const at1440 = worldToViewport(vaultWorld, desktop1440);
-    expect(vaultWorld).toEqual({ x: 960, y: 576 });
-    expect(atMobile).toEqual({ x: 215, y: 436 });
-    expect(at1440.x).toBe(720);
-    expect(at1440.y).toBe(486);
+    expect(vaultWorld).toEqual({ x: 840, y: 612 });
+    expect(atMobile).toEqual({ x: 95, y: 472 });
+    expect(at1440.x).toBe(600);
+    expect(at1440.y).toBe(522);
     expect(clampFieldCamera({ x: -20, y: -4 }, 430, 800)).toEqual({
       x: 0,
       y: 0,
@@ -106,7 +106,7 @@ describe("fieldWorld — fixed 1920×1080 world + camera crop", () => {
     expect(cssSrc).toContain("--field-world-height: 1080px");
     expect(cssSrc).toMatch(/\.game-area\s*\{[\s\S]*?max-width:\s*1920px/);
     expect(cssSrc).toMatch(/\.game-area\s*\{[\s\S]*?max-height:\s*1080px/);
-    expect(cssSrc).toContain("--field-world-tree-x: 864px");
+    expect(cssSrc).toContain("--field-world-tree-x: 984px");
     expect(cssSrc).toContain("--field-camera-y:");
     expect(cssSrc).toContain("--field-world-y-shift:");
     expect(cssSrc).toContain(
@@ -121,7 +121,7 @@ describe("fieldWorld — fixed 1920×1080 world + camera crop", () => {
     );
     expect(cssSrc).toMatch(/\.game-area\s*\{[^}]*border:\s*none/s);
     expect(cssSrc).toMatch(/\.game-page\s*\{[^}]*border:\s*none/s);
-    expect(cssSrc).toMatch(/\.game-page\s*\{[^}]*background:\s*#a0c250/s);
+    expect(cssSrc).toMatch(/\.game-page\s*\{[^}]*background:\s*#fff/s);
     expect(cssSrc).toMatch(
       /\.game-top-bar\s*\{[\s\S]*?border-bottom:\s*none/,
     );

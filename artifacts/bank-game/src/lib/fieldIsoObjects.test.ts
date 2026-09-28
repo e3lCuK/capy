@@ -10,6 +10,8 @@ import IsoAnchorMarker from "@/components/IsoAnchorMarker";
 import {
   APPLE_TREE_SCALE,
   FACTORY_SCALE,
+  FARM_CLUSTER_OBJECT_IDS,
+  FARM_OBJECT_MIN_CELL_GAP,
   FIELD_ISO_OBJECTS,
   FIELD_ISO_OBJECT_IDS,
   ISO_GROUND_OVAL_HEIGHT,
@@ -19,6 +21,7 @@ import {
   SAFE_SCALE,
   WAREHOUSE_SCALE,
   YARD_SCALE,
+  farmObjectEmptyCellGap,
   fieldIsoCssVars,
   fieldIsoHostAttrs,
   fieldObjectAnchor,
@@ -57,11 +60,24 @@ describe("field objects sit on isometric cells", () => {
       cellX: FIELD_ISO_OBJECTS.tree.cellX,
       cellY: FIELD_ISO_OBJECTS.tree.cellY,
     });
-    expect(fieldObjectAnchor("tree")).toEqual({ x: 864, bottom: 552 });
-    expect(fieldObjectAnchor("vault")).toEqual({ x: 960, bottom: 504 });
-    expect(fieldObjectAnchor("warehouse")).toEqual({ x: 936, bottom: 588 });
-    expect(fieldObjectAnchor("factory")).toEqual({ x: 1032, bottom: 564 });
-    expect(fieldObjectAnchor("dvorishche")).toEqual({ x: 1104, bottom: 552 });
+    expect(fieldObjectAnchor("tree")).toEqual({ x: 984, bottom: 516 });
+    expect(fieldObjectAnchor("vault")).toEqual({ x: 840, bottom: 468 });
+    expect(fieldObjectAnchor("warehouse")).toEqual({ x: 864, bottom: 624 });
+    expect(fieldObjectAnchor("factory")).toEqual({ x: 1128, bottom: 540 });
+    expect(fieldObjectAnchor("dvorishche")).toEqual({ x: 1248, bottom: 504 });
+  });
+
+  it("keeps at least two empty iso cells between farm objects", () => {
+    expect(FARM_OBJECT_MIN_CELL_GAP).toBe(2);
+    for (let i = 0; i < FARM_CLUSTER_OBJECT_IDS.length; i += 1) {
+      for (let j = i + 1; j < FARM_CLUSTER_OBJECT_IDS.length; j += 1) {
+        const a = FIELD_ISO_OBJECTS[FARM_CLUSTER_OBJECT_IDS[i]];
+        const b = FIELD_ISO_OBJECTS[FARM_CLUSTER_OBJECT_IDS[j]];
+        expect(farmObjectEmptyCellGap(a, b)).toBeGreaterThanOrEqual(
+          FARM_OBJECT_MIN_CELL_GAP,
+        );
+      }
+    }
   });
 
   it("shifts art iso-back from the same cell via objectWorldFromCell", () => {
@@ -77,6 +93,7 @@ describe("field objects sit on isometric cells", () => {
     expect(vars["--field-iso-tree-bottom"]).toBe(
       `${fieldObjectAnchor("tree").bottom}px`,
     );
+    expect(vars["--field-platform-lift"]).toBeUndefined();
   });
 
   it("hosts expose cell coords and GamePage feeds CSS vars", () => {
@@ -110,6 +127,10 @@ describe("field objects sit on isometric cells", () => {
   it("CSS seats hosts on the anchor without ground ovals", () => {
     expect(cssSrc).toContain("--field-iso-tree-bottom");
     expect(cssSrc).toContain("--field-iso-warehouse-bottom");
+    expect(cssSrc).not.toContain("--field-platform-lift");
+    expect(cssSrc).toMatch(
+      /\.game-tree-wrap\s*\{[\s\S]*?bottom:\s*calc\(var\(--field-iso-tree-bottom\) \+ var\(--field-world-y-shift\)\)/,
+    );
     expect(cssSrc).toMatch(
       /\.vault-field-host\s*\{[^}]*transform:\s*translateX\(-50%\)/s,
     );
@@ -148,19 +169,19 @@ describe("field objects sit on isometric cells", () => {
 
   it("visual scale is per-type and does not move cells or anchors", () => {
     expect(FIELD_ISO_OBJECTS.tree).toEqual({
-      cellX: -22,
-      cellY: -18,
+      cellX: -18,
+      cellY: -19,
       artBackCells: 0,
     });
     expect(FIELD_ISO_OBJECTS.warehouse).toMatchObject({
-      cellX: -22,
+      cellX: -25,
       cellY: -21,
     });
-    expect(FIELD_ISO_OBJECTS.factory).toMatchObject({ cellX: -19, cellY: -22 });
-    expect(FIELD_ISO_OBJECTS.vault).toMatchObject({ cellX: -18, cellY: -18 });
+    expect(FIELD_ISO_OBJECTS.factory).toMatchObject({ cellX: -16, cellY: -23 });
+    expect(FIELD_ISO_OBJECTS.vault).toMatchObject({ cellX: -19, cellY: -14 });
     expect(FIELD_ISO_OBJECTS.dvorishche).toMatchObject({
-      cellX: -17,
-      cellY: -23,
+      cellX: -12,
+      cellY: -24,
     });
     expect(APPLE_TREE_SCALE).toBe(1.5);
     expect(WAREHOUSE_SCALE).toBe(1.68);
@@ -189,6 +210,9 @@ describe("field objects sit on isometric cells", () => {
     );
     expect(cssSrc).toMatch(
       /\.field-object-capital\s*\{[\s\S]*?scale\(calc\(1 \/ var\(--iso-object-scale/,
+    );
+    expect(cssSrc).toMatch(
+      /\.apple-tree-stage1-img,\s*\.warehouse-field-art,\s*\.vault-field-art,\s*\.factory-field-art,\s*\.dvorishche-field-art\s*\{[\s\S]*?filter:\s*contrast\(1\.12\)\s+saturate\(1\.08\)/,
     );
   });
 });

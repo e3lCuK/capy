@@ -4,6 +4,11 @@
  */
 
 import type { CSSProperties } from "react";
+import {
+  OBJECT_GROUND_ANCHORS,
+  padPlantPoint,
+  plantRasterOnTileCenter,
+} from "@/lib/objectGroundAnchors";
 
 /** Same 52×44 wrap as the previous field factory SVG. */
 export const FACTORY_DISPLAY_SIZE = [52, 44] as const;
@@ -24,25 +29,27 @@ export const FACTORY_FIELD_ASSET: FactoryFieldAssetLayout = {
   nativeHeight: 1024,
   contentHeight: 909,
   bodyWidth: 851,
-  baseX: 514,
-  baseY: 957,
+  baseX: OBJECT_GROUND_ANCHORS.factory.x,
+  baseY: OBJECT_GROUND_ANCHORS.factory.y,
 };
 
 export function factoryFieldArtScale(): number {
   return FACTORY_DISPLAY_SIZE[0] / FACTORY_FIELD_ASSET.bodyWidth;
 }
 
-/** Place the raster so its feet hit the existing 52×44 box bottom-center. */
-export function factoryFieldArtImageStyle(): CSSProperties {
+/** Place the raster so objectScreen + groundAnchor * artScale = tileCenter. */
+export function factoryFieldArtImageStyle(
+  tileCenter?: { x: number; y: number },
+): CSSProperties {
   const [boxW, boxH] = FACTORY_DISPLAY_SIZE;
   const asset = FACTORY_FIELD_ASSET;
   const scale = factoryFieldArtScale();
+  const tile = padPlantPoint(tileCenter ?? { x: boxW / 2, y: boxH }, "factory");
   return {
     width: asset.nativeWidth * scale,
     height: asset.nativeHeight * scale,
     maxWidth: "none",
     maxHeight: "none",
-    left: boxW / 2 - asset.baseX * scale,
-    top: boxH - asset.baseY * scale,
+    ...plantRasterOnTileCenter(tile, scale, OBJECT_GROUND_ANCHORS.factory),
   };
 }

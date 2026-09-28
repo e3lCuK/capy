@@ -37,6 +37,18 @@ describe("Stage 1 — no top nav; floating gear only", () => {
     // Cream shell, no rim (same language as the eye control).
     expect(css).toMatch(/\.game-gear-btn\s*\{[\s\S]*?border:\s*none/);
     expect(css).toMatch(/\.settings-action-btn\s*\{[\s\S]*?border:\s*none/);
+    expect(css).toMatch(
+      /\.settings-action-btn\s*\{[\s\S]*?width:\s*var\(--hud-gear-size/,
+    );
+    expect(css).toMatch(
+      /\.settings-action-btn\s*\{[\s\S]*?height:\s*var\(--hud-gear-size/,
+    );
+    expect(css).toMatch(
+      /\.settings-save-sm\s*\{[\s\S]*?width:\s*var\(--hud-gear-size/,
+    );
+    expect(css).toMatch(
+      /\.settings-input\s*\{[\s\S]*?height:\s*var\(--hud-gear-size/,
+    );
     expect(page).toContain("strokeWidth={2.25}");
   });
 

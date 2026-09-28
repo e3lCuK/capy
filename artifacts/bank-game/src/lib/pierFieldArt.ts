@@ -29,10 +29,10 @@ export type PierFieldAssetLayout = FieldRasterAssetLayout;
 export const PIER_FIELD_ASSET: PierFieldAssetLayout = {
   nativeWidth: 1024,
   nativeHeight: 853,
-  contentHeight: 821,
-  bodyWidth: 995,
-  baseX: 515,
-  baseY: 826,
+  contentHeight: 815,
+  bodyWidth: 1010,
+  baseX: 516,
+  baseY: 824,
 };
 
 export function pierFieldArtScale(): number {

@@ -3,6 +3,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { FIELD_ISO_OBJECTS, SAFE_SCALE } from "@/lib/fieldIsoObjects";
+import { padPlantPoint } from "@/lib/objectGroundAnchors";
 import {
   VAULT_ART_FIT,
   VAULT_DISPLAY_SIZE,
@@ -24,8 +25,8 @@ describe("field vault raster", () => {
     expect(SAFE_SCALE).toBe(1.5);
     expect(VAULT_ART_FIT).toBe(0.8);
     expect(FIELD_ISO_OBJECTS.vault).toEqual({
-      cellX: -18,
-      cellY: -18,
+      cellX: -19,
+      cellY: -14,
       artBackCells: 0,
     });
     const [boxW, boxH] = VAULT_DISPLAY_SIZE;
@@ -33,8 +34,9 @@ describe("field vault raster", () => {
     const style = vaultFieldArtImageStyle();
     const scale = vaultFieldArtScale();
     expect(scale).toBeCloseTo((boxW * VAULT_ART_FIT) / asset.bodyWidth, 8);
-    expect(Number(style.left) + asset.baseX * scale).toBeCloseTo(boxW / 2, 5);
-    expect(Number(style.top) + asset.baseY * scale).toBeCloseTo(boxH, 5);
+    const plant = padPlantPoint({ x: boxW / 2, y: boxH });
+    expect(Number(style.left) + asset.baseX * scale).toBeCloseTo(plant.x, 5);
+    expect(Number(style.top) + asset.baseY * scale).toBeCloseTo(plant.y, 5);
     expect(cssSrc).toContain(".vault-field-art");
     expect(cssSrc).toContain("max-width: none !important");
   });

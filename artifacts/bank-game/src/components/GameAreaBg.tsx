@@ -1,3 +1,6 @@
+import worldGroundUrl from "@/assets/world-ground.png";
+import { WORLD_HEIGHT, WORLD_WIDTH } from "@/lib/fieldWorld";
+
 /** Grass band height (viewBox Y). Layout token — not a visible horizon. */
 const GROUND_H = 220;
 /** Same green as `.game-area` — one field, no sky or water. */
@@ -28,6 +31,22 @@ export default function GameAreaBg() {
           fill={GRASS}
         />
       </svg>
+
+      <div
+        className="world-ground"
+        data-world-ground="true"
+        aria-hidden="true"
+      >
+        <img
+          className="world-ground-art"
+          src={worldGroundUrl}
+          alt=""
+          width={WORLD_WIDTH}
+          height={WORLD_HEIGHT}
+          draggable={false}
+          aria-hidden="true"
+        />
+      </div>
     </>
   );
 }

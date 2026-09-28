@@ -17,7 +17,16 @@ import {
   ISO_ORIGIN_WORLD_X,
   ISO_TILE_HEIGHT,
   ISO_TILE_WIDTH,
+  GRID_CELL_DIAMOND_CLIP,
+  GRID_CELL_FACE_ASPECT,
+  GRID_PLATFORM_SCALE_Y,
+  FIELD_PLATFORM_LIFT_PX,
+  TRUE_ISO_FACE_ASPECT,
   buildIsoGridPath,
+  gridPlatformArtStyle,
+  gridPlatformFaceSize,
+  gridPlatformScaleY,
+  gridPlatformSourceSize,
   cellCenter,
   cellDiamond,
   cellToScreen,
@@ -31,6 +40,7 @@ import {
   isIsoGridVisible,
   setIsoGridVisible,
 } from "@/lib/isoGridDebug";
+import { setIsoActiveGridVisible } from "@/lib/isoActiveZoneDebug";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = join(here, "..");
@@ -121,6 +131,52 @@ describe("isoGrid — 2:1 isometric cell space", () => {
     });
   });
 
+  it("plants pad sprites with uniform size and no projection warp", () => {
+    expect(GRID_CELL_FACE_ASPECT).toBeCloseTo(0.5);
+    expect(TRUE_ISO_FACE_ASPECT).toBeCloseTo(1 / Math.sqrt(3));
+    expect(GRID_PLATFORM_SCALE_Y).toBeCloseTo(
+      (ISO_TILE_HEIGHT / ISO_TILE_WIDTH) * Math.sqrt(3),
+    );
+    expect(FIELD_PLATFORM_LIFT_PX).toBe(2);
+    expect(FIELD_PLATFORM_LIFT_PX).toBeLessThanOrEqual(2);
+    expect(FIELD_PLATFORM_LIFT_PX).toBeGreaterThanOrEqual(1);
+    expect(gridPlatformScaleY(ISO_TILE_WIDTH, ISO_TILE_HEIGHT)).toBeCloseTo(1);
+    expect(gridPlatformScaleY(Math.sqrt(3), 1)).toBeCloseTo(
+      GRID_PLATFORM_SCALE_Y,
+    );
+    const source = gridPlatformSourceSize(2, 2);
+    const face = gridPlatformFaceSize(2, 2);
+    expect(face).toEqual({
+      width: 2 * ISO_TILE_WIDTH,
+      height: 2 * ISO_TILE_HEIGHT,
+    });
+    expect(source.width).toBe(face.width);
+    expect(source.height * GRID_PLATFORM_SCALE_Y).toBeCloseTo(face.height);
+    const art = gridPlatformArtStyle(
+      {
+        nativeWidth: 100,
+        nativeHeight: 70,
+        faceWidth: 100,
+        faceCenterX: 50,
+        faceCenterY: 50 / Math.sqrt(3),
+      },
+      2,
+      2,
+    );
+    const scale = face.width / 100;
+    expect(Number(art.left) + 50 * scale).toBeCloseTo(0);
+    expect(Number(art.bottom)).toBeCloseTo(
+      -(70 * scale - (50 / Math.sqrt(3)) * scale) + FIELD_PLATFORM_LIFT_PX,
+    );
+    expect(art.transform).toBe(`scaleY(${GRID_PLATFORM_SCALE_Y})`);
+    expect(art.clipPath).toBeUndefined();
+    expect(art.transform).not.toContain("scaleX");
+    expect(art.transform).not.toContain("rotate");
+    expect(GRID_CELL_DIAMOND_CLIP).toBe(
+      "polygon(50% 0, 100% 50%, 50% 100%, 0 50%)",
+    );
+  });
+
   it("builds a world-width path of axis lines, not CSS-rotated squares", () => {
     const d = buildIsoGridPath(WORLD_HEIGHT);
     expect(d.startsWith("M")).toBe(true);
@@ -134,6 +190,7 @@ describe("isoGrid — 2:1 isometric cell space", () => {
 describe("isoGrid debug overlay wiring", () => {
   it("defaults off and unmounts the overlay when hidden", () => {
     setIsoGridVisible(false);
+    setIsoActiveGridVisible(false);
     expect(isIsoGridVisible()).toBe(false);
     expect(renderToStaticMarkup(createElement(IsoGridOverlay))).toBe("");
   });

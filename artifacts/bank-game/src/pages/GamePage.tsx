@@ -32,13 +32,21 @@ import FallingGameWater, { GameType } from "@/components/FallingGameWater";
 import ClickGameSun from "@/components/ClickGameSun";
 import FertilizerMatchGame from "@/components/FertilizerMatchGame";
 import FertilizerIcon, { WarehouseGearIcon } from "@/components/FertilizerIcon";
-import { ACHIEVEMENTS, AchievementsPanel } from "@/components/AchievementsModal";
+import AchievementsModal, { ACHIEVEMENTS } from "@/components/AchievementsModal";
 import { isAchievementClaimable } from "@/lib/achievements";
-import { Apple, Droplets, Sun, Play, CheckCircle2, Shovel, Lock, X, TreePine, Pencil, Check, Settings, ScrollText, Star, Gift, Clock, Zap, ChevronDown, ChevronLeft, ChevronRight, Trophy, Layers3 } from "lucide-react";
+import { Apple, Droplets, Sun, Play, CheckCircle2, Shovel, Lock, X, TreePine, Pencil, Check, Settings, ScrollText, Star, Gift, Clock, Zap, ChevronDown, ChevronLeft, ChevronRight, Trophy, Layers3, Medal } from "lucide-react";
 import LevelWidget from "@/components/LevelWidget";
 import LevelUpAnimation from "@/components/LevelUpAnimation";
 import { getLevelProgress } from "@/lib/levels";
 import GameAreaBg from "@/components/GameAreaBg";
+import FieldIsoTileLayer from "@/components/FieldIsoTileLayer";
+import FieldPathLayer from "@/components/FieldPathLayer";
+import FieldLanterns from "@/components/FieldLanterns";
+import FieldGroveTrees from "@/components/FieldGroveTrees";
+import FieldLogs from "@/components/FieldLogs";
+import FieldStumps from "@/components/FieldStumps";
+import FieldRocks from "@/components/FieldRocks";
+import FieldStubLots from "@/components/FieldStubLots";
 import IsoGridOverlay from "@/components/IsoGridOverlay";
 import IsoAnchorMarker from "@/components/IsoAnchorMarker";
 import AppleBasket from "@/components/AppleBasket";
@@ -763,6 +771,7 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
   const tutorialDemoRewardRef = useRef({ mm: 0, apples: 0, money: 0 });
   const [hasPendingAchievements, setHasPendingAchievements] = useState(false);
   const [showLevelModal, setShowLevelModal] = useState(false);
+  const [showAchievements, setShowAchievements] = useState(false);
   const [showStreakWidget, setShowStreakWidget] = useState(() => {
     if (!(state.game.tutorialDone ?? true)) return false; // suppress during tutorial
     const todayStr = localCalendarDateISO();
@@ -1764,7 +1773,7 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
             ),
           );
         }
-        // Tutorial achievement «Пройти обучение» → pulse level badge (pending claim).
+        // Tutorial achievement «Пройти обучение» → pulse achievements button (pending claim).
         checkPendingAchievements();
         // Only open streak widget if it's not the first day
         const todayStr = localCalendarDateISO();
@@ -2626,13 +2635,13 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
     }
   }, [game.treeGrowthMM, game.treeStage]);
 
-  // Check for claimable achievements (dot on level diamond)
+  // Check for claimable achievements (dot on the achievements button)
   function checkPendingAchievements() {
     const localTutorialDone = tutorialDoneRef.current;
     api.getAchievements().then(data => {
       const counts = { ...(data.counts as Record<string, number>) };
       // After tutorial dismiss local unlock can lead the achievements payload;
-      // treat tutorial as done so the level badge pulses immediately.
+      // treat tutorial as done so the achievements button pulses immediately.
       if (localTutorialDone && !(counts.tutorial_done > 0)) {
         counts.tutorial_done = 1;
       }
@@ -6129,56 +6138,18 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
           </>
         )}
         <GameAreaBg />
+        <FieldPathLayer />
+        <FieldIsoTileLayer />
+        <FieldLogs />
+        <FieldStumps />
+        <FieldRocks />
+        <FieldStubLots />
+        <FieldLanterns />
+        <FieldGroveTrees />
         <Mountain />
         <Pier />
-        {/* Level diamond — top-left. Vault sits in front of the tree. */}
+        {/* Utility buttons — top-left. Level HUD is centered separately. */}
         <div className="field-level-host" data-field-level-host="true">
-          {/* Level + XP float share one seat so XP sits on the diamond. */}
-          <div className="field-level-badge-stack" data-field-level-badge-stack="true">
-            {tutorialDone || tutorialShowLevelBadge || tutorialShowAppleBadge ? (
-              <LevelWidget
-                level={game.playerLevel ?? 1}
-                totalXP={game.playerXP ?? 0}
-                xpGain={xpGainAmount}
-                pendingAchievements={hasPendingAchievements}
-                onClick={() => setShowLevelModal(true)}
-              />
-            ) : (
-              <div
-                className="lvl-badge-slot"
-                data-level-badge-slot="true"
-                aria-hidden="true"
-              />
-            )}
-            <AnimatePresence>
-              {showXpPopup &&
-                ((sessionScores != null && sessionScores.xp > 0) ||
-                  (xpFlashAmount != null && xpFlashAmount > 0)) && (
-                <motion.div
-                  className="field-level-xp-popup topbar-reward-popup-xp"
-                  data-field-level-xp-popup="true"
-                  initial={{ opacity: 0, y: 6, scale: 0.85, x: "-50%" }}
-                  animate={{ opacity: 1, y: 0, scale: 1, x: "-50%" }}
-                  exit={{ opacity: 0, y: -4, scale: 0.85, x: "-50%" }}
-                  transition={{ duration: 0.22, ease: "easeOut" }}
-                >
-                  <motion.span
-                    className="xp-popup-icon"
-                    data-xp-popup-star="true"
-                    aria-hidden="true"
-                    initial={{ scale: 0.5, rotate: -15 }}
-                    animate={{ scale: 1, rotate: 0 }}
-                    transition={{ duration: 0.28, ease: [0.34, 1.56, 0.64, 1] }}
-                  >
-                    <Star size={16} strokeWidth={2.2} fill="currentColor" />
-                  </motion.span>
-                  <span className="xp-popup-label">
-                    +{(sessionScores?.xp ?? xpFlashAmount) ?? 0} оп
-                  </span>
-                </motion.div>
-              )}
-            </AnimatePresence>
-          </div>
           {tutorialDone ? (
             <>
               <button
@@ -6227,8 +6198,66 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
                   <span className="field-level-history-notif" aria-hidden="true" />
                 ) : null}
               </button>
+              <button
+                type="button"
+                className="game-gear-btn field-level-achievements-btn"
+                data-field-achievements-btn="true"
+                aria-label="Достижения"
+                title="Достижения"
+                onClick={() => setShowAchievements(true)}
+              >
+                <Medal size={14} strokeWidth={2.25} />
+                {hasPendingAchievements ? (
+                  <span className="ach-fire-dot" aria-hidden="true" />
+                ) : null}
+              </button>
             </>
           ) : null}
+        </div>
+        {/* Level HUD — top-center of the play field. */}
+        <div className="field-level-badge-stack" data-field-level-badge-stack="true">
+          {tutorialDone || tutorialShowLevelBadge || tutorialShowAppleBadge ? (
+            <LevelWidget
+              level={game.playerLevel ?? 1}
+              totalXP={game.playerXP ?? 0}
+              xpGain={xpGainAmount}
+              onClick={() => setShowLevelModal(true)}
+            />
+          ) : (
+            <div
+              className="lvl-badge-slot"
+              data-level-badge-slot="true"
+              aria-hidden="true"
+            />
+          )}
+          <AnimatePresence>
+            {showXpPopup &&
+              ((sessionScores != null && sessionScores.xp > 0) ||
+                (xpFlashAmount != null && xpFlashAmount > 0)) && (
+              <motion.div
+                className="field-level-xp-popup topbar-reward-popup-xp"
+                data-field-level-xp-popup="true"
+                initial={{ opacity: 0, y: 6, scale: 0.85, x: "-50%" }}
+                animate={{ opacity: 1, y: 0, scale: 1, x: "-50%" }}
+                exit={{ opacity: 0, y: -4, scale: 0.85, x: "-50%" }}
+                transition={{ duration: 0.22, ease: "easeOut" }}
+              >
+                <motion.span
+                  className="xp-popup-icon"
+                  data-xp-popup-star="true"
+                  aria-hidden="true"
+                  initial={{ scale: 0.5, rotate: -15 }}
+                  animate={{ scale: 1, rotate: 0 }}
+                  transition={{ duration: 0.28, ease: [0.34, 1.56, 0.64, 1] }}
+                >
+                  <Star size={16} strokeWidth={2.2} fill="currentColor" />
+                </motion.span>
+                <span className="xp-popup-label">
+                  +{(sessionScores?.xp ?? xpFlashAmount) ?? 0} оп
+                </span>
+              </motion.div>
+            )}
+          </AnimatePresence>
         </div>
         {/* Vault: hidden on welcome / plant; appears from capital-transfer on. */}
         {(tutorialDone ||
@@ -9048,7 +9077,6 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
             transition={{ duration: 0.2 }}
             onClick={() => {
               setShowLevelModal(false);
-              checkPendingAchievements();
             }}
           >
             <motion.div
@@ -9091,7 +9119,6 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
                   className="help-modal-close"
                   onClick={() => {
                     setShowLevelModal(false);
-                    checkPendingAchievements();
                   }}
                 >
                   ✕
@@ -9118,27 +9145,32 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
                   </div>
                 );
               })()}
-              <div className="xp-level-achievements">
-                <h4 className="xp-level-achievements-title">🏅 Достижения</h4>
-                <AchievementsPanel
-                  warehouseUsed={warehouse.used}
-                  warehouseCapacity={warehouse.capacity}
-                  onClaimed={(result) => {
-                    const cur = stateRef.current;
-                    const next = result.warehouse
-                      ? applyWarehouseToState(cur, result.warehouse)
-                      : {
-                          ...cur,
-                          game: { ...cur.game, totalApples: result.totalApples },
-                        };
-                    commitState(next);
-                    setTotalApples(result.totalApples);
-                    checkPendingAchievements();
-                  }}
-                />
-              </div>
             </motion.div>
           </motion.div>
+        )}
+      </AnimatePresence>
+      <AnimatePresence>
+        {showAchievements && (
+          <AchievementsModal
+            warehouseUsed={warehouse.used}
+            warehouseCapacity={warehouse.capacity}
+            onClose={() => {
+              setShowAchievements(false);
+              checkPendingAchievements();
+            }}
+            onClaimed={(result) => {
+              const cur = stateRef.current;
+              const next = result.warehouse
+                ? applyWarehouseToState(cur, result.warehouse)
+                : {
+                    ...cur,
+                    game: { ...cur.game, totalApples: result.totalApples },
+                  };
+              commitState(next);
+              setTotalApples(result.totalApples);
+              checkPendingAchievements();
+            }}
+          />
         )}
       </AnimatePresence>
       <AnimatePresence>

@@ -38,7 +38,7 @@ describe("field pier raster", () => {
       artBackCells: 0,
     });
     expect(cellCenter(fromWorld.cellX, fromWorld.cellY)).toEqual(PIER_WORLD_ANCHOR);
-    expect(FIELD_ISO_OBJECTS.tree).toMatchObject({ cellX: -22, cellY: -18 });
+    expect(FIELD_ISO_OBJECTS.tree).toMatchObject({ cellX: -18, cellY: -19 });
     expect(FIELD_ISO_OBJECTS.mountain).not.toMatchObject({
       cellX: fromWorld.cellX,
       cellY: fromWorld.cellY,

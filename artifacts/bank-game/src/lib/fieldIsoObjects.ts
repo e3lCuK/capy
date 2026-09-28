@@ -63,16 +63,48 @@ export const PIER_WORLD_ANCHOR: IsoWorldPoint = {
 
 const PIER_ISO_CELL = nearestIsoCell(PIER_WORLD_ANCHOR);
 
+/** Farm props that must keep a 2-cell gap (not mountain / pier). */
+export const FARM_CLUSTER_OBJECT_IDS = [
+  "tree",
+  "warehouse",
+  "factory",
+  "vault",
+  "dvorishche",
+] as const;
+
+export type FarmClusterObjectId = (typeof FARM_CLUSTER_OBJECT_IDS)[number];
+
 /**
- * Farm cluster: same relative cells, shifted 19 steps north so the
- * group sits mid-world. Change a cell here — world CSS follows.
+ * Empty iso cells required between farm objects (and stubs).
+ * Pads are 2×2, so seat Chebyshev must be at least this + 2.
+ */
+export const FARM_OBJECT_MIN_CELL_GAP = 2;
+
+export function isoCellChebyshev(
+  a: { cellX: number; cellY: number },
+  b: { cellX: number; cellY: number },
+): number {
+  return Math.max(Math.abs(a.cellX - b.cellX), Math.abs(a.cellY - b.cellY));
+}
+
+/** Empty cells between two 2×2 pads (Chebyshev minus one cell of each pad). */
+export function farmObjectEmptyCellGap(
+  a: { cellX: number; cellY: number },
+  b: { cellX: number; cellY: number },
+): number {
+  return isoCellChebyshev(a, b) - 2;
+}
+
+/**
+ * Farm cluster: irregular seats, ≥2 empty cells between 2×2 pads.
+ * Change a cell here — world CSS follows.
  */
 export const FIELD_ISO_OBJECTS: Record<FieldIsoObjectId, FieldIsoObjectSeat> = {
-  tree: { cellX: -22, cellY: -18, artBackCells: 0 },
-  warehouse: { cellX: -22, cellY: -21, artBackCells: 0 },
-  factory: { cellX: -19, cellY: -22, artBackCells: 0 },
-  vault: { cellX: -18, cellY: -18, artBackCells: 0 },
-  dvorishche: { cellX: -17, cellY: -23, artBackCells: 0 },
+  tree: { cellX: -18, cellY: -19, artBackCells: 0 },
+  warehouse: { cellX: -25, cellY: -21, artBackCells: 0 },
+  factory: { cellX: -16, cellY: -23, artBackCells: 0 },
+  vault: { cellX: -19, cellY: -14, artBackCells: 0 },
+  dvorishche: { cellX: -12, cellY: -24, artBackCells: 0 },
   mountain: {
     cellX: MOUNTAIN_ISO_CELL.cellX,
     cellY: MOUNTAIN_ISO_CELL.cellY,

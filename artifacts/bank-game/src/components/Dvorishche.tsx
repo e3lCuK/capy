@@ -12,6 +12,7 @@ import {
   dvorishcheFieldArtImageStyle,
 } from "@/lib/dvorishcheFieldArt";
 import { fieldIsoHostAttrs } from "@/lib/fieldIsoObjects";
+import { tileCenterInBox } from "@/lib/isoTilePlatform";
 
 type Props = {
   onClick?: () => void;
@@ -39,7 +40,9 @@ function DvorishcheFieldArt() {
           alt=""
           draggable={false}
           aria-hidden="true"
-          style={dvorishcheFieldArtImageStyle()}
+          style={dvorishcheFieldArtImageStyle(
+            tileCenterInBox("dvorishche") ?? undefined,
+          )}
         />
       ) : (
         <DvorishcheSvg />

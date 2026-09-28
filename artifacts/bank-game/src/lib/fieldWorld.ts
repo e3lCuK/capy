@@ -47,11 +47,11 @@ export const FIELD_SLOT_CENTER = FIELD_SLOT_LEFT + FIELD_VIEW_MOBILE / 2;
  * Values are cellToWorld(cellX, cellY).x with origin at FIELD_SLOT_CENTER.
  */
 export const FIELD_WORLD_X = {
-  tree: 864,
-  vault: 960,
-  warehouse: 936,
-  factory: 1032,
-  dvorishche: 1104,
+  tree: 984,
+  vault: 840,
+  warehouse: 864,
+  factory: 1128,
+  dvorishche: 1248,
   mountain: WORLD_WIDTH,
   pier: 0,
 } as const;

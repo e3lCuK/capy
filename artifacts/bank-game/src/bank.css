@@ -60,7 +60,7 @@ body {
   color: var(--text);
 }
 body:has(.game-page) {
-  background: #a0c250;
+  background: #fff;
 }
 
 /* ============================
@@ -85,7 +85,7 @@ body:has(.game-page) {
   border: none;
   outline: none;
   box-shadow: none;
-  background: #a0c250;
+  background: #fff;
 }
 .bank-app:has(.game-page) .status-bar {
   display: none;
@@ -98,7 +98,7 @@ body:has(.game-page) {
   .bank-app:has(.game-page) .bank-nav {
     max-width: none;
     width: 100%;
-    background: #a0c250;
+    background: #fff;
   }
 }
 
@@ -507,7 +507,7 @@ body:has(.game-page) {
   flex: 1;
   min-height: 0;
   overflow: hidden;
-  background: #a0c250;
+  background: #fff;
   border: none;
   outline: none;
   box-shadow: none;
@@ -607,11 +607,18 @@ body:has(.game-page) {
   margin-inline: auto;
   margin-block: auto;
   position: relative;
-  overflow: hidden;
+  overflow: visible;
   container-type: inline-size;
   touch-action: none;
   /* HUD type (capital / flask timer / Zap / activity seconds) vs field width. */
   --v3-flask-font-size: clamp(7.5px, 2.2cqi, 9px);
+  /* Viewport HUD chrome — scale + inset vs field width, not WORLD/camera. */
+  --hud-inset: clamp(12px, 3.2cqi, 20px);
+  --hud-gear-size: clamp(32px, 9.2cqi, 44px);
+  --hud-gear-icon: calc(var(--hud-gear-size) * 14 / 22);
+  --hud-gear-radius: calc(var(--hud-gear-size) * 6 / 22);
+  --hud-gear-gap: calc(var(--hud-gear-size) * 4 / 22);
+  --hud-scale: calc(var(--hud-gear-size) / 22px);
   /* Field props inset from the left/right edges. */
   --field-prop-inset: 28px;
   /* Fixed world (px). Camera only crops — same coords on desktop and mobile. */
@@ -620,18 +627,18 @@ body:has(.game-page) {
   --field-camera-x: 0px;
   --field-camera-y: 0px;
   --field-world-y-shift: calc(100% - var(--field-world-height) + var(--field-camera-y));
-  --field-world-tree-x: 864px;
-  --field-world-vault-x: 960px;
-  --field-world-warehouse-x: 936px;
-  --field-world-factory-x: 1032px;
-  --field-world-dvorishche-x: 1104px;
+  --field-world-tree-x: 984px;
+  --field-world-vault-x: 840px;
+  --field-world-warehouse-x: 864px;
+  --field-world-factory-x: 1128px;
+  --field-world-dvorishche-x: 1248px;
   --field-world-mountain-x: 1920px;
   --field-world-pier-x: 0px;
-  --field-iso-tree-bottom: 552px;
-  --field-iso-vault-bottom: 504px;
-  --field-iso-warehouse-bottom: 588px;
-  --field-iso-factory-bottom: 564px;
-  --field-iso-dvorishche-bottom: 552px;
+  --field-iso-tree-bottom: 516px;
+  --field-iso-vault-bottom: 468px;
+  --field-iso-warehouse-bottom: 624px;
+  --field-iso-factory-bottom: 540px;
+  --field-iso-dvorishche-bottom: 504px;
   --field-iso-mountain-bottom: 1080px;
   --field-iso-pier-bottom: 0px;
   --iso-ground-oval-width: 48px;
@@ -652,12 +659,12 @@ body:has(.game-page) {
 
 .game-top-controls {
   position: absolute;
-  top: 8px;
-  right: 8px;
+  top: max(var(--hud-inset, 12px), env(safe-area-inset-top, 0px));
+  right: max(var(--hud-inset, 12px), env(safe-area-inset-right, 0px));
   display: flex;
   flex-direction: column;
   align-items: flex-end;
-  gap: 8px;
+  gap: var(--hud-gear-gap, 8px);
   z-index: 22;
 }
 
@@ -754,7 +761,7 @@ body:has(.game-page) {
   display: flex;
   flex-direction: column;
   align-items: flex-end;
-  gap: 4px;
+  gap: var(--hud-gear-gap, 4px);
 }
 .game-settings-dropdown {
   position: relative;
@@ -767,12 +774,12 @@ body:has(.game-page) {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 22px;
-  height: 22px;
+  width: var(--hud-gear-size, 22px);
+  height: var(--hud-gear-size, 22px);
   box-sizing: border-box;
   /* Cream shell, no rim */
   border: none;
-  border-radius: 6px;
+  border-radius: var(--hud-gear-radius, 6px);
   background: var(--field-caption-bg);
   color: #5c3a1a;
   cursor: pointer;
@@ -784,10 +791,49 @@ body:has(.game-page) {
 }
 .game-gear-btn svg {
   display: block;
+  width: var(--hud-gear-icon, 14px);
+  height: var(--hud-gear-icon, 14px);
   filter: drop-shadow(0 1px 0 rgba(255, 255, 255, 0.55));
 }
 .game-gear-btn:active {
   opacity: 0.9;
+}
+
+/* Local debug wrench — pinned to the play field, same size as rating/settings.
+ * Above grove paint z (80+cellX+cellY), so pines cannot cover the toggle. */
+.field-debug-host {
+  position: absolute;
+  inset: 0;
+  z-index: 120;
+  pointer-events: none;
+}
+.field-debug-host[hidden] {
+  display: none;
+}
+.game-area [data-dev-panel="true"] {
+  position: absolute;
+  right: max(var(--hud-inset, 12px), env(safe-area-inset-right, 0px));
+  bottom: max(var(--hud-inset, 12px), env(safe-area-inset-bottom, 0px));
+  z-index: 120;
+  display: flex;
+  flex-direction: column-reverse;
+  align-items: flex-end;
+  gap: var(--hud-gear-gap, 6px);
+  font-family: monospace;
+  pointer-events: auto;
+  max-height: calc(100% - 2 * var(--hud-inset, 12px));
+}
+.game-area [data-debug-panel-body="true"] {
+  max-height: calc(
+    100% - var(--hud-gear-size, 22px) - var(--hud-gear-gap, 6px) - 8px
+  );
+  overflow-y: auto;
+  background: var(--field-caption-bg);
+  color: #5c3a1a;
+  backdrop-filter: blur(4px);
+}
+.game-area [data-debug-panel-body="true"] input[type="checkbox"] {
+  accent-color: #5c3a1a;
 }
 
 .game-area-bg-wrap {
@@ -815,9 +861,41 @@ body:has(.game-page) {
   right: 0;
   height: var(--v3-ground-height, 220px);
   display: block;
-  z-index: 4;
+  z-index: 0;
   pointer-events: none;
   overflow: visible;
+}
+
+/*
+ * WORLD ground raster — one 1920×1080 image, not a tiled texture.
+ * screen = world − camera (same crop as .iso-grid-overlay).
+ * Lowest world layer: above the viewport sky fill, under objects + iso grid.
+ */
+.world-ground {
+  position: absolute;
+  top: calc(0px - var(--field-camera-y));
+  left: calc(0px - var(--field-camera-x));
+  width: var(--field-world-width);
+  height: var(--field-world-height);
+  z-index: 1;
+  pointer-events: none;
+  overflow: hidden;
+}
+.game-area--v2-mocks .world-ground,
+.game-area--v3-roots .world-ground {
+  /* Same band as the old earth surface so roots stay underneath. */
+  z-index: 3;
+}
+.world-ground-art {
+  display: block;
+  width: var(--field-world-width);
+  height: var(--field-world-height);
+  max-width: none !important;
+  max-height: none !important;
+  object-fit: fill;
+  image-rendering: auto;
+  pointer-events: none;
+  user-select: none;
 }
 
 /* Debug isometric grid — world-space overlay, camera-cropped with the field. */
@@ -840,6 +918,27 @@ body:has(.game-page) {
   fill: none;
   stroke: rgba(255, 255, 255, 0.42);
   stroke-width: 1;
+  stroke-linejoin: miter;
+  vector-effect: non-scaling-stroke;
+}
+.iso-active-grid-active {
+  fill: rgba(255, 221, 70, 0.48);
+  stroke: rgba(255, 236, 140, 0.85);
+  stroke-width: 1;
+  stroke-linejoin: miter;
+  vector-effect: non-scaling-stroke;
+}
+.iso-active-grid-inactive {
+  fill: rgba(18, 22, 16, 0.38);
+  stroke: rgba(255, 255, 255, 0.12);
+  stroke-width: 1;
+  stroke-linejoin: miter;
+  vector-effect: non-scaling-stroke;
+}
+.iso-active-grid-outline {
+  fill: none;
+  stroke: #ffe566;
+  stroke-width: 2.5;
   stroke-linejoin: miter;
   vector-effect: non-scaling-stroke;
 }
@@ -878,43 +977,51 @@ body:has(.game-page) {
   transform: translateY(2px);
 }
 
-/* Level diamond — top-left of play field */
+/* Utility buttons — top-left of play field */
 .field-level-host {
   position: absolute;
-  top: 6px;
-  left: 2px;
-  z-index: 12;
+  top: max(var(--hud-inset, 12px), env(safe-area-inset-top, 0px));
+  left: max(var(--hud-inset, 12px), env(safe-area-inset-left, 0px));
+  z-index: 90;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 4px;
+  gap: var(--hud-gear-gap, 4px);
   pointer-events: none;
 }
+/* Level HUD — top-center of play field. */
 .field-level-badge-stack {
-  position: relative;
+  position: absolute;
+  top: max(var(--hud-inset, 12px), env(safe-area-inset-top, 0px));
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 90;
   display: flex;
   flex-direction: column;
   align-items: center;
   flex-shrink: 0;
+  pointer-events: none;
 }
-.field-level-host .lvl-badge-wrap {
+.field-level-badge-stack .lvl-badge-wrap {
   pointer-events: auto;
 }
 .field-level-host .field-level-stages-btn,
 .field-level-host .field-level-rating-btn,
 .field-level-host .field-level-vault-btn,
-.field-level-host .field-level-history-btn {
+.field-level-host .field-level-history-btn,
+.field-level-host .field-level-achievements-btn {
   pointer-events: auto;
 }
-.field-level-host .field-level-history-btn {
+.field-level-host .field-level-history-btn,
+.field-level-host .field-level-achievements-btn {
   position: relative;
 }
 .field-level-history-notif {
   position: absolute;
-  top: -2px;
-  right: -2px;
-  width: 7px;
-  height: 7px;
+  top: calc(-2px * var(--hud-scale, 1));
+  right: calc(-2px * var(--hud-scale, 1));
+  width: calc(7px * var(--hud-scale, 1));
+  height: calc(7px * var(--hud-scale, 1));
   border-radius: 50%;
   background: #16a34a;
   animation: notif-pulse 1.2s ease-in-out infinite;
@@ -924,14 +1031,15 @@ body:has(.game-page) {
 .vault-field-host .vault-badge-wrap--open {
   pointer-events: auto;
 }
-.field-level-host .lvl-badge svg {
-  width: 64px;
-  height: 68px;
-}
-/* Invisible seat for LevelWidget when the diamond is hidden. */
-.field-level-host .lvl-badge-slot {
-  width: 64px;
-  height: 68px;
+.field-level-badge-stack .lvl-badge-slot {
+  width: min(
+    calc(248px * var(--hud-scale, 1)),
+    calc(
+      100cqi
+      - 2 * (var(--hud-gear-size, 22px) + var(--hud-inset, 12px) + 8px)
+    )
+  );
+  height: calc(32px * var(--hud-scale, 1));
   flex-shrink: 0;
   pointer-events: none;
   visibility: hidden;
@@ -941,19 +1049,23 @@ body:has(.game-page) {
   position: absolute;
   top: calc(100% + 1px);
   left: 50%;
-  z-index: 13;
+  z-index: 91;
   display: flex;
   flex-direction: row;
   align-items: center;
   justify-content: center;
-  gap: 3px;
-  padding: 2px 6px;
-  border-radius: 8px;
+  gap: calc(3px * var(--hud-scale, 1));
+  padding: calc(2px * var(--hud-scale, 1)) calc(6px * var(--hud-scale, 1));
+  border-radius: calc(8px * var(--hud-scale, 1));
   background: rgba(255, 248, 236, 0.92);
   box-shadow: 0 1px 3px rgba(80, 40, 20, 0.16);
   color: #4d7c0f;
   pointer-events: none;
   white-space: nowrap;
+}
+.field-level-xp-popup svg {
+  width: calc(16px * var(--hud-scale, 1));
+  height: calc(16px * var(--hud-scale, 1));
 }
 
 /* Vault — same footprint as factory / basket (52×44). */
@@ -1012,10 +1124,20 @@ body:has(.game-page) {
 .vault-field-art {
   display: block;
   position: absolute;
+  z-index: 1;
   max-width: none !important;
   max-height: none !important;
   pointer-events: none;
   user-select: none;
+}
+
+/* Same contrast pass on every farm raster — do not tune one object alone. */
+.apple-tree-stage1-img,
+.warehouse-field-art,
+.vault-field-art,
+.factory-field-art,
+.dvorishche-field-art {
+  filter: contrast(1.12) saturate(1.08);
 }
 .vault-badge-amount {
   position: absolute;
@@ -1616,6 +1738,8 @@ body:has(.game-page) {
   right: auto;
 }
 .factory {
+  position: relative;
+  z-index: 1;
   pointer-events: auto;
   display: flex;
   flex-direction: column;
@@ -1739,7 +1863,7 @@ body:has(.game-page) {
   width: 384px;
   height: 330px;
   line-height: 0;
-  overflow: visible;
+  overflow: hidden;
   transform: translate(
     var(--field-mountain-visual-x, -192px),
     var(--field-mountain-visual-y, 330px)
@@ -1798,6 +1922,285 @@ body:has(.game-page) {
   max-height: none !important;
   pointer-events: none;
   user-select: none;
+}
+
+/* 1-cell dirt paths — same world layer as pads, under farm sprites. */
+.field-path-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  pointer-events: none;
+}
+.field-path-host {
+  position: absolute;
+  overflow: hidden;
+  transform: translateX(-50%);
+  transform-origin: 50% 100%;
+  z-index: 0;
+  pointer-events: none;
+  line-height: 0;
+}
+.field-path-face {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 1;
+  overflow: hidden;
+  pointer-events: none;
+}
+.field-path-side {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+}
+.field-path-art {
+  position: absolute;
+  display: block;
+  max-width: none !important;
+  max-height: none !important;
+  pointer-events: none;
+  user-select: none;
+}
+
+/* Lanterns live in the same stacking context as farm hosts (no layer z-index). */
+.field-lantern-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.field-lantern-host {
+  position: absolute;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+  line-height: 0;
+}
+.field-lantern-art {
+  position: absolute;
+  display: block;
+  max-width: none !important;
+  max-height: none !important;
+  pointer-events: none;
+  user-select: none;
+}
+
+/* Tile pads live in a world layer under sprites (not inside scaled hosts). */
+.iso-tile-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  pointer-events: none;
+}
+
+/* Grove pines — same stacking context as farm hosts (no layer z-index).
+ * Never overflow:hidden / clip-path / isolation here: that traps host
+ * z-index (80+) under .world-ground. World-edge clip lives on each sprite. */
+.field-grove-layer {
+  position: absolute;
+  inset: 0;
+  overflow: visible;
+  pointer-events: none;
+}
+.field-grove-host {
+  position: absolute;
+  width: 0;
+  height: 0;
+  overflow: visible;
+  pointer-events: none;
+  line-height: 0;
+}
+.field-grove-art-clip {
+  position: absolute;
+  overflow: hidden;
+  pointer-events: none;
+}
+.field-grove-art {
+  position: absolute;
+  display: block;
+  max-width: none !important;
+  max-height: none !important;
+  pointer-events: none;
+  user-select: none;
+}
+
+/* Ground log piles — same world layer as pads, under farm sprites. */
+.field-log-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  pointer-events: none;
+}
+.field-log-host {
+  position: absolute;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+  line-height: 0;
+}
+.field-log-art {
+  position: absolute;
+  display: block;
+  max-width: none !important;
+  max-height: none !important;
+  pointer-events: none;
+  user-select: none;
+}
+
+/* Ground stumps — same world layer as pads, under farm sprites. */
+.field-stump-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  pointer-events: none;
+}
+.field-stump-host {
+  position: absolute;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+  line-height: 0;
+}
+.field-stump-art {
+  position: absolute;
+  display: block;
+  max-width: none !important;
+  max-height: none !important;
+  pointer-events: none;
+  user-select: none;
+}
+
+/* Ground rocks — same world layer as pads, under farm sprites.
+ * Clip is per-sprite, not on this layer (same stacking trap as grove). */
+.field-rock-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  overflow: visible;
+  pointer-events: none;
+}
+.field-rock-host {
+  position: absolute;
+  width: 0;
+  height: 0;
+  overflow: visible;
+  pointer-events: none;
+  line-height: 0;
+}
+.field-rock-art-clip {
+  position: absolute;
+  overflow: hidden;
+  pointer-events: none;
+}
+.field-rock-art {
+  position: absolute;
+  display: block;
+  max-width: none !important;
+  max-height: none !important;
+  pointer-events: none;
+  user-select: none;
+}
+
+/* Locked-lot stubs — same world layer as pads, under farm sprites. */
+.field-stub-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  pointer-events: none;
+}
+.field-stub-host {
+  position: absolute;
+  width: 0;
+  height: 0;
+  transform: translateX(-50%);
+  transform-origin: 50% 100%;
+  z-index: 0;
+  overflow: visible;
+  pointer-events: none;
+  line-height: 0;
+}
+.field-stub-art-wrap {
+  position: absolute;
+  display: block;
+  overflow: visible;
+}
+.field-stub-art {
+  display: block;
+  position: absolute;
+  max-width: none !important;
+  max-height: none !important;
+  pointer-events: none;
+  user-select: none;
+}
+.iso-tile-seat {
+  position: absolute;
+  height: 0;
+  transform: translateX(-50%);
+  transform-origin: 50% 100%;
+  pointer-events: none;
+}
+/* Iso tile pad — origin is the sprite feet (anchorX/anchorY in the art box). */
+.iso-tile-platform {
+  position: absolute;
+  width: 0;
+  height: 0;
+  z-index: 0;
+  overflow: visible;
+  pointer-events: none;
+  line-height: 0;
+}
+.iso-tile-platform-face {
+  position: absolute;
+  display: block;
+  overflow: visible;
+  pointer-events: none;
+}
+.iso-tile-platform-art {
+  position: absolute;
+  display: block;
+  max-width: none !important;
+  max-height: none !important;
+  pointer-events: none;
+  user-select: none;
+}
+.iso-tile-anchor-debug {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 0;
+  height: 0;
+  z-index: 40;
+  pointer-events: none;
+}
+.iso-tile-anchor-debug-dot {
+  position: absolute;
+  left: 0;
+  top: 0;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px #fff;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+.iso-tile-anchor-debug-dot--tile {
+  width: 10px;
+  height: 10px;
+  background: #2d6bff;
+  z-index: 1;
+}
+.iso-tile-anchor-debug-dot--ground {
+  width: 6px;
+  height: 6px;
+  background: #ff2d55;
+  z-index: 2;
+}
+.iso-tile-anchor-debug-line {
+  position: absolute;
+  left: 0;
+  top: 0;
+  height: 2px;
+  background: #ffcc00;
+  transform-origin: 0 50%;
+  pointer-events: none;
 }
 
 /* Temporary mountain diagnosis — debug panel «Диагностика горы». */
@@ -1927,6 +2330,8 @@ body:has(.game-page) {
 }
 
 .dvorishche {
+  position: relative;
+  z-index: 1;
   pointer-events: auto;
   display: flex;
   flex-direction: column;
@@ -2008,6 +2413,8 @@ body:has(.game-page) {
   bottom: auto;
 }
 .apple-basket {
+  position: relative;
+  z-index: 1;
   pointer-events: auto;
   display: flex;
   flex-direction: column;
@@ -2389,7 +2796,7 @@ span.apple-basket-art-btn {
 .field-object-capital {
   position: absolute;
   left: 50%;
-  bottom: -1px;
+  bottom: -8px;
   z-index: 3;
   transform: translateX(-50%) scale(calc(1 / var(--iso-object-scale, 1)));
   transform-origin: 50% 100%;
@@ -3362,6 +3769,7 @@ body.modal-open {
 /* ── Tree stage wrapper + transition ─────────────── */
 .tree-wrapper {
   position: relative;
+  z-index: 1;
   display: inline-block;
   transition: transform 0.3s ease, opacity 0.3s ease;
 }
@@ -3376,6 +3784,7 @@ body.modal-open {
   pointer-events: auto;
 }
 .apple-tree-stage1 {
+  position: relative;
   display: block;
   overflow: visible;
   line-height: 0;
@@ -3384,6 +3793,7 @@ body.modal-open {
 .apple-tree-stage1-img {
   display: block;
   position: absolute;
+  z-index: 1;
   max-width: none !important;
   max-height: none !important;
   pointer-events: none;
@@ -3482,7 +3892,7 @@ body.modal-open {
   position: relative;
 }
 
-/* ── Diamond Level Badge ─────────────────────────────────── */
+/* ── Level HUD: number + XP bar ──────────────────────────── */
 .lvl-badge-wrap {
   position: relative;
   cursor: pointer;
@@ -3492,19 +3902,70 @@ body.modal-open {
 .lvl-badge {
   position: relative;
   display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: calc(8px * var(--hud-scale, 1));
+  height: calc(32px * var(--hud-scale, 1));
+}
+.lvl-badge-num {
+  display: flex;
   align-items: center;
   justify-content: center;
-}
-/* Under the diamond — same flask type as apple / mm counters. */
-.lvl-badge-caption {
-  position: absolute;
-  left: 50%;
-  bottom: 5px;
-  transform: translateX(-50%);
+  min-width: 1.15em;
+  height: calc(32px * var(--hud-scale, 1));
+  padding: 0;
+  box-sizing: border-box;
   color: #2f5c0e;
+  font-size: calc(clamp(22px, 6.4cqi, 28px) * var(--hud-scale, 1));
+  font-weight: 900;
+  line-height: 1;
+  letter-spacing: -0.03em;
+  flex-shrink: 0;
+  text-shadow: 0 1px 0 rgba(255, 248, 236, 0.9);
+}
+.lvl-xp-track {
+  position: relative;
+  width: min(
+    calc(200px * var(--hud-scale, 1)),
+    calc(
+      100cqi
+      - 2 * (var(--hud-gear-size, 22px) + var(--hud-inset, 12px) + 8px)
+      - calc(40px * var(--hud-scale, 1))
+    )
+  );
+  height: calc(16px * var(--hud-scale, 1));
+  box-sizing: border-box;
+  border-radius: 999px;
+  background: rgba(255, 248, 236, 0.92);
+  box-shadow: 0 1px 3px rgba(80, 40, 20, 0.14);
+  overflow: hidden;
+  flex-shrink: 0;
+}
+.lvl-xp-fill {
+  position: absolute;
+  top: 0;
+  left: 0;
+  bottom: 0;
+  width: 0;
+  border-radius: inherit;
+  background: rgba(74, 222, 128, 0.82);
   pointer-events: none;
+}
+.lvl-xp-label {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 calc(8px * var(--hud-scale, 1));
+  color: #2f5c0e;
+  font-size: calc(clamp(8px, 2.2cqi, 10px) * var(--hud-scale, 1));
+  font-weight: 800;
+  letter-spacing: 0.01em;
+  line-height: 1;
   white-space: nowrap;
-  font-size: 10px;
+  pointer-events: none;
 }
 
 .reward-popup {
@@ -5973,7 +6434,7 @@ body.modal-open {
   display: flex;
   flex-direction: column;
   align-items: stretch;
-  gap: 2px;
+  gap: var(--hud-gear-gap, 4px);
   padding: 0;
 }
 
@@ -5983,18 +6444,19 @@ body.modal-open {
   align-items: center;
 }
 
-/* Match floating gear button chrome (cream shell, no rim). */
+/* Same square as the settings gear / rating HUD buttons. */
 .settings-action-btn {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 22px;
-  height: 22px;
+  width: var(--hud-gear-size, 22px);
+  height: var(--hud-gear-size, 22px);
   box-sizing: border-box;
   padding: 0;
+  flex-shrink: 0;
   background: var(--field-caption-bg);
   border: none;
-  border-radius: 6px;
+  border-radius: var(--hud-gear-radius, 6px);
   cursor: pointer;
   color: #5c3a1a;
   box-shadow: none;
@@ -6004,6 +6466,8 @@ body.modal-open {
 
 .settings-action-btn svg {
   display: block;
+  width: var(--hud-gear-icon, 14px);
+  height: var(--hud-gear-icon, 14px);
   filter: drop-shadow(0 1px 0 rgba(255, 255, 255, 0.55));
 }
 
@@ -6042,19 +6506,24 @@ body.modal-open {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 22px;
-  height: 22px;
+  width: var(--hud-gear-size, 22px);
+  height: var(--hud-gear-size, 22px);
   box-sizing: border-box;
   flex-shrink: 0;
   padding: 0;
   background: var(--field-caption-bg);
   color: #5c3a1a;
   border: none;
-  border-radius: 6px;
+  border-radius: var(--hud-gear-radius, 6px);
   cursor: pointer;
   box-shadow: none;
   backdrop-filter: blur(4px);
   transition: opacity 0.12s;
+}
+.settings-save-sm svg {
+  display: block;
+  width: var(--hud-gear-icon, 14px);
+  height: var(--hud-gear-icon, 14px);
 }
 .settings-save-sm:hover { opacity: 0.92; }
 .settings-save-sm:disabled { opacity: 0.5; cursor: default; }
@@ -6066,12 +6535,14 @@ body.modal-open {
 .settings-close-sm:hover { opacity: 0.92; }
 
 .settings-input {
-  width: 100px;
-  height: 22px;
-  padding: 0 6px;
-  border: 1px solid #d1d5db;
-  border-radius: 4px;
-  font-size: 0.75rem;
+  width: calc(100px * var(--hud-scale, 1));
+  height: var(--hud-gear-size, 22px);
+  padding: 0 calc(6px * var(--hud-scale, 1));
+  border: 1px solid rgba(92, 58, 26, 0.22);
+  border-radius: var(--hud-gear-radius, 4px);
+  font-size: calc(0.75rem * var(--hud-scale, 1));
+  color: #5c3a1a;
+  background: #fffdf7;
   outline: none;
   box-sizing: border-box;
   transition: border-color 0.15s;
@@ -7343,6 +7814,14 @@ canvas {
   right: 10px;
   animation: ach-dot-pulse 1.4s ease-in-out infinite;
 }
+.field-level-achievements-btn .ach-fire-dot {
+  top: calc(-2px * var(--hud-scale, 1));
+  right: calc(-2px * var(--hud-scale, 1));
+  width: calc(9px * var(--hud-scale, 1));
+  height: calc(9px * var(--hud-scale, 1));
+  border-width: calc(1.05px * var(--hud-scale, 1));
+  animation: ach-dot-pulse 1.4s ease-in-out infinite;
+}
 @keyframes ach-dot-pulse {
   0%, 100% { transform: scale(1); opacity: 1; }
   50%       { transform: scale(1.28); opacity: 0.85; }
@@ -7354,10 +7833,10 @@ canvas {
 }
 .settings-bell-dot {
   position: absolute;
-  top: 1px;
-  right: 1px;
-  width: 6px;
-  height: 6px;
+  top: calc(-2px * var(--hud-scale, 1));
+  right: calc(-2px * var(--hud-scale, 1));
+  width: calc(7px * var(--hud-scale, 1));
+  height: calc(7px * var(--hud-scale, 1));
   border-radius: 50%;
   background: #ef4444;
 }

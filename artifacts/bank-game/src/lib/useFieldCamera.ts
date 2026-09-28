@@ -18,7 +18,7 @@ import {
 } from "@/lib/fieldWorld";
 
 const PAN_IGNORE =
-  "[data-field-level-host], [data-v3-sky-row], [data-field-settings], [data-v3-underground-stack], [data-v3-sky-hud-panel], button, a, input, textarea, [role='slider']";
+  "[data-field-level-host], [data-field-level-badge-stack], [data-v3-sky-row], [data-field-settings], [data-field-debug], [data-v3-underground-stack], [data-v3-sky-hud-panel], button, a, input, textarea, [role='slider']";
 
 type PanState = {
   pointerId: number;

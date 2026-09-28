@@ -23,6 +23,7 @@ import {
 const here = dirname(fileURLToPath(import.meta.url));
 const page = readFileSync(join(here, "../pages/GamePage.tsx"), "utf8");
 const apiSrc = readFileSync(join(here, "api.ts"), "utf8");
+const cssSrc = readFileSync(join(here, "../bank.css"), "utf8");
 const localPanelPath = join(here, "../local/debug-panel.tsx");
 const localPanel = existsSync(localPanelPath)
   ? readFileSync(localPanelPath, "utf8")
@@ -295,9 +296,48 @@ describe("Economy v2 debug moved to right panel", () => {
   });
 
   it("layout: panel has max-height and overflow-y", () => {
-    expect(localPanel).toContain('maxHeight: "calc(100vh - 84px)"');
-    expect(localPanel).toContain('maxHeight: "calc(100vh - 130px)"');
     expect(localPanel).toContain('overflowY: "auto"');
+    expect(localPanel).toContain('data-debug-panel-body="true"');
+    expect(cssSrc).toContain(".field-debug-host");
+    expect(cssSrc).toMatch(
+      /\.game-area \[data-debug-panel-body="true"\]\s*\{[\s\S]*?overflow-y:\s*auto/,
+    );
+    expect(cssSrc).toMatch(
+      /\.game-area \[data-dev-panel="true"\]\s*\{[\s\S]*?max-height:\s*calc\(100%/,
+    );
+  });
+
+  it("debug panel chrome uses the HUD beige palette", () => {
+    expect(localPanel).toContain("rgba(255, 248, 236, 0.96)");
+    expect(localPanel).toContain('color: "#5c3a1a"');
+    expect(localPanel).not.toContain("#1e1e2e");
+    expect(localPanel).not.toContain("#313244");
+    expect(localPanel).not.toContain("#cdd6f4");
+    expect(localPanel).not.toContain("#f38ba8");
+    expect(cssSrc).toMatch(
+      /\.game-area \[data-debug-panel-body="true"\]\s*\{[\s\S]*?background:\s*var\(--field-caption-bg/,
+    );
+  });
+
+  it("debug toggle sits on the play field at HUD gear size", () => {
+    expect(localPanel).toContain('className="game-gear-btn"');
+    expect(localPanel).toContain('data-debug-panel-toggle="true"');
+    expect(localPanel).toContain('querySelector(".game-area")');
+    expect(localPanel).toContain("field-debug-host");
+    expect(localPanel).toContain('setAttribute("data-field-debug", "true")');
+    expect(localPanel).not.toContain("position:fixed");
+    expect(cssSrc).toMatch(
+      /\.game-area \[data-dev-panel="true"\]\s*\{[\s\S]*?bottom:\s*max\(var\(--hud-inset/,
+    );
+    expect(cssSrc).toMatch(
+      /\.game-area \[data-dev-panel="true"\]\s*\{[\s\S]*?right:\s*max\(var\(--hud-inset/,
+    );
+    expect(cssSrc).toMatch(
+      /\.field-debug-host\s*\{[\s\S]*?z-index:\s*120/,
+    );
+    expect(cssSrc).toMatch(
+      /\.game-area \[data-dev-panel="true"\]\s*\{[\s\S]*?z-index:\s*120/,
+    );
   });
 
   it("bridge subscribe notifies listeners only when snapshot changes", () => {
@@ -431,7 +471,8 @@ describe("Economy v2 debug moved to right panel", () => {
     expect(localPanel).not.toContain("function resetV3");
     expect(localPanel).toContain("data-v3-debug-error");
     expect(localPanel).toContain("applyV3Snapshot");
-    expect(localPanel).toContain('color: "#89b4fa"');
+    expect(localPanel).toContain('color: "#5c3a1a"');
+    expect(localPanel).not.toContain("#89b4fa");
     expect(localPanel).not.toContain("#f9e2af");
     expect(localPanel).not.toMatch(
       /debugEconomyV3Roots[\s\S]{0,200}window\.location\.reload/,

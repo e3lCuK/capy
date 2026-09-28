@@ -9,29 +9,34 @@ const achSrc = readFileSync(resolve(root, "components/AchievementsModal.tsx"), "
 const catalogSrc = readFileSync(resolve(root, "lib/achievements.ts"), "utf8");
 const lvlSrc = readFileSync(resolve(root, "components/LevelWidget.tsx"), "utf8");
 
-describe("Level modal embeds achievements; no bottom nav", () => {
+describe("achievements live on a field button, not in the level modal", () => {
   it("removes bottom nav chrome from GamePage", () => {
     expect(pageSrc).not.toContain("game-bottom-nav");
     expect(pageSrc).not.toContain("game-nav-h-divider");
-    expect(pageSrc).not.toContain("setShowAchievements");
-    expect(pageSrc).not.toContain("<Medal");
   });
 
-  it("level modal shows level progress then AchievementsPanel", () => {
-    expect(pageSrc).toContain("AchievementsPanel");
-    expect(pageSrc).toContain("xp-level-achievements");
-    expect(pageSrc).toContain("xp-level-achievements-title");
+  it("level modal is progress only; achievements open from their own button", () => {
     expect(pageSrc).toContain("showLevelModal");
+    expect(pageSrc).toContain("<AchievementsModal");
+    expect(pageSrc).toContain("setShowAchievements");
+    expect(pageSrc).toContain('data-field-achievements-btn="true"');
+    expect(pageSrc).toContain("<Medal");
+    expect(pageSrc).not.toContain("xp-level-achievements");
+    expect(pageSrc).not.toContain("xp-level-achievements-title");
     expect(achSrc).toContain("export function AchievementsPanel");
     expect(achSrc).toContain('data-achievements-panel="true"');
+    const historyIdx = pageSrc.indexOf('data-field-history-btn="true"');
+    const achBtnIdx = pageSrc.indexOf('data-field-achievements-btn="true"');
+    expect(historyIdx).toBeGreaterThan(-1);
+    expect(achBtnIdx).toBeGreaterThan(historyIdx);
   });
 
-  it("pending achievements surface on LevelWidget", () => {
-    expect(pageSrc).toContain("pendingAchievements={hasPendingAchievements}");
-    expect(lvlSrc).toContain("pendingAchievements");
-    expect(lvlSrc).toContain("lvl-badge-ach-dot");
-    expect(cssSrc).toContain(".lvl-badge-ach-dot");
-    // Apple / flask chrome: green wash + thin rim — not a solid paint blob.
+  it("pending achievements surface on the achievements button", () => {
+    expect(pageSrc).toContain("hasPendingAchievements");
+    expect(pageSrc).not.toContain("pendingAchievements={hasPendingAchievements}");
+    expect(lvlSrc).not.toContain("pendingAchievements");
+    expect(lvlSrc).not.toContain("lvl-badge-ach-dot");
+    expect(cssSrc).toContain(".field-level-achievements-btn .ach-fire-dot");
     expect(cssSrc).toMatch(
       /\.ach-fire-dot\s*\{[\s\S]*?border:\s*1\.05px\s+solid\s+#2f5c0e/,
     );
@@ -43,12 +48,17 @@ describe("Level modal embeds achievements; no bottom nav", () => {
     );
   });
 
-  it("level diamond uses thin flask-style rim + cream shell", () => {
-    expect(lvlSrc).toContain("const SW = 1.05");
-    expect(lvlSrc).toContain("#2f5c0e");
-    expect(lvlSrc).toContain('rgba(255, 248, 236, 0.92)');
-    expect(lvlSrc).toContain("vectorEffect=\"non-scaling-stroke\"");
-    expect(lvlSrc).not.toContain("drop-shadow(0 0 10px");
+  it("level HUD is a horizontal number + XP bar, not a diamond", () => {
+    expect(lvlSrc).toContain("getLevelProgress");
+    expect(lvlSrc).toContain("lvl-xp-track");
+    expect(lvlSrc).toContain("lvl-xp-fill");
+    expect(lvlSrc).toContain("data-level-xp-bar");
+    expect(lvlSrc).not.toContain("const SW = 1.05");
+    expect(lvlSrc).not.toContain("<svg");
+    expect(lvlSrc).not.toContain("УРОВЕНЬ");
+    expect(cssSrc).toContain('rgba(255, 248, 236, 0.92)');
+    expect(cssSrc).toMatch(/\.lvl-badge-num\s*\{[\s\S]*?#2f5c0e/);
+    expect(cssSrc).not.toContain("drop-shadow(0 0 10px");
   });
 
   it("tutorial achievement «Пройти обучение» + blink after dismiss", () => {

@@ -9,6 +9,7 @@ import factoryFieldUrl from "@/assets/factory-field.png";
 import FieldObjectCapital from "@/components/v2/FieldObjectCapital";
 import IsoAnchorMarker from "@/components/IsoAnchorMarker";
 import { factoryFieldArtImageStyle } from "@/lib/factoryFieldArt";
+import { tileCenterInBox } from "@/lib/isoTilePlatform";
 import { fieldIsoHostAttrs } from "@/lib/fieldIsoObjects";
 import {
   clampFactoryStage,
@@ -370,7 +371,7 @@ function FactoryFieldArt({
         alt=""
         draggable={false}
         aria-hidden="true"
-        style={factoryFieldArtImageStyle()}
+        style={factoryFieldArtImageStyle(tileCenterInBox("factory") ?? undefined)}
       />
       {capital != null ? <FieldObjectCapital amount={capital} /> : null}
     </span>
