@@ -364,16 +364,9 @@ export function generateActiveZoneNature(
 }
 
 /** Frozen after the sparse interior plant. Outer forest seats stay separate. */
-export const FIELD_ACTIVE_GROVE_SEATS: readonly FieldGroveSeat[] = [
-  { cellX: -29, cellY: -23, stage: "small", flip: false },
-  { cellX: -20, cellY: -10, stage: "small", flip: false },
-  { cellX: -6, cellY: -21, stage: "small", flip: true },
-];
+export const FIELD_ACTIVE_GROVE_SEATS: readonly FieldGroveSeat[] = [];
 
-export const FIELD_ACTIVE_ROCK_SEATS: readonly FieldRockSeat[] = [
-  { cellX: -33, cellY: -23, stage: "small", flip: true },
-  { cellX: -12, cellY: -20, stage: "small", flip: false },
-];
+export const FIELD_ACTIVE_ROCK_SEATS: readonly FieldRockSeat[] = [];
 
 export const FIELD_ACTIVE_LOG_SEATS: readonly FieldLogSeat[] = [
   { cellX: -14, cellY: -11, flip: true, rotateDeg: 0 },

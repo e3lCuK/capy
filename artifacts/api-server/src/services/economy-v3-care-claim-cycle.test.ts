@@ -112,7 +112,6 @@ describe("claimEconomyV3CareCyclePure", () => {
       capital: 100_000,
       incomeAnchorAt: ANCHOR,
       nowMs: NOW,
-      freshness: 1,
       ordinaryIncomeElapsedMs: 3_600_000,
     },
   );
@@ -364,12 +363,12 @@ describe("claimEconomyV3CareCycle", () => {
     });
 
     const first = await claimEconomyV3CareCycle("42", NOW);
-    expect(first.apples).toBe(3);
-    expect(first.totalApples).toBe(10);
-    expect(first.appleProgress).toBeCloseTo(40, 8);
+    expect(first.apples).toBe(1);
+    expect(first.totalApples).toBe(8);
+    expect(first.appleProgress).toBeCloseTo(90, 8);
     expect(first.treeStage).toBe(first.treeGrowthMm >= 50 ? 2 : 1);
-    expect(state.total_apples).toBe(10);
-    expect(state.apple_progress).toBeCloseTo(40, 8);
+    expect(state.total_apples).toBe(8);
+    expect(state.apple_progress).toBeCloseTo(90, 8);
     expect(state.tree_growth_mm).toBeGreaterThan(40);
   });
 
@@ -417,13 +416,13 @@ describe("claimEconomyV3CareCycle", () => {
     process.env.ENABLE_ECONOMY_V3_ROOTS = "true";
     const state = finishedTrioState({
       tree_stage: 5,
-      v3_care_sun_session_stage: 3,
+      v3_care_sun_session_stage: 5,
       apple_progress: 0,
       total_apples: 9,
       warehouse_capacity: 10,
       warehouse_juice: 0,
       v3_care_cycle_sun_preset_seconds: 25,
-      v3_care_cycle_sun_skill: 0.9,
+      v3_care_cycle_sun_skill: 1,
     });
     poolConnectMock.mockResolvedValue({
       query: clientQueryMock,
@@ -453,6 +452,8 @@ describe("claimEconomyV3CareCycle", () => {
     const first = await claimEconomyV3CareCycle("42", NOW);
     expect(first.apples).toBe(1);
     expect(first.totalApples).toBe(10);
+    expect(first.appleProgress).toBeGreaterThan(0);
+    expect(first.appleProgress).toBeLessThan(100);
     expect(first.warehouse.used).toBe(10);
     expect(first.warehouse.used).toBeLessThanOrEqual(first.warehouse.capacity);
     expect(first.warehouse.apples).toBe(10);
@@ -531,5 +532,130 @@ describe("claimEconomyV3CareCycle", () => {
       code: "reward_preview_unavailable",
       status: 409,
     });
+  });
+
+  it("lesson sun already recorded is not paid again, including a repeat and a parallel pair", async () => {
+    process.env.ENABLE_ECONOMY_V3_ROOTS = "true";
+    const state = finishedTrioState({
+      tutorial_done: true,
+      player_xp: 305,
+      total_apples: 0,
+      apple_progress: 0,
+      tree_growth_mm: 0,
+      pending_base_reward: 0,
+      pending_bonus_reward: 0,
+      v3_care_cycle_claimed_at: null,
+      v3_care_cycle_claimed_xp: 100,
+      v3_care_cycle_status: "finished",
+    });
+    const before = {
+      xp: state.player_xp,
+      apples: state.total_apples,
+      progress: state.apple_progress,
+      tree: state.tree_growth_mm,
+      pending: state.pending_base_reward,
+    };
+    let economyUpdates = 0;
+    clientQueryMock.mockImplementation(async (text: string, params?: unknown[]) => {
+      if (text === "BEGIN" || text === "COMMIT" || text === "ROLLBACK") {
+        return { rows: [] };
+      }
+      if (String(text).includes("SELECT active_balance")) {
+        return { rows: [{ active_balance: "100000" }] };
+      }
+      if (String(text).includes("FOR UPDATE")) {
+        return { rows: [{ ...state }] };
+      }
+      if (String(text).includes("UPDATE game_state")) {
+        if (String(text).includes("player_xp") || String(text).includes("total_apples") || String(text).includes("tree_growth_mm")) {
+          economyUpdates += 1;
+        }
+        if (
+          String(text).includes("v3_care_cycle_claimed_at") &&
+          !String(text).includes("player_xp")
+        ) {
+          state.v3_care_cycle_claimed_at = params?.[1] as Date;
+          state.v3_care_cycle_claimed_tree_growth = 0;
+        }
+        return { rows: [] };
+      }
+      return { rows: [] };
+    });
+
+    const first = await claimEconomyV3CareCycle("42", NOW);
+    expect(first.alreadyClaimed).toBe(true);
+    expect(first.xp).toBe(0);
+    expect(first.apples).toBe(0);
+    expect(first.treeGrowth).toBe(0);
+    expect(first.playerXp).toBe(before.xp);
+    expect(first.totalApples).toBe(before.apples);
+    expect(first.appleProgress).toBe(before.progress);
+    expect(first.treeGrowthMm).toBe(before.tree);
+    expect(first.pendingBaseReward).toBe(0);
+    expect(state.player_xp).toBe(before.xp);
+    expect(state.total_apples).toBe(before.apples);
+    expect(state.apple_progress).toBe(before.progress);
+    expect(state.tree_growth_mm).toBe(before.tree);
+    expect(state.pending_base_reward).toBe(before.pending);
+    expect(economyUpdates).toBe(0);
+
+    const second = await claimEconomyV3CareCycle("42", NOW + 50);
+    expect(second.alreadyClaimed).toBe(true);
+    expect(second.playerXp).toBe(before.xp);
+    expect(state.player_xp).toBe(before.xp);
+    expect(economyUpdates).toBe(0);
+
+    const [left, right] = await Promise.all([
+      claimEconomyV3CareCycle("42", NOW + 80),
+      claimEconomyV3CareCycle("42", NOW + 81),
+    ]);
+    expect(left.alreadyClaimed).toBe(true);
+    expect(right.alreadyClaimed).toBe(true);
+    expect(state.player_xp).toBe(before.xp);
+    expect(state.total_apples).toBe(before.apples);
+    expect(state.tree_growth_mm).toBe(before.tree);
+    expect(economyUpdates).toBe(0);
+  });
+
+  it("a stamped lesson cycle stays unchanged when claim runs after the lesson sun", async () => {
+    process.env.ENABLE_ECONOMY_V3_ROOTS = "true";
+    const settledAt = new Date(NOW - 1000);
+    const state = finishedTrioState({
+      tutorial_done: false,
+      player_xp: 24,
+      total_apples: 3,
+      apple_progress: 0,
+      tree_growth_mm: 0,
+      pending_base_reward: 1,
+      pending_bonus_reward: 0,
+      v3_care_cycle_claimed_at: settledAt,
+      v3_care_cycle_claimed_xp: 24,
+      v3_care_cycle_claimed_tree_growth: 0,
+      v3_care_cycle_status: "finished",
+    });
+    clientQueryMock.mockImplementation(async (text: string) => {
+      if (text === "BEGIN" || text === "COMMIT" || text === "ROLLBACK") {
+        return { rows: [] };
+      }
+      if (String(text).includes("SELECT active_balance")) {
+        return { rows: [{ active_balance: "100000" }] };
+      }
+      if (String(text).includes("FOR UPDATE")) {
+        return { rows: [{ ...state }] };
+      }
+      if (String(text).includes("UPDATE game_state")) {
+        throw new Error("economy update");
+      }
+      return { rows: [] };
+    });
+    const result = await claimEconomyV3CareCycle("42", NOW);
+    expect(result.alreadyClaimed).toBe(true);
+    expect(result.playerXp).toBe(24);
+    expect(result.totalApples).toBe(3);
+    expect(result.appleProgress).toBe(0);
+    expect(result.treeGrowthMm).toBe(0);
+    expect(result.pendingBaseReward).toBe(1);
+    expect(state.player_xp).toBe(24);
+    expect(state.total_apples).toBe(3);
   });
 });

@@ -203,10 +203,30 @@ describe("shared apple + juice capacity", () => {
       gearCount: 3,
       gearProgress: 65,
     });
-    expect(snap.used).toBe(37);
+    expect(snap.used).toBe(40);
     expect(snap.capacity).toBe(45);
     expect(snap.stage).toBe(3);
+    expect(freeWarehouseCapacity(snap)).toBe(5);
+  });
+
+  it("a gear occupies one warehouse slot in tutorial and live play", () => {
+    const snap = buildWarehousePublicState({
+      capacity: 10,
+      apples: 1,
+      juice: 0,
+      gearCount: 1,
+    });
+    expect(snap.used).toBe(2);
     expect(freeWarehouseCapacity(snap)).toBe(8);
+    const blocked = storeWarehouseApples({
+      capacity: 10,
+      apples: 8,
+      juice: 0,
+      gearCount: 2,
+      addApples: 3,
+    });
+    expect(blocked.stored).toBe(0);
+    expect(blocked.used).toBe(10);
   });
 
   it("26. used_capacity never exceeds capacity; overflow apples are destroyed", () => {
@@ -261,7 +281,7 @@ describe("economy safety — warehouse must not rewrite energy systems", () => {
   const tKSrc = readFileSync(resolve(here, "economy-v2.ts"), "utf8");
 
   it("31–35. T(K), origin, free/backed energy, Excess stay out of warehouse code", () => {
-    expect(tKSrc).toContain("T(K) = 3600 / (1 + 4·(K/100000)^0.15)");
+    expect(tKSrc).toContain("T(K) = 3600 / (1 + 4·(K/10000)^0.15)");
     for (const src of [warehouseSrc, spendSrc]) {
       expect(src).not.toContain("secondsPerGameSecondForCapital");
       expect(src).not.toContain("economy-v3-energy-origin");

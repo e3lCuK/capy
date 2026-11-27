@@ -17,13 +17,13 @@ export const V2_BASE_APR = 0.12;
 export const V2_SECONDS_PER_ENERGY_AT_REFERENCE = 12 * 60;
 /** Same as api-server economy-v2.V2_SECONDS_PER_ENERGY_AT_ZERO. */
 export const V2_SECONDS_PER_ENERGY_AT_ZERO = 60 * 60;
-export const V2_REFERENCE_CAPITAL = 100_000;
+export const V2_REFERENCE_CAPITAL = 10_000;
 export const V2_CAPITAL_EXPONENT = 0.15;
 export const V2_ENERGY_CAPITAL_WEIGHT = 4;
 
 /**
  * Real seconds for +1 game-second:
- *   T(K) = 3600 / (1 + 4·(K/100000)^0.15)
+ *   T(K) = 3600 / (1 + 4·(K/10000)^0.15)
  * Mirrors api-server `secondsPerGameSecondForCapital`.
  */
 export function secondsPerGameSecondForCapital(capital: number): number {

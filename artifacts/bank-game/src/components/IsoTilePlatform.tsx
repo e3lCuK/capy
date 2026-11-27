@@ -4,6 +4,8 @@
  */
 
 import isoTileUrl from "@/assets/iso-tile.png";
+
+export const ISO_TILE_BOOT_URL = isoTileUrl;
 import {
   isoObjectAnchor,
   isoTileArtStyle,
@@ -14,6 +16,7 @@ import {
 } from "@/lib/isoTilePlatform";
 import { ISO_TILE_ANCHOR_DEBUG } from "@/lib/objectGroundAnchors";
 import type { FieldIsoObjectId } from "@/lib/fieldIsoObjects";
+import type { EnergyOutlineTone } from "@/lib/objectEnergyCloud";
 
 function AnchorDebug({ objectId }: { objectId: FieldIsoObjectId }) {
   const tile = tileCenterInBox(objectId);
@@ -58,10 +61,26 @@ function AnchorDebug({ objectId }: { objectId: FieldIsoObjectId }) {
   );
 }
 
+/** Outer edge of iso-tile.png, just outside the stones. */
+const ISO_TILE_OUTLINE =
+  "447,0 -1,270 -12,284 -12,312 -9,324 7,336 438,602 497,605 949,337 961,321 961,287 949,273 504,1";
+
 export default function IsoTilePlatform({
   objectId,
+  highlight = false,
+  stillHighlight = false,
+  energyTone = null,
 }: {
   objectId: FieldIsoObjectId;
+  /** White edge pulse on this pad. Used for the built vault on tutorial stage 4. */
+  highlight?: boolean;
+  /** Same stone edge, opacity only. The rocket speech keeps the pad still. */
+  stillHighlight?: boolean;
+  /**
+   * Stored-energy notice. Same stone edge as the tutorial stroke.
+   * A tutorial stroke on this pad wins, so the two lines never stack.
+   */
+  energyTone?: EnergyOutlineTone | null;
 }) {
   const footprint = isoTileFootprint(objectId);
   const anchor = isoObjectAnchor(objectId);
@@ -82,12 +101,48 @@ export default function IsoTilePlatform({
     >
       <img
         className="iso-tile-platform-art"
-        src={isoTileUrl}
+        data-field-boot-art=""
+        src={ISO_TILE_BOOT_URL}
         alt=""
         draggable={false}
         aria-hidden="true"
         style={style}
       />
+      {stillHighlight ? (
+        <span
+          className="iso-tile-outline iso-tile-outline--still"
+          data-tutorial-rocket-pad="true"
+          aria-hidden="true"
+          style={style}
+        >
+          <svg viewBox="0 0 950 606" preserveAspectRatio="none">
+            <polygon points={ISO_TILE_OUTLINE} />
+          </svg>
+        </span>
+      ) : highlight ? (
+        <span
+          className="iso-tile-outline"
+          data-tutorial-vault-hint="true"
+          aria-hidden="true"
+          style={style}
+        >
+          <svg viewBox="0 0 950 606" preserveAspectRatio="none">
+            <polygon points={ISO_TILE_OUTLINE} />
+          </svg>
+        </span>
+      ) : energyTone ? (
+        <span
+          className="iso-tile-outline iso-tile-outline--energy"
+          data-energy-outline="true"
+          data-energy-tone={energyTone}
+          aria-hidden="true"
+          style={style}
+        >
+          <svg viewBox="0 0 950 606" preserveAspectRatio="none">
+            <polygon points={ISO_TILE_OUTLINE} />
+          </svg>
+        </span>
+      ) : null}
       {ISO_TILE_ANCHOR_DEBUG ? <AnchorDebug objectId={objectId} /> : null}
     </span>
   );

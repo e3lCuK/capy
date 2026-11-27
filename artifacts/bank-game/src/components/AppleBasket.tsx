@@ -4,8 +4,10 @@
  * Field raster on the play field; help modal still uses SVG stages.
  */
 
-import type { ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import warehouseFieldUrl from "@/assets/warehouse-field.png";
+
+export const WAREHOUSE_FIELD_BOOT_URL = warehouseFieldUrl;
 import FieldObjectCapital from "@/components/v2/FieldObjectCapital";
 import IsoAnchorMarker from "@/components/IsoAnchorMarker";
 import { fieldIsoHostAttrs } from "@/lib/fieldIsoObjects";
@@ -32,6 +34,10 @@ type Props = {
   dropHighlight?: boolean;
   /** Warehouse capital (K_storage) on the field icon. */
   capital?: number;
+  /** Plant step: the warehouse is not built yet. */
+  plotLocked?: boolean;
+  /** Opacity fade used when the warehouse replaces its stub. */
+  hostStyle?: CSSProperties;
   /** Visual stage I–V from capacity. Same slot size for every stage. */
   stage?: number;
 };
@@ -135,7 +141,8 @@ function WarehouseFieldArt({
       {WAREHOUSE_FIELD_RASTER_READY ? (
         <img
           className="warehouse-field-art"
-          src={warehouseFieldUrl}
+          data-field-boot-art=""
+          src={WAREHOUSE_FIELD_BOOT_URL}
           alt=""
           draggable={false}
           aria-hidden="true"
@@ -229,7 +236,10 @@ export default function AppleBasket({
   dropHighlight = false,
   capital,
   stage = 1,
+  plotLocked = false,
+  hostStyle,
 }: Props) {
+  if (plotLocked) return null;
   const warehouseClickable = typeof onWarehouseClick === "function";
   const visualStage = clampWarehouseStage(stage);
 
@@ -237,6 +247,7 @@ export default function AppleBasket({
     <div
       className="apple-basket-host"
       data-apple-basket-host="true"
+      style={hostStyle}
       {...fieldIsoHostAttrs("warehouse")}
     >
       <IsoAnchorMarker objectId="warehouse" />

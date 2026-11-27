@@ -3,6 +3,7 @@
  * Does not compute Care/income formulas; clamps unsafe numeric fields.
  */
 
+import { parseV3CareActivityResult } from "./v3CareClient";
 import type { UserState } from "./engine";
 import { applyWarehouseToState } from "./warehouse";
 import type {
@@ -15,6 +16,7 @@ import type {
   EconomyV3CareCycleStatus,
   EconomyV3CareRewardPreview,
   EconomyV3CareSessionState,
+  EconomyV3CareActivityResult,
   EconomyV3EnergyOrigin,
   EconomyV3EnergySpendSnapshot,
   EconomyV3ExcessGateState,
@@ -31,13 +33,13 @@ export const V3_ROOT_KINDS: readonly EconomyV3RootKind[] = [
   "fertilizer",
 ] as const;
 
-/** Absolute max root/reserve capacity (base 25 + visit bonus 5). Fallback only. */
-export const V3_ROOT_CAPACITY_SECONDS = 30;
+/** Absolute max root/reserve capacity (20 + visit bonus, max 25). Fallback only. */
+export const V3_ROOT_CAPACITY_SECONDS = 25;
 export const V3_DAILY_CAP_MIN = 5;
 export const V3_DAILY_CAP_MAX = 25;
 export const V3_DAILY_CAP_DEFAULT = 20;
 export const V3_EFFECTIVE_CAPACITY_MIN = 5;
-export const V3_EFFECTIVE_CAPACITY_MAX = 30;
+export const V3_EFFECTIVE_CAPACITY_MAX = 25;
 
 function floorNonNeg(raw: unknown): number {
   const n = typeof raw === "number" ? raw : Number(raw);
@@ -69,7 +71,7 @@ export function recommendedV3RootToCollect(
   return null;
 }
 
-/** Clamp root seconds to whole [0, capacity] (capacity default absolute max 30). */
+/** Clamp root seconds to whole [0, capacity] (capacity default absolute max 25). */
 export function clampV3RootSeconds(
   raw: unknown,
   capacityRaw: unknown = V3_ROOT_CAPACITY_SECONDS,
@@ -84,7 +86,7 @@ export function clampV3RootSeconds(
   return Math.min(cap, floorNonNeg(raw));
 }
 
-/** Clamp server capacitySeconds into [5, 30]; invalid → 30 fallback. */
+/** Clamp server capacitySeconds into [5, 25]; invalid → 25 fallback. */
 export function clampV3CapacitySecondsField(raw: unknown): number {
   const n = typeof raw === "number" ? raw : Number(raw);
   if (!Number.isFinite(n)) return V3_ROOT_CAPACITY_SECONDS;
@@ -399,6 +401,7 @@ function normalizeCareSession(raw: unknown): EconomyV3CareSessionState {
       finishedAt: null,
       status: null,
       skill: null,
+      result: null,
     };
   }
   const o = raw as Record<string, unknown>;
@@ -420,6 +423,8 @@ function normalizeCareSession(raw: unknown): EconomyV3CareSessionState {
         ? Math.trunc(asFiniteNumber(presetRaw))
         : null;
   const snapshot = normalizeEnergySpendSnapshot(o.energySnapshot);
+  const result: EconomyV3CareActivityResult | null =
+    status === "completed" ? parseV3CareActivityResult(o.result) : null;
   return {
     active: asBool(o.active),
     activity: parseRootKind(o.activity),
@@ -428,6 +433,7 @@ function normalizeCareSession(raw: unknown): EconomyV3CareSessionState {
     finishedAt: asNullableString(o.finishedAt),
     status,
     skill,
+    result,
     ...(snapshot != null ? { energySnapshot: snapshot } : {}),
   };
 }
@@ -751,7 +757,7 @@ export function normalizeEconomyV3RootsSnapshot(
     o.effectivePresetSeconds ??
       Math.min(
         V3_EFFECTIVE_CAPACITY_MAX,
-        basePresetSeconds + activeDailyBonusSeconds,
+        V3_DAILY_CAP_DEFAULT + activeDailyBonusSeconds,
       ),
   );
   const rootsRaw =

@@ -163,6 +163,17 @@ export function v3SkyChromeAccent(
   return V3_FLASK_DEFAULT_CHROME;
 }
 
+/** Gold flask on the object that holds capital. Yard stays on its grey accent. */
+export function v3ObjectFlaskChrome(input: {
+  accent: string;
+  capital: number;
+  grey?: boolean;
+}): string {
+  if (input.grey) return input.accent;
+  if ((Number(input.capital) || 0) > 0) return V3_FLASK_DEFAULT_CHROME;
+  return input.accent;
+}
+
 /**
  * Column → Metelka collect: ≥1s still on the stem, not cleaning.
  */

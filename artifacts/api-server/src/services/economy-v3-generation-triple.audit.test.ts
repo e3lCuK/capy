@@ -34,7 +34,7 @@ import {
 import { transferEconomyV3Root } from "./economy-v3-roots-transfer";
 
 const NOW = 1_700_000_000_000;
-/** At K=100_000, 1 game-second of generation = 720 real seconds. */
+/** At the 10 000 ₽ reference, 1 game-second of generation = 720 real seconds. */
 const T = V2_SECONDS_PER_ENERGY_AT_REFERENCE;
 
 /** Product expectation from the audit brief (not current code). */
@@ -48,7 +48,7 @@ describe("AUDIT pure settle: round-robin distribution (ACTUAL)", () => {
     generationProgress: 0,
     generationFrozenAt: null as number | null,
     dayKey: "2026-07-25",
-    capital: 100_000,
+    capital: 10_000,
     tutorialActive: false,
     reserveWaterSeconds: 0,
     reserveSunSeconds: 0,
@@ -355,7 +355,7 @@ describe("PRODUCT TARGET (one settle cycle → +1 total reserve)", () => {
       generationAnchorAt: NOW - T * 1000,
       nowMs: NOW,
       dayKey: "2026-07-25",
-      capital: 100_000,
+      capital: 10_000,
       tutorialActive: false,
     });
 

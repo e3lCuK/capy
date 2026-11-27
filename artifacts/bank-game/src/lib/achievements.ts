@@ -3,7 +3,7 @@
  * Server claim in api-server economy-v3-achievements is SoT.
  */
 
-export type AchievementRewardKind = "apple" | "gear" | "juice";
+export type AchievementRewardKind = "none" | "gear" | "juice";
 
 export type AchievementCountKey =
   | "tutorial_done"
@@ -36,10 +36,11 @@ export const ACHIEVEMENT_TIER_LABELS: Record<1 | 2 | 3, string> = {
   3: "Сложные",
 };
 
+/** Resource text for a reward kind. Empty when the achievement grants no resource. */
 export function achievementRewardLabel(kind: AchievementRewardKind): string {
-  if (kind === "apple") return "+1 🍎";
-  if (kind === "gear") return "+1 ⚙️";
-  return "+1 сок";
+  if (kind === "gear") return "1 шестерёнка";
+  if (kind === "juice") return "1 сок";
+  return "";
 }
 
 function row(
@@ -56,7 +57,7 @@ export const ACHIEVEMENTS: AchievementDef[] = [
     family: "tutorial",
     tier: 1,
     threshold: 1,
-    rewardKind: "apple",
+    rewardKind: "none",
     countKey: "tutorial_done",
     prevId: null,
   }),
@@ -67,7 +68,7 @@ export const ACHIEVEMENTS: AchievementDef[] = [
     family: "days",
     tier: 1,
     threshold: 3,
-    rewardKind: "apple",
+    rewardKind: "none",
     countKey: "total_login_days",
     prevId: null,
   }),
@@ -95,18 +96,18 @@ export const ACHIEVEMENTS: AchievementDef[] = [
   }),
   row({
     id: "water_100",
-    label: "Собрал 100 капель",
+    label: "Поймал 100 капель",
     icon: "💧",
     family: "water",
     tier: 1,
     threshold: 100,
-    rewardKind: "apple",
+    rewardKind: "none",
     countKey: "total_water_drops",
     prevId: null,
   }),
   row({
     id: "water_1000",
-    label: "Собрал 1 000 капель",
+    label: "Поймал 1 000 капель",
     icon: "💧",
     family: "water",
     tier: 2,
@@ -117,7 +118,7 @@ export const ACHIEVEMENTS: AchievementDef[] = [
   }),
   row({
     id: "water_10000",
-    label: "Собрал 10 000 капель",
+    label: "Поймал 10 000 капель",
     icon: "💧",
     family: "water",
     tier: 3,
@@ -133,7 +134,7 @@ export const ACHIEVEMENTS: AchievementDef[] = [
     family: "sun",
     tier: 1,
     threshold: 100,
-    rewardKind: "apple",
+    rewardKind: "none",
     countKey: "total_sun_catches",
     prevId: null,
   }),
@@ -166,7 +167,7 @@ export const ACHIEVEMENTS: AchievementDef[] = [
     family: "gear",
     tier: 1,
     threshold: 100,
-    rewardKind: "apple",
+    rewardKind: "none",
     countKey: "total_leaf_picks",
     prevId: null,
   }),
@@ -194,18 +195,18 @@ export const ACHIEVEMENTS: AchievementDef[] = [
   }),
   row({
     id: "tree_2",
-    label: "Дерево — стадия II",
+    label: "Яблоня — стадия II",
     icon: "🌳",
     family: "tree",
     tier: 1,
     threshold: 2,
-    rewardKind: "apple",
+    rewardKind: "none",
     countKey: "tree_stage",
     prevId: null,
   }),
   row({
     id: "tree_3",
-    label: "Дерево — стадия III",
+    label: "Яблоня — стадия III",
     icon: "🌳",
     family: "tree",
     tier: 2,
@@ -216,7 +217,7 @@ export const ACHIEVEMENTS: AchievementDef[] = [
   }),
   row({
     id: "tree_4",
-    label: "Дерево — стадия IV",
+    label: "Яблоня — стадия IV",
     icon: "🌳",
     family: "tree",
     tier: 2,
@@ -227,7 +228,7 @@ export const ACHIEVEMENTS: AchievementDef[] = [
   }),
   row({
     id: "tree_5",
-    label: "Дерево — стадия V",
+    label: "Яблоня — стадия V",
     icon: "🌳",
     family: "tree",
     tier: 3,
@@ -243,7 +244,7 @@ export const ACHIEVEMENTS: AchievementDef[] = [
     family: "warehouse",
     tier: 1,
     threshold: 2,
-    rewardKind: "apple",
+    rewardKind: "none",
     countKey: "warehouse_stage",
     prevId: null,
   }),
@@ -287,7 +288,7 @@ export const ACHIEVEMENTS: AchievementDef[] = [
     family: "factory",
     tier: 1,
     threshold: 2,
-    rewardKind: "apple",
+    rewardKind: "none",
     countKey: "factory_stage",
     prevId: null,
   }),
@@ -335,7 +336,7 @@ export function findAchievement(id: string): AchievementDef | undefined {
 export function achievementNeedsWarehouseSlot(
   kind: AchievementRewardKind,
 ): boolean {
-  return kind === "apple" || kind === "juice";
+  return kind === "juice";
 }
 
 export function isAchievementClaimable(

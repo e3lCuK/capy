@@ -87,6 +87,14 @@ describe("ExcessCleaningWebLayer", () => {
     expect(excessWebExitDurationMs(true)).toBe(0);
   });
 
+  it("cobwebs pulse while the cleaning session is on screen", () => {
+    expect(css).toContain(
+      "animation: excess-web-pulse 1.05s ease-in-out infinite",
+    );
+    expect(css).toContain("transform: scale(1.34)");
+    expect(css).toContain("opacity: 0.45");
+  });
+
   it("exit scale does not override marker centering (no jump on click)", () => {
     expect(layerSrc).toContain('transform: "translate(-50%, -50%)"');
     expect(css).toContain(
@@ -263,9 +271,10 @@ describe("ExcessCleaningWebLayer visual size / color", () => {
   it("uses white cobweb color; old dark stone color gone", () => {
     expect(css).toContain("rgba(255, 255, 255, 0.88)");
     expect(css).not.toContain("color: rgba(90, 84, 78, 0.55)");
-    expect(iconSrc).toContain('stroke="currentColor"');
-    expect(iconSrc).toContain('fill="none"');
-    expect(iconSrc).not.toMatch(/fill="(?!none)[^"]+"/);
+    expect(iconSrc).toContain("excess-web.png");
+    expect(iconSrc).toContain("excess-web-special.png");
+    expect(iconSrc).toContain('data-excess-web-icon="true"');
+    expect(iconSrc).not.toContain('stroke="currentColor"');
   });
 
   it("base visual size increased ~50% (28 → 42); server size still multiplies", async () => {

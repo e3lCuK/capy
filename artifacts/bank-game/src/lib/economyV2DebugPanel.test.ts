@@ -25,9 +25,10 @@ const page = readFileSync(join(here, "../pages/GamePage.tsx"), "utf8");
 const apiSrc = readFileSync(join(here, "api.ts"), "utf8");
 const cssSrc = readFileSync(join(here, "../bank.css"), "utf8");
 const localPanelPath = join(here, "../local/debug-panel.tsx");
-const localPanel = existsSync(localPanelPath)
-  ? readFileSync(localPanelPath, "utf8")
-  : "";
+const localPanelPresent = existsSync(localPanelPath);
+const localPanel = localPanelPresent ? readFileSync(localPanelPath, "utf8") : "";
+/** Reads gitignored src/local/debug-panel.tsx. Skipped when that file is absent. */
+const itPanel = it.skipIf(!localPanelPresent);
 
 describe("Economy v2 debug moved to right panel", () => {
   it("1. left EconomyV2EnergyDebugControls is not mounted", () => {
@@ -46,25 +47,31 @@ describe("Economy v2 debug moved to right panel", () => {
     expect(page).toContain("excessSeqAtStart");
   });
 
-  it("2. right panel shows bank / roots / excess value labels", () => {
-    expect(localPanel).toContain("formatBankDebugParts");
-    expect(localPanel).toContain("formatRootsDebugParts");
-    expect(localPanel).toContain("Текущий пресет:");
-    expect(localPanel).toContain("Финансовое время:");
-    expect(localPanel).not.toContain("Ledger:");
+  it("2. bank / roots / excess labels format without the local panel", () => {
     expect(formatBankDebugLabel(12.5)).toBe("Банк: 12.50 / 60 сек");
     expect(formatRootsDebugLabel(7)).toBe("Готовые секции: 7 / 60");
     expect(formatExcessDebugLabel(3.25)).toBe("Ledger: 3.25 сек");
     expect(formatExcessDebugLabel(3.25, 5)).toBe("Ledger: 3.25 сек · live T=5");
   });
 
-  it("3. arbitrary bank value is sent as deltaSeconds", () => {
-    expect(localPanel).toContain("deltaSeconds: n");
+  itPanel("2. right panel shows bank / roots / excess value labels", () => {
+    expect(localPanel).toContain("formatBankDebugParts");
+    expect(localPanel).toContain("formatRootsDebugParts");
+    expect(localPanel).toContain("Текущий пресет:");
+    expect(localPanel).toContain("Финансовое время:");
+    expect(localPanel).not.toContain("Ledger:");
+  });
+
+  it("3. arbitrary bank value parses as seconds", () => {
     expect(parsePositiveSecondsInput("7")).toBe(7);
     expect(parsePositiveSecondsInput("7.5")).toBe(7.5);
   });
 
-  it("4. bank reset uses setSeconds: 0", () => {
+  itPanel("3. arbitrary bank value is sent as deltaSeconds", () => {
+    expect(localPanel).toContain("deltaSeconds: n");
+  });
+
+  itPanel("4. bank reset uses setSeconds: 0", () => {
     expect(localPanel).toContain("setSeconds: 0");
     expect(localPanel).toContain("Сбросить банк");
   });
@@ -75,16 +82,26 @@ describe("Economy v2 debug moved to right panel", () => {
     expect(parsePositiveIntInput("0")).toBeNull();
     expect(parsePositiveIntInput("-1")).toBeNull();
     expect(parsePositiveIntInput("")).toBeNull();
+  });
+
+  itPanel("5. roots panel uses parsePositiveIntInput", () => {
     expect(localPanel).toContain("parsePositiveIntInput");
   });
 
-  it("6. roots reset uses action reset", () => {
+  itPanel("6. roots reset uses action reset", () => {
     expect(localPanel).toContain('action: "reset"');
     expect(localPanel).toContain("Сбросить секции");
     expect(localPanel).toContain("debugEconomyV2Roots");
   });
 
-  it("7. excess uses single addPresetSeconds input", () => {
+  it("7. GamePage keeps the v3 excess minting bridge", () => {
+    expect(page).toContain("isV3CapitalBackedExcessReady");
+    expect(page).toContain("mintingFinancial");
+    expect(page).toContain("excessFinancialMinting: mintingFinancial");
+    expect(parsePositiveSecondsInput("11")).toBe(11);
+  });
+
+  itPanel("7. excess uses single addPresetSeconds input", () => {
     expect(localPanel).toContain('action: "addPresetSeconds"');
     expect(localPanel).toContain("Добавить секунды избытка");
     expect(localPanel).toContain("Текущий пресет:");
@@ -94,9 +111,6 @@ describe("Economy v2 debug moved to right panel", () => {
     expect(localPanel).toContain("readMetelkaFinancialLiveMs");
     expect(localPanel).toContain("excessFinancialMinting");
     expect(localPanel).toContain("mayLiveProjectFinancial");
-    expect(page).toContain("isV3CapitalBackedExcessReady");
-    expect(page).toContain("mintingFinancial");
-    expect(page).toContain("excessFinancialMinting: mintingFinancial");
     expect(localPanel).toContain("previewMetelkaDebugReward");
     expect(localPanel).toContain("METELKA_MAX_PRESET_STATUS");
     expect(localPanel).toContain("METELKA_MAX_PRESET_FINANCE_HINT");
@@ -113,24 +127,23 @@ describe("Economy v2 debug moved to right panel", () => {
     expect(localPanel).not.toContain("Advanced: добавить ledger");
     expect(localPanel).not.toContain('action: "setElapsed"');
     expect(localPanel).not.toContain('action: "setPreset"');
-    expect(parsePositiveSecondsInput("11")).toBe(11);
   });
 
-  it("8. excess reset uses action reset", () => {
-    expect(localPanel).toContain("Сбросить избыток и сессию");
+  itPanel("8. excess reset uses action reset", () => {
+    expect(localPanel).toContain("Сбросить избыток");
     expect(localPanel).toMatch(
       /debugEconomyV2Excess\(\{\s*action:\s*"reset"\s*\}\)/,
     );
   });
 
-  it("9. legacy paired financial / setElapsed controls are gone", () => {
+  itPanel("9. legacy paired financial / setElapsed controls are gone", () => {
     expect(localPanel).not.toContain("Тест дохода: 10 сек / 1 час");
     expect(localPanel).not.toContain('action: "setFinancial"');
     expect(localPanel).not.toContain('action: "setElapsed"');
     expect(localPanel).not.toContain("elapsedMs = 0");
   });
 
-  it("10. quick +1ч…+5ч for excess financial time; energy chips stay separate", () => {
+  itPanel("10. quick +1ч…+5ч for excess financial time; energy chips stay separate", () => {
     expect(localPanel).toContain('label: "+1ч"');
     expect(localPanel).toContain('label: "+5ч"');
     expect(localPanel).toContain("seconds: 5");
@@ -141,13 +154,16 @@ describe("Economy v2 debug moved to right panel", () => {
     expect(localPanel).not.toContain("+15 секций");
   });
 
-  it("11. success applies snapshot via bridge without reload", () => {
+  itPanel("11. panel applies energy, roots, and excess through the bridge", () => {
     expect(localPanel).toContain("onEnergyApplied");
     expect(localPanel).toContain("onRootsApplied");
     expect(localPanel).toContain("onExcessApplied");
     expect(localPanel).not.toMatch(
       /debugEconomyV2Energy[\s\S]{0,200}reload\(\)/,
     );
+  });
+
+  it("11. success applies snapshot via bridge without reload", () => {
     const applied: unknown[] = [];
     registerEconomyV2DebugBridge({
       getSnapshot: () => ({
@@ -196,13 +212,13 @@ describe("Economy v2 debug moved to right panel", () => {
     expect(parsePositiveSecondsInput("abc")).toBeNull();
   });
 
-  it("13. busyKey / disabled pattern blocks double click", () => {
+  itPanel("13. busyKey / disabled pattern blocks double click", () => {
     expect(localPanel).toContain("busyKey");
     expect(localPanel).toContain("if (busyKey != null) return");
     expect(localPanel).toContain("disabled={busy || energyAdd == null}");
   });
 
-  it("14. errors render in panel (not silent catch only)", () => {
+  itPanel("14. errors render in panel (not silent catch only)", () => {
     expect(localPanel).toContain('data-debug-error="true"');
     expect(localPanel).toContain('data-v2-excess-error="true"');
     expect(localPanel).toContain("setError(formatApiError(e))");
@@ -212,13 +228,13 @@ describe("Economy v2 debug moved to right panel", () => {
     );
   });
 
-  it("15. other right-panel account buttons remain", () => {
+  itPanel("15. other right-panel account buttons remain", () => {
     expect(localPanel).toContain("+ опыт");
     expect(localPanel).toContain("+ мм дереву");
     expect(localPanel).toContain("+ яблок");
     expect(localPanel).toContain("Увеличить день");
     expect(localPanel).toContain("Сброс роста");
-    expect(localPanel).toContain("Сброс туториала");
+    expect(localPanel).toContain("Пропустить обучение");
     expect(localPanel).toContain("reset-tutorial");
     expect(localPanel).not.toContain("Сброс + пропуск обучения");
     expect(localPanel).not.toContain("reset-skip-tutorial");
@@ -234,17 +250,33 @@ describe("Economy v2 debug moved to right panel", () => {
     );
   });
 
-  it("15b. +опыт soft-applies XP/level (no reload) so LevelUpAnimation can fire", () => {
+  it("15b. GamePage soft-applies XP so LevelUpAnimation can fire", () => {
+    expect(page).toContain("onPlayerProgressApplied");
+    expect(page).toContain("setLevelUpData({ level: playerLevel })");
+  });
+
+  itPanel("15b. +опыт soft-applies XP/level (no reload) so LevelUpAnimation can fire", () => {
     expect(localPanel).toContain("debugAddXP");
     expect(localPanel).toContain("onPlayerProgressApplied");
     expect(localPanel).not.toMatch(
       /debugAddXP[\s\S]{0,120}reload\(\)/,
     );
-    expect(page).toContain("onPlayerProgressApplied");
-    expect(page).toContain("setLevelUpData({ level: playerLevel })");
   });
 
-  it("layout: bank input + Добавить share one row", () => {
+  it("15c. GamePage soft-applies warehouse stock", () => {
+    expect(page).toContain("onApplesApplied");
+    expect(page).toContain("setTotalApples(apples)");
+  });
+
+  itPanel("15c. +яблок soft-applies warehouse stock (no reload)", () => {
+    expect(localPanel).toContain("debugAddApples");
+    expect(localPanel).toContain("onApplesApplied");
+    expect(localPanel).not.toMatch(
+      /debugAddApples[\s\S]{0,120}reload\(\)/,
+    );
+  });
+
+  itPanel("layout: bank input + Добавить share one row", () => {
     expect(localPanel).toContain('data-v2-energy-row="true"');
     const energy = localPanel.slice(
       localPanel.indexOf('data-v2-debug="energy"'),
@@ -256,7 +288,7 @@ describe("Economy v2 debug moved to right panel", () => {
     expect(energy).not.toContain("Добавить секунд");
   });
 
-  it("layout: roots input + Добавить share one row", () => {
+  itPanel("layout: roots input + Добавить share one row", () => {
     expect(localPanel).toContain('data-v2-roots-row="true"');
     const roots = localPanel.slice(
       localPanel.indexOf('data-v2-debug="roots"'),
@@ -269,7 +301,7 @@ describe("Economy v2 debug moved to right panel", () => {
     expect(roots).toContain('placeholder="секции"');
   });
 
-  it("layout: excess uses addPresetSeconds row + readout", () => {
+  itPanel("layout: excess uses addPresetSeconds row + readout", () => {
     expect(localPanel).toContain('data-v2-excess-add-row="true"');
     const excess = localPanel.slice(
       localPanel.indexOf('data-v2-debug="excess"'),
@@ -288,16 +320,19 @@ describe("Economy v2 debug moved to right panel", () => {
     expect(excess).not.toContain("Установить пресет Метёлки");
   });
 
-  it("layout: no full-width add labels; resets remain", () => {
+  itPanel("layout: no full-width add labels; resets remain", () => {
     expect(localPanel).not.toContain("Добавить секций");
     expect(localPanel).toContain("Сбросить банк");
     expect(localPanel).toContain("Сбросить секции");
-    expect(localPanel).toContain("Сбросить избыток и сессию");
+    expect(localPanel).toContain("Сбросить избыток");
   });
 
-  it("layout: panel has max-height and overflow-y", () => {
+  itPanel("layout: panel has max-height and overflow-y", () => {
     expect(localPanel).toContain('overflowY: "auto"');
     expect(localPanel).toContain('data-debug-panel-body="true"');
+  });
+
+  it("layout: field CSS scrolls the debug host", () => {
     expect(cssSrc).toContain(".field-debug-host");
     expect(cssSrc).toMatch(
       /\.game-area \[data-debug-panel-body="true"\]\s*\{[\s\S]*?overflow-y:\s*auto/,
@@ -307,25 +342,31 @@ describe("Economy v2 debug moved to right panel", () => {
     );
   });
 
-  it("debug panel chrome uses the HUD beige palette", () => {
+  itPanel("debug panel chrome uses the HUD beige palette", () => {
     expect(localPanel).toContain("rgba(255, 248, 236, 0.96)");
     expect(localPanel).toContain('color: "#5c3a1a"');
     expect(localPanel).not.toContain("#1e1e2e");
     expect(localPanel).not.toContain("#313244");
     expect(localPanel).not.toContain("#cdd6f4");
     expect(localPanel).not.toContain("#f38ba8");
+  });
+
+  it("debug host CSS uses the HUD caption background", () => {
     expect(cssSrc).toMatch(
       /\.game-area \[data-debug-panel-body="true"\]\s*\{[\s\S]*?background:\s*var\(--field-caption-bg/,
     );
   });
 
-  it("debug toggle sits on the play field at HUD gear size", () => {
+  itPanel("debug toggle sits on the play field at HUD gear size", () => {
     expect(localPanel).toContain('className="game-gear-btn"');
     expect(localPanel).toContain('data-debug-panel-toggle="true"');
     expect(localPanel).toContain('querySelector(".game-area")');
     expect(localPanel).toContain("field-debug-host");
     expect(localPanel).toContain('setAttribute("data-field-debug", "true")');
     expect(localPanel).not.toContain("position:fixed");
+  });
+
+  it("debug host CSS anchors the panel to the play field", () => {
     expect(cssSrc).toMatch(
       /\.game-area \[data-dev-panel="true"\]\s*\{[\s\S]*?bottom:\s*max\(var\(--hud-inset/,
     );
@@ -333,10 +374,10 @@ describe("Economy v2 debug moved to right panel", () => {
       /\.game-area \[data-dev-panel="true"\]\s*\{[\s\S]*?right:\s*max\(var\(--hud-inset/,
     );
     expect(cssSrc).toMatch(
-      /\.field-debug-host\s*\{[\s\S]*?z-index:\s*120/,
+      /\.field-debug-host\s*\{[\s\S]*?z-index:\s*270/,
     );
     expect(cssSrc).toMatch(
-      /\.game-area \[data-dev-panel="true"\]\s*\{[\s\S]*?z-index:\s*120/,
+      /\.game-area \[data-dev-panel="true"\]\s*\{[\s\S]*?z-index:\s*270/,
     );
   });
 
@@ -400,23 +441,23 @@ describe("Economy v2 debug moved to right panel", () => {
     registerEconomyV2DebugBridge(null);
   });
 
-  it("v3 readout is visible in right panel only when enabled", () => {
+  itPanel("v3 readout is visible in right panel only when enabled", () => {
     expect(localPanel).toContain('data-v3-debug="roots-readout"');
     expect(localPanel).toContain("snap.v3?.enabled === true");
-    expect(localPanel).toContain("Корень воды:");
-    expect(localPanel).toContain("Корень солнца:");
-    expect(localPanel).toContain("Корень удобрения:");
-    expect(localPanel).toContain("Запас воды:");
-    expect(localPanel).toContain("Запас солнца:");
-    expect(localPanel).toContain("Запас удобрения:");
-    expect(localPanel).toContain("Корни</div>");
+    expect(localPanel).toContain("Ячейки завода:");
+    expect(localPanel).toContain("Ячейки яблони:");
+    expect(localPanel).toContain("Ячейки склада:");
+    expect(localPanel).toContain("Ячейки энергии завода:");
+    expect(localPanel).toContain("Ячейки энергии яблони:");
+    expect(localPanel).toContain("Ячейки энергии склада:");
+    expect(localPanel).toContain("Ячейки энергии</div>");
     expect(localPanel).toContain("Запасы</div>");
     expect(localPanel).toContain("Система готова");
     expect(localPanel).toContain("Обычные запасы заполнены");
     expect(localPanel).toContain("Накапливается избыток");
     expect(localPanel).toContain("Избыток доступен");
-    expect(localPanel).toContain("Корни заморожены");
-    expect(localPanel).toContain("Корни накапливаются");
+    expect(localPanel).toContain("Ячейки заморожены");
+    expect(localPanel).toContain("Ячейки накапливаются");
     expect(localPanel).toContain("Уход активен");
     expect(localPanel).toContain('data-v3-debug-excess-gate=');
     expect(localPanel).not.toContain("Water root:");
@@ -428,7 +469,11 @@ describe("Economy v2 debug moved to right panel", () => {
     expect(localPanel).not.toContain("transferV3Root");
   });
 
-  it("v3 origin debug: separate free vs backed energy buttons, +1s, no mix with excess", () => {
+  it("v3 origin debug API stays on the energy-origin route", () => {
+    expect(apiSrc).toContain("/game/debug/economy-v3/energy-origin");
+  });
+
+  itPanel("v3 origin debug: separate free vs backed energy buttons, +1s, no mix with excess", () => {
     expect(localPanel).toContain("debugEconomyV3EnergyOrigin");
     expect(localPanel).toContain('"addFreeEnergy"');
     expect(localPanel).toContain('"addBackedEnergy"');
@@ -438,16 +483,15 @@ describe("Economy v2 debug moved to right panel", () => {
     expect(localPanel).toContain('data-v3-debug-origin-free="true"');
     expect(localPanel).toContain('data-v3-debug-origin-backed="true"');
     expect(localPanel).toContain("data-v3-debug-origin=");
-    expect(localPanel).toContain("energy total =");
+    expect(localPanel).toContain("энергия всего:");
     expect(localPanel).toContain("formatEnergyOriginLedgerLines");
     expect(localPanel).toContain('seconds: 1');
-    expect(localPanel).toContain("💧 Вода");
-    expect(localPanel).toContain("☀️ Солнце");
-    expect(localPanel).toContain("🌱 Удобрение");
+    expect(localPanel).toContain("Завод");
+    expect(localPanel).toContain("Яблоня");
+    expect(localPanel).toContain("Склад");
     expect(localPanel).toContain("farmK?.water");
     expect(localPanel).toContain("farmK?.sun");
     expect(localPanel).toContain("farmK?.fertilizer");
-    expect(apiSrc).toContain("/game/debug/economy-v3/energy-origin");
     expect(localPanel).toMatch(
       /data-v3-debug="roots-readout"[\s\S]*data-v3-debug-origin-free[\s\S]*data-v3-debug-origin-backed/,
     );
@@ -456,7 +500,19 @@ describe("Economy v2 debug moved to right panel", () => {
     );
   });
 
-  it("v3 debug controls: origin buttons without typed set; fill without reload; no reset button", () => {
+  it("v3 debug fill clears Care journal on GamePage", () => {
+    expect(page).toContain("onV3RootsApplied");
+    expect(page).toContain("cycleGone");
+    expect(page).toContain('dispatchCarePhase({ type: "reset" })');
+    expect(page).toContain("applyEconomyV3RootsToState");
+    expect(parseNonNegativeIntInput("0")).toBe(0);
+    expect(parseNonNegativeIntInput("7")).toBe(7);
+    expect(parseNonNegativeIntInput("-1")).toBeNull();
+    expect(parseNonNegativeIntInput("1.5")).toBeNull();
+    expect(parseNonNegativeIntInput("")).toBeNull();
+  });
+
+  itPanel("v3 debug controls: origin buttons without typed set; fill without reload; no reset button", () => {
     expect(localPanel).toContain('data-v3-debug-controls="true"');
     expect(localPanel).toContain("debugEconomyV3Roots");
     expect(localPanel).not.toContain("setV3Root");
@@ -477,19 +533,20 @@ describe("Economy v2 debug moved to right panel", () => {
     expect(localPanel).not.toMatch(
       /debugEconomyV3Roots[\s\S]{0,200}window\.location\.reload/,
     );
-    expect(page).toContain("onV3RootsApplied");
-    // Debug fill clears Care journal — must also drop stale «Уход» chrome.
-    expect(page).toContain("cycleGone");
-    expect(page).toContain('dispatchCarePhase({ type: "reset" })');
-    expect(page).toContain("applyEconomyV3RootsToState");
-    expect(parseNonNegativeIntInput("0")).toBe(0);
-    expect(parseNonNegativeIntInput("7")).toBe(7);
-    expect(parseNonNegativeIntInput("-1")).toBeNull();
-    expect(parseNonNegativeIntInput("1.5")).toBeNull();
-    expect(parseNonNegativeIntInput("")).toBeNull();
   });
 
-  it("v3 excess creation: single addPresetSeconds path (no prepare Metelka)", () => {
+  it("v3 excess API has no prepare-metelka route", () => {
+    expect(apiSrc).not.toContain("debugEconomyV3PrepareMetelka");
+    expect(apiSrc).not.toContain("/game/debug/economy-v3/prepare-metelka");
+  });
+
+  it("GamePage keeps Metelka financial live controls", () => {
+    expect(page).toContain("resetMetelkaFinancialLive");
+    expect(page).toContain("freezeMetelkaFinancialLive");
+    expect(page).toContain("financialMintingLive");
+  });
+
+  itPanel("v3 excess creation: single addPresetSeconds path (no prepare Metelka)", () => {
     expect(localPanel).not.toContain("debugEconomyV3PrepareMetelka");
     expect(localPanel).not.toContain("Подготовить Метёлку");
     expect(localPanel).not.toContain("Подготовить избыток");
@@ -504,9 +561,9 @@ describe("Economy v2 debug moved to right panel", () => {
     expect(localPanel).toContain("addExcessPresetSeconds");
     expect(localPanel).toContain("data-v2-excess-add-row");
     expect(localPanel).toContain("data-v2-excess-add-quick");
-    expect(localPanel).toContain("Сбросить избыток и сессию");
+    expect(localPanel).toContain("Сбросить избыток");
     expect(localPanel).toContain('action: "fillToCapacity"');
-    expect(localPanel).toContain("Заполнить корни");
+    expect(localPanel).toContain("Заполнить ячейки");
     expect(localPanel).toContain("bumpEconomyV2ExcessDebugMutationSeq");
     expect(localPanel).toMatch(
       /fillV3RootsToCapacity[\s\S]*?bumpEconomyV2ExcessDebugMutationSeq[\s\S]*?applyExcessResponse|onExcessApplied/,
@@ -516,9 +573,6 @@ describe("Economy v2 debug moved to right panel", () => {
     expect(localPanel).toContain("continueFromMs");
     expect(localPanel).toContain("freezeMetelkaFinancialLive");
     expect(localPanel).toContain("resetMetelkaFinancialLive");
-    expect(page).toContain("resetMetelkaFinancialLive");
-    expect(page).toContain("freezeMetelkaFinancialLive");
-    expect(page).toContain("financialMintingLive");
     // Fill must never wipe live accumulation just because DB lag is 0.
     expect(localPanel).not.toMatch(
       /fillV3RootsToCapacity[\s\S]*?resetMetelkaFinancialLive\(\)/,
@@ -546,11 +600,9 @@ describe("Economy v2 debug moved to right panel", () => {
     expect(localPanel).not.toMatch(
       /addExcessPresetSeconds[\s\S]{0,300}window\.location\.reload/,
     );
-    expect(apiSrc).not.toContain("debugEconomyV3PrepareMetelka");
-    expect(apiSrc).not.toContain("/game/debug/economy-v3/prepare-metelka");
   });
 
-  it("8D: when v3 enabled, hide v2 energy/roots debug; keep excess", () => {
+  itPanel("8D: when v3 enabled, hide v2 energy/roots debug; keep excess", () => {
     expect(localPanel).toContain(
       'data-debug-section={snap.v3?.enabled === true ? "economy-v3" : "economy-v2"}',
     );
@@ -558,7 +610,7 @@ describe("Economy v2 debug moved to right panel", () => {
     expect(localPanel).toContain('data-v2-debug="excess"');
   });
 
-  it("v3 debug panel mounts only outside production build", () => {
+  itPanel("v3 debug panel mounts only outside production build", () => {
     expect(localPanel).toContain("!import.meta.env.PROD");
     expect(localPanel).toMatch(
       /if\s*\(\s*!import\.meta\.env\.PROD\s*\)\s*\{/,

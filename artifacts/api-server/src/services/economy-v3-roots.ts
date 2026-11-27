@@ -5,6 +5,10 @@
  */
 
 import {
+  parseV3CareActivityResult,
+  type V3CareActivityResult,
+} from "./economy-v3-care-activity-result";
+import {
   excessLedgerSecondsFromElapsedMs,
   generateEnergyFromElapsed,
   secondsPerGameSecondForCapital,
@@ -22,7 +26,10 @@ import {
   computeV3EffectivePresetSeconds,
   normalizeV3BasePresetSeconds,
   normalizeV3StorageToEffectiveCapacity,
+  splitV3SharedPoolOverflow,
+  tutorialFertilizerStorageCapacity,
   v3SharedPoolRootFreeRoom,
+  V3_ACTIVITY_DURATION_MAX,
   V3_BASE_PRESET_DEFAULT,
   V3_BASE_PRESET_MAX,
   V3_BASE_PRESET_MIN,
@@ -70,6 +77,7 @@ import {
   parseEnergyOriginLedger,
   parseEnergySpendSnapshot,
   summarizeEnergyOriginEntries,
+  moveEnergyOriginRootSecondsToReserve,
   transferEnergyOriginRootToReserve,
   type EnergyOriginLedger,
   type EnergyOriginPublic,
@@ -153,7 +161,7 @@ export function v3ZeroCapitalKinds(
   return zero;
 }
 
-/** Absolute max game-seconds on one root / reserve (base 25 + visit bonus 5).
+/** Absolute max game-seconds on one root / reserve (20 + visit bonus, max 25).
  * Not a daily capacity SoT — use effectivePresetSeconds for ledger writes. */
 export const V3_ROOT_CAPACITY_SECONDS = V3_EFFECTIVE_CAPACITY_MAX;
 /** Absolute max for one activity reserve / Care preset. */
@@ -227,6 +235,11 @@ export type V3CareSessionState = {
   skill: number | null;
   /** Origin of energy spent into this session (fixed at start). */
   energySnapshot?: EnergySpendSnapshot | null;
+  /**
+   * Exact reward written with the completing finish. Null while the session
+   * is active, and null for a completed session that predates the snapshot.
+   */
+  result: V3CareActivityResult | null;
 };
 
 /** Persisted per-activity result inside the current Care cycle. */
@@ -297,7 +310,7 @@ export type V3GenerationState = {
   nextWholeSecondAt: string | null;
   /**
    * Full real-seconds length of one energy-unit cycle at current capital
-   * (`T(K)=3600/(1+4·(K/100k)^0.15)`). Null when not accumulating.
+   * (`T(K)=3600/(1+4·(K/10000)^0.15)`). Null when not accumulating.
    */
   cycleDurationSeconds: number | null;
   accumulating: boolean;
@@ -337,7 +350,7 @@ export type EconomyV3RootsPublicState = {
   activeDailyBonusSeconds: number;
   /** 1-based visit day that produced activeDailyBonusSeconds. */
   currentVisitDay: number;
-  /** base + bonus, capped at 30 — root and reserve capacity. */
+  /** min(25, 20 + visit bonus) — one root + matching reserve. */
   effectivePresetSeconds: number;
   dayKey: string | null;
   roots: Record<RootKind, V3RootState>;
@@ -381,6 +394,7 @@ export type EconomyV3RootsRow = {
   v3_care_activity_skill?: unknown;
   v3_care_activity_finished_at?: unknown;
   v3_care_activity_energy_snapshot?: unknown;
+  v3_care_activity_result?: unknown;
   v3_energy_ledger?: unknown;
   v3_care_cycle_energy_snapshots?: unknown;
   v3_care_cycle_water_completed?: unknown;
@@ -422,6 +436,10 @@ export type EconomyV3RootsRow = {
   warehouse_gear_progress?: unknown;
   warehouse_juice?: unknown;
   factory_loaded_apples?: unknown;
+  /** Apples already spent from the current factory charge. */
+  factory_water_consumed_charge?: unknown;
+  /** Tree stage frozen when the factory water session started. */
+  factory_water_session_stage?: unknown;
   factory_juice_progress?: unknown;
   factory_lifetime_juice?: unknown;
   tree_growth_mm?: unknown;
@@ -441,7 +459,6 @@ export type BuildEconomyV3RootsPublicStateOptions = {
   rootCapitals?: EconomyV3RootCapitals;
   nowMs?: number;
   incomeAnchorAt?: number | null;
-  freshness?: number;
   ordinaryIncomeElapsedMs?: number | null;
   /**
    * When provided (e.g. right after settle), sets excessGate.generatingExcess.
@@ -578,7 +595,7 @@ export type SettleEconomyV3RootsResult = {
   energyLedger: EnergyOriginLedger;
 };
 
-/** Clamp root storage to whole seconds in [0, capacity] (default absolute max 30). */
+/** Clamp root storage to whole seconds in [0, capacity] (default absolute max 25). */
 export function clampRootSeconds(
   raw: unknown,
   capacitySeconds: unknown = V3_ROOT_CAPACITY_SECONDS,
@@ -593,7 +610,7 @@ export function normalizeDailyCap(raw: unknown): number {
 
 /**
  * Clamp reserve storage to whole seconds in [0, capacitySeconds].
- * `capacitySeconds` may be effective preset (up to 30).
+ * `capacitySeconds` may be the effective preset (up to 25).
  */
 export function clampReserveSeconds(
   raw: unknown,
@@ -645,7 +662,7 @@ export function distributeV3WholeSecondsRoundRobin(input: {
   rootFertilizerSeconds: number;
   reservesFull: V3ReservesFullMap;
   transferredRoots: ReadonlySet<RootKind> | readonly RootKind[];
-  /** Effective root capacity (default absolute max 30). */
+  /** Effective root capacity (default absolute max 25). */
   rootCapacitySeconds?: number;
   /** Matching activity reserves — shared pool with roots. */
   reserveWaterSeconds?: number;
@@ -957,7 +974,14 @@ export function buildV3ActivityReserve(input: {
  * Does not spend reserves or create a Care session.
  *
  * playable = reserveSeconds >= 5
- * maxPresetSeconds = playable ? clamp(floor(reserve), 5, effectivePreset) : 0
+ * maxPresetSeconds = playable
+ *   ? clamp(floor(reserve), 5, min(startCap, 25))
+ *   : 0
+ * startCap is the account preset, unless tutorial passes activityCapSeconds.
+ * That override is the launch duration only. Root and reserve storage stay
+ * on their own capacity.
+ * Stored reserve may still be 26–30. The extra seconds are not spent
+ * and are not deleted when the activity itself is capped at 25.
  */
 export function buildEconomyV3CareAvailability(input: {
   reserves: {
@@ -968,6 +992,11 @@ export function buildEconomyV3CareAvailability(input: {
   /** Effective preset capacity (preferred). */
   effectivePresetSeconds?: unknown;
   dailyCapSeconds?: unknown;
+  /**
+   * Tutorial launch ceiling for water, sun, and fertilizer together.
+   * Omitted: every activity stays on the account preset (20 + visit bonus).
+   */
+  activityCapSeconds?: unknown;
 }): Record<RootKind, V3CareAvailabilityEntry> {
   const effectivePresetSeconds = Math.min(
     V3_EFFECTIVE_CAPACITY_MAX,
@@ -982,25 +1011,36 @@ export function buildEconomyV3CareAvailability(input: {
       ) || V3_DAILY_CAP_DEFAULT,
     ),
   );
-  const upper = Math.min(effectivePresetSeconds, V3_RESERVE_CAPACITY_SECONDS);
+  const startCap =
+    input.activityCapSeconds == null
+      ? effectivePresetSeconds
+      : Math.min(
+          V3_EFFECTIVE_CAPACITY_MAX,
+          Math.max(
+            V3_DAILY_CAP_MIN,
+            Math.floor(Number(input.activityCapSeconds)) ||
+              effectivePresetSeconds,
+          ),
+        );
 
-  const entry = (raw: unknown): V3CareAvailabilityEntry => {
-    const reserveSeconds = clampReserveSeconds(raw, effectivePresetSeconds);
+  const entry = (raw: unknown, cap: number): V3CareAvailabilityEntry => {
+    const reserveSeconds = clampReserveSeconds(raw, cap);
     const playable = reserveSeconds >= V3_PLAYABLE_MIN_SECONDS;
     if (!playable) {
       return { reserveSeconds, playable: false, maxPresetSeconds: 0 };
     }
     const maxPresetSeconds = Math.min(
-      upper,
+      V3_ACTIVITY_DURATION_MAX,
+      Math.min(cap, V3_RESERVE_CAPACITY_SECONDS),
       Math.max(V3_PLAYABLE_MIN_SECONDS, reserveSeconds),
     );
     return { reserveSeconds, playable: true, maxPresetSeconds };
   };
 
   return {
-    water: entry(input.reserves.water),
-    sun: entry(input.reserves.sun),
-    fertilizer: entry(input.reserves.fertilizer),
+    water: entry(input.reserves.water, startCap),
+    sun: entry(input.reserves.sun, startCap),
+    fertilizer: entry(input.reserves.fertilizer, startCap),
   };
 }
 
@@ -1073,12 +1113,17 @@ export function buildV3CareSession(
       finishedAt: null,
       status: null,
       skill: null,
+      result: null,
     };
   }
 
   const energySnapshot = parseEnergySpendSnapshot(
     row?.v3_care_activity_energy_snapshot,
   );
+  const result =
+    status === "completed"
+      ? parseV3CareActivityResult(row?.v3_care_activity_result)
+      : null;
 
   return {
     active: status === "active",
@@ -1088,6 +1133,7 @@ export function buildV3CareSession(
     finishedAt: status === "completed" ? finishedAt : null,
     status,
     skill: status === "completed" ? skill : null,
+    result,
     ...(energySnapshot ? { energySnapshot } : {}),
   };
 }
@@ -1172,12 +1218,6 @@ function parseOrdinaryIncomeElapsedMs(raw: unknown): number | null {
   return Number.isFinite(n) ? n : null;
 }
 
-function parseFreshness(raw: unknown): number {
-  if (raw == null || raw === "") return 1;
-  const n = typeof raw === "number" ? raw : Number(raw);
-  return Number.isFinite(n) ? n : 1;
-}
-
 /**
  * Resolve Care income context for rewardPreview (capital + v2 income fields).
  * Options override row values when provided.
@@ -1198,10 +1238,6 @@ export function resolveEconomyV3CareRewardEconomyContext(
     options?.incomeAnchorAt !== undefined
       ? options.incomeAnchorAt
       : parseNullableTimestampMs(row?.v2_income_anchor_at);
-  const freshness =
-    options?.freshness != null && Number.isFinite(options.freshness)
-      ? Number(options.freshness)
-      : parseFreshness(row?.v2_freshness);
   const ordinaryIncomeElapsedMs =
     options?.ordinaryIncomeElapsedMs !== undefined
       ? options.ordinaryIncomeElapsedMs
@@ -1230,7 +1266,6 @@ export function resolveEconomyV3CareRewardEconomyContext(
     capital,
     incomeAnchorAt,
     nowMs,
-    freshness,
     ordinaryIncomeElapsedMs,
     longCareCycles,
     sunEnergySnapshot:
@@ -1979,15 +2014,7 @@ export function startEconomyV3CareActivityPure(
       message: `presetSeconds must be >= ${V3_PLAYABLE_MIN_SECONDS}`,
     };
   }
-  if (presetSeconds > V3_RESERVE_CAPACITY_SECONDS) {
-    return {
-      ok: false,
-      code: "preset_above_max",
-      message: `presetSeconds must be <= ${V3_RESERVE_CAPACITY_SECONDS}`,
-    };
-  }
-
-  // dailyCapSeconds here is the effective preset capacity (base + streak bonus).
+  // dailyCapSeconds here is the effective preset capacity (20 + visit bonus).
   const dailyCapSeconds = Math.min(
     V3_EFFECTIVE_CAPACITY_MAX,
     Math.max(
@@ -1995,11 +2022,35 @@ export function startEconomyV3CareActivityPure(
       Math.floor(Number(input.dailyCapSeconds)) || V3_DAILY_CAP_DEFAULT,
     ),
   );
+  if (
+    presetSeconds > dailyCapSeconds &&
+    dailyCapSeconds < V3_RESERVE_CAPACITY_SECONDS
+  ) {
+    return {
+      ok: false,
+      code: "preset_above_daily_cap",
+      message: `presetSeconds must be <= dailyCapSeconds (${dailyCapSeconds})`,
+    };
+  }
+  if (presetSeconds > V3_RESERVE_CAPACITY_SECONDS) {
+    return {
+      ok: false,
+      code: "preset_above_max",
+      message: `presetSeconds must be <= ${V3_RESERVE_CAPACITY_SECONDS}`,
+    };
+  }
   if (presetSeconds > dailyCapSeconds) {
     return {
       ok: false,
       code: "preset_above_daily_cap",
       message: `presetSeconds must be <= dailyCapSeconds (${dailyCapSeconds})`,
+    };
+  }
+  if (presetSeconds > V3_ACTIVITY_DURATION_MAX) {
+    return {
+      ok: false,
+      code: "preset_above_max",
+      message: `presetSeconds must be <= ${V3_ACTIVITY_DURATION_MAX}`,
     };
   }
 
@@ -2008,6 +2059,16 @@ export function startEconomyV3CareActivityPure(
       ok: false,
       code: "activity_in_progress",
       message: "A v3 Care activity session is already active",
+    };
+  }
+  // A finished activity still owns the session until «Уход». Starting now
+  // would replace that result. Same gate as the client session block.
+  if (input.careActivityStatus === "completed") {
+    return {
+      ok: false,
+      code: "activity_awaiting_acknowledge",
+      message:
+        "Acknowledge the completed Care activity before starting another",
     };
   }
 
@@ -2140,26 +2201,29 @@ export function buildEconomyV3RootsPublicState(
     }),
   );
 
+  const tutorialCellCapacity = tutorialActive
+    ? tutorialFertilizerStorageCapacity(effectivePresetSeconds)
+    : effectivePresetSeconds;
   const roots = {
     water: buildV3RootState({
       seconds: row?.v3_root_water_seconds,
       transferred: transferredSet.has("water"),
       frozen,
-      capacitySeconds: effectivePresetSeconds,
+      capacitySeconds: tutorialCellCapacity,
       origin: summarizeEnergyOriginEntries(originLedger.water.root),
     }),
     sun: buildV3RootState({
       seconds: row?.v3_root_sun_seconds,
       transferred: transferredSet.has("sun"),
       frozen,
-      capacitySeconds: effectivePresetSeconds,
+      capacitySeconds: tutorialCellCapacity,
       origin: summarizeEnergyOriginEntries(originLedger.sun.root),
     }),
     fertilizer: buildV3RootState({
       seconds: row?.v3_root_fertilizer_seconds,
       transferred: transferredSet.has("fertilizer"),
       frozen,
-      capacitySeconds: effectivePresetSeconds,
+      capacitySeconds: tutorialCellCapacity,
       origin: summarizeEnergyOriginEntries(originLedger.fertilizer.root),
     }),
   } satisfies Record<RootKind, V3RootState>;
@@ -2167,17 +2231,17 @@ export function buildEconomyV3RootsPublicState(
   const reserves = {
     water: buildV3ActivityReserve({
       seconds: row?.v3_reserve_water_seconds,
-      capacitySeconds: effectivePresetSeconds,
+      capacitySeconds: tutorialCellCapacity,
       origin: summarizeEnergyOriginEntries(originLedger.water.reserve),
     }),
     sun: buildV3ActivityReserve({
       seconds: row?.v3_reserve_sun_seconds,
-      capacitySeconds: effectivePresetSeconds,
+      capacitySeconds: tutorialCellCapacity,
       origin: summarizeEnergyOriginEntries(originLedger.sun.reserve),
     }),
     fertilizer: buildV3ActivityReserve({
       seconds: row?.v3_reserve_fertilizer_seconds,
-      capacitySeconds: effectivePresetSeconds,
+      capacitySeconds: tutorialCellCapacity,
       origin: summarizeEnergyOriginEntries(originLedger.fertilizer.reserve),
     }),
   } satisfies Record<RootKind, V3ActivityReserve>;
@@ -2189,6 +2253,8 @@ export function buildEconomyV3RootsPublicState(
       fertilizer: reserves.fertilizer.seconds,
     },
     effectivePresetSeconds,
+    // Tutorial launch may use the rocket grant. Storage capacity is unchanged.
+    activityCapSeconds: tutorialActive ? tutorialCellCapacity : undefined,
   });
 
   const ordinaryGate = computeV3OrdinaryFullState({
@@ -2535,13 +2601,65 @@ export function settleEconomyV3Roots(
     effectivePresetSeconds,
   });
 
-  const rootWater = normalized.rootWaterSeconds;
-  const rootSun = normalized.rootSunSeconds;
-  const rootFertilizer = normalized.rootFertilizerSeconds;
-  const reserveWaterSeconds = normalized.reserveWaterSeconds;
-  const reserveSunSeconds = normalized.reserveSunSeconds;
-  const reserveFertilizerSeconds = normalized.reserveFertilizerSeconds;
-  const capacityNormalizeOverflowSeconds = normalized.overflowSeconds;
+  let rootWater = normalized.rootWaterSeconds;
+  let rootSun = normalized.rootSunSeconds;
+  let rootFertilizer = normalized.rootFertilizerSeconds;
+  let reserveWaterSeconds = normalized.reserveWaterSeconds;
+  let reserveSunSeconds = normalized.reserveSunSeconds;
+  let reserveFertilizerSeconds = normalized.reserveFertilizerSeconds;
+  let capacityNormalizeOverflowSeconds = normalized.overflowSeconds;
+  // Tutorial accelerators may hold one full cell row (25s) above the daily
+  // preset. Keep it on the water, sun and fertilizer roots and do not spill
+  // it into excess.
+  if (input.tutorialActive) {
+    const boostCap = tutorialFertilizerStorageCapacity(effectivePresetSeconds);
+    const originalWater = splitV3SharedPoolOverflow({
+      rootSeconds: input.rootWaterSeconds,
+      reserveSeconds: input.reserveWaterSeconds ?? 0,
+      capacitySeconds: effectivePresetSeconds,
+    });
+    const boostedWater = splitV3SharedPoolOverflow({
+      rootSeconds: input.rootWaterSeconds,
+      reserveSeconds: input.reserveWaterSeconds ?? 0,
+      capacitySeconds: boostCap,
+    });
+    rootWater = boostedWater.rootSeconds;
+    reserveWaterSeconds = boostedWater.reserveSeconds;
+    const originalFertilizer = splitV3SharedPoolOverflow({
+      rootSeconds: input.rootFertilizerSeconds,
+      reserveSeconds: input.reserveFertilizerSeconds ?? 0,
+      capacitySeconds: effectivePresetSeconds,
+    });
+    const boostedFertilizer = splitV3SharedPoolOverflow({
+      rootSeconds: input.rootFertilizerSeconds,
+      reserveSeconds: input.reserveFertilizerSeconds ?? 0,
+      capacitySeconds: boostCap,
+    });
+    rootFertilizer = boostedFertilizer.rootSeconds;
+    reserveFertilizerSeconds = boostedFertilizer.reserveSeconds;
+    const originalSun = splitV3SharedPoolOverflow({
+      rootSeconds: input.rootSunSeconds,
+      reserveSeconds: input.reserveSunSeconds ?? 0,
+      capacitySeconds: effectivePresetSeconds,
+    });
+    const boostedSun = splitV3SharedPoolOverflow({
+      rootSeconds: input.rootSunSeconds,
+      reserveSeconds: input.reserveSunSeconds ?? 0,
+      capacitySeconds: boostCap,
+    });
+    rootSun = boostedSun.rootSeconds;
+    reserveSunSeconds = boostedSun.reserveSeconds;
+    capacityNormalizeOverflowSeconds = Math.max(
+      0,
+      capacityNormalizeOverflowSeconds -
+        originalWater.overflowSeconds +
+        boostedWater.overflowSeconds -
+        originalFertilizer.overflowSeconds +
+        boostedFertilizer.overflowSeconds -
+        originalSun.overflowSeconds +
+        boostedSun.overflowSeconds,
+    );
+  }
 
   const progress = normalizeGenerationProgress(input.generationProgress);
   const freeProgressIn = normalizeGenerationProgress(
@@ -2969,6 +3087,11 @@ export type TransferEconomyV3RootInput = {
   generationAnchorAt: number | null;
   /** FIFO origin ledger; hydrated as free when omitted. */
   energyLedger?: unknown;
+  /**
+   * Segment collect size. Omitted means one full cell (5s).
+   * A partial cell sends the seconds sitting in that cell (1–5).
+   */
+  seconds?: number;
 };
 
 export type TransferEconomyV3RootSuccess = {
@@ -3005,7 +3128,12 @@ export type TransferEconomyV3RootSuccess = {
 
 export type TransferEconomyV3RootFailure = {
   ok: false;
-  code: "unknown_root" | "already_transferred" | "empty_root" | "reserve_full";
+  code:
+    | "unknown_root"
+    | "already_transferred"
+    | "empty_root"
+    | "reserve_full"
+    | "invalid_segment";
   message: string;
 };
 
@@ -3188,6 +3316,137 @@ export function transferEconomyV3RootPure(
       ),
       root,
       acceptedSeconds,
+    ),
+  };
+}
+
+/**
+ * Collect one full energy cell (5s) into the matching reserve.
+ * Does not finish the root or advance the transfer cycle.
+ */
+export function transferEconomyV3RootSegmentPure(
+  input: TransferEconomyV3RootInput,
+): TransferEconomyV3RootSuccess | TransferEconomyV3RootFailure {
+  if (!validateRootKind(input.root)) {
+    return {
+      ok: false,
+      code: "unknown_root",
+      message: 'root must be "water", "sun", or "fertilizer"',
+    };
+  }
+  const root = input.root;
+  const nowMs = Number.isFinite(input.nowMs)
+    ? Math.trunc(input.nowMs)
+    : Date.now();
+  const capacitySeconds = Math.min(
+    V3_EFFECTIVE_CAPACITY_MAX,
+    Math.max(
+      V3_DAILY_CAP_MIN,
+      Math.floor(
+        Number(input.capacitySeconds ?? input.dailyCapSeconds),
+      ) || V3_DAILY_CAP_DEFAULT,
+    ),
+  );
+  const roots = {
+    water: clampRootSeconds(input.rootWaterSeconds, capacitySeconds),
+    sun: clampRootSeconds(input.rootSunSeconds, capacitySeconds),
+    fertilizer: clampRootSeconds(input.rootFertilizerSeconds, capacitySeconds),
+  };
+  const reserves = {
+    water: clampReserveSeconds(input.reserveWaterSeconds, capacitySeconds),
+    sun: clampReserveSeconds(input.reserveSunSeconds, capacitySeconds),
+    fertilizer: clampReserveSeconds(
+      input.reserveFertilizerSeconds,
+      capacitySeconds,
+    ),
+  };
+  const requested =
+    input.seconds == null ? V3_SEGMENT_SECONDS : Math.floor(Number(input.seconds));
+  if (
+    !Number.isInteger(requested) ||
+    requested < 1 ||
+    requested > V3_SEGMENT_SECONDS
+  ) {
+    return {
+      ok: false,
+      code: "invalid_segment",
+      message: `Segment collect must be 1–${V3_SEGMENT_SECONDS} seconds`,
+    };
+  }
+  if (roots[root] < requested) {
+    return {
+      ok: false,
+      code: "empty_root",
+      message: `Root ${root} needs ${requested}s to collect`,
+    };
+  }
+  const freeRoom = Math.max(0, capacitySeconds - reserves[root]);
+  if (freeRoom < requested) {
+    return {
+      ok: false,
+      code: "reserve_full",
+      message: `Reserve ${root} has no room for ${requested}s`,
+    };
+  }
+  roots[root] -= requested;
+  reserves[root] = clampReserveSeconds(
+    reserves[root] + requested,
+    capacitySeconds,
+  );
+  const transferredRoots = normalizeTransferredRoots(input.transferredRoots);
+  const firstTransferredRoot =
+    input.firstTransferredRoot != null &&
+    validateRootKind(input.firstTransferredRoot)
+      ? input.firstTransferredRoot
+      : null;
+  const generationFrozenAt =
+    input.generationFrozenAt != null && Number.isFinite(input.generationFrozenAt)
+      ? Math.trunc(input.generationFrozenAt)
+      : null;
+  const insuranceDeadlineAt =
+    input.insuranceDeadlineAt != null &&
+    Number.isFinite(input.insuranceDeadlineAt)
+      ? Math.trunc(input.insuranceDeadlineAt)
+      : null;
+  const generationAnchorAt =
+    input.generationAnchorAt != null && Number.isFinite(input.generationAnchorAt)
+      ? Math.trunc(input.generationAnchorAt)
+      : nowMs;
+  return {
+    ok: true,
+    root,
+    transferredSeconds: requested,
+    acceptedSeconds: requested,
+    discardedSeconds: 0,
+    rootWaterSeconds: roots.water,
+    rootSunSeconds: roots.sun,
+    rootFertilizerSeconds: roots.fertilizer,
+    reserveWaterSeconds: reserves.water,
+    reserveSunSeconds: reserves.sun,
+    reserveFertilizerSeconds: reserves.fertilizer,
+    dailyCapSeconds: capacitySeconds,
+    transferredRoots,
+    firstTransferredRoot,
+    generationFrozenAt,
+    insuranceDeadlineAt,
+    generationProgress: normalizeGenerationProgress(input.generationProgress),
+    generationAnchorAt,
+    startedFreeze: false,
+    cycleCompleted: false,
+    energyLedger: moveEnergyOriginRootSecondsToReserve(
+      hydrateEnergyOriginLedger(
+        input.energyLedger,
+        energyOriginCountsFromSeconds({
+          rootWaterSeconds: input.rootWaterSeconds,
+          rootSunSeconds: input.rootSunSeconds,
+          rootFertilizerSeconds: input.rootFertilizerSeconds,
+          reserveWaterSeconds: input.reserveWaterSeconds,
+          reserveSunSeconds: input.reserveSunSeconds,
+          reserveFertilizerSeconds: input.reserveFertilizerSeconds,
+        }),
+      ),
+      root,
+      requested,
     ),
   };
 }

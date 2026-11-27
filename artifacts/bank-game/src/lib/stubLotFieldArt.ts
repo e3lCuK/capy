@@ -10,6 +10,8 @@ import {
   type FieldRasterAssetLayout,
 } from "@/lib/fieldRasterArt";
 import {
+  GRID_ALIGN_SCALE_X,
+  TRUE_ISO_FACE_ASPECT,
   gridPlatformArtStyle,
   gridPlatformFaceSize,
 } from "@/lib/isoGrid";
@@ -37,6 +39,20 @@ export const STUB_LOT_FIELD_ASSET: StubLotFieldAssetLayout = {
 
 export function stubLotFieldArtScale(): number {
   return fieldRasterScale(STUB_LOT_DISPLAY_SIZE[0], STUB_LOT_FIELD_ASSET);
+}
+
+/**
+ * Visible left–right span of the stub diamond in field pixels.
+ * Same uniform scale, scaleX and −2° nudge as the stub sprite.
+ * The PNG's transparent margin is not included.
+ */
+export function stubLotDiamondWidth(): number {
+  const { bodyWidth } = STUB_LOT_FIELD_ASSET;
+  const scale =
+    STUB_LOT_DISPLAY_SIZE[1] / (bodyWidth * TRUE_ISO_FACE_ASPECT);
+  const aligned = bodyWidth * scale * GRID_ALIGN_SCALE_X;
+  const radians = (STUB_LOT_ALIGN_ROTATE_DEG * Math.PI) / 180;
+  return aligned * Math.cos(radians);
 }
 
 export function stubLotFieldArtImageStyle(): CSSProperties {

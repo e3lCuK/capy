@@ -145,6 +145,7 @@ export async function acknowledgeEconomyV3CareActivity(
            v3_care_activity_status = NULL,
            v3_care_activity_skill = NULL,
            v3_care_activity_energy_snapshot = NULL,
+           v3_care_activity_result = NULL,
            updated_at = NOW()
        WHERE user_id = $1`,
       [String(userId), incomeObject],
@@ -157,6 +158,7 @@ export async function acknowledgeEconomyV3CareActivity(
     locked.v3_care_activity_status = null;
     locked.v3_care_activity_skill = null;
     locked.v3_care_activity_energy_snapshot = null;
+    locked.v3_care_activity_result = null;
 
     await client.query("COMMIT");
 

@@ -1,10 +1,13 @@
 /**
  * Factory juice production v0.4.
  *
- *   ΔJ = (A / 3) × B(S) × (T / 25) × M(L)
+ *   juice% = (consumedCharge / 3) × B(S) × (25 / 23) × M(L) × 100 × shortBonus
+ *   shortBonus = 1 + 0.25 × (1 − T / 25)
  *
- * A = warehouse apples spent (largest multiple of 3 within the stage cap).
- * B(S) is a Skill band, not raw Skill.
+ * Charge lives in factory_loaded_apples (one NUMERIC stock, three visual cells).
+ * Apples leave the warehouse when the factory is filled, and leave the charge
+ * when water starts. Finish reads the start snapshot and does not spend again.
+ * B(S) is a Skill band, not raw Skill. Skill does not change apple consumption.
  * Stage is derived from lifetime produced juice (including overflow losses).
  * Does not touch T(K), Energy Origin, Excess, or capital distribution.
  */
@@ -26,6 +29,9 @@ export const V3_FACTORY_T_REF = 25;
 export const V3_FACTORY_PROGRESS_UNIT = 100;
 export const V3_FACTORY_APPLES_PER_CYCLE = 3;
 export const V3_FACTORY_LOAD_BATCH = 3;
+/** juice% multiplies by 25/23 before the short-game bonus. */
+export const V3_FACTORY_JUICE_TIME_FACTOR = 25 / 23;
+export const V3_FACTORY_CELL_COUNT = 3;
 
 /** Inclusive lifetime-juice floors for stages I–V. Stage V has no upper cap. */
 export const V3_FACTORY_STAGE_LIFETIME = [0, 25, 75, 150, 300] as const;
@@ -47,8 +53,13 @@ export const V3_FACTORY_SKILL_BANDS = [
 export type V3FactoryStage = 1 | 2 | 3 | 4 | 5;
 
 export type FactoryPublicState = {
+  /** Total apple charge, including a fractional remainder. */
   loadedApples: number;
   maxLoad: number;
+  /** Apples one square cell can hold. Equals the stage (I → 1 … V → 5). */
+  cellCapacity: number;
+  /** Three cells filled from the single charge, left to right. */
+  cells: [number, number, number];
   juiceProgress: number;
   lifetimeJuice: number;
   stage: V3FactoryStage;
@@ -101,6 +112,13 @@ export function parseFactoryInt(raw: unknown, fallback = 0): number {
   return Math.trunc(n);
 }
 
+/** Apple charge. Keeps a fractional remainder; never truncates to an integer. */
+export function parseFactoryCharge(raw: unknown): number {
+  const n = typeof raw === "number" ? raw : Number(raw);
+  if (!Number.isFinite(n) || n <= 0) return 0;
+  return Math.round(n * 10000) / 10000;
+}
+
 export function clampFactoryPresetSeconds(raw: number): number {
   if (!Number.isFinite(raw)) return V3_FACTORY_T_MIN;
   const n = Math.trunc(raw);
@@ -150,6 +168,112 @@ export function factoryMaxLoad(stage: V3FactoryStage): number {
   return stage * V3_FACTORY_APPLES_PER_CYCLE;
 }
 
+/** One cell holds `stage` apples. Three cells hold factoryMaxLoad. */
+export function factoryCellCapacity(stage: V3FactoryStage): number {
+  return stage;
+}
+
+export function factoryCellFills(
+  chargeRaw: unknown,
+  stageRaw: unknown,
+): [number, number, number] {
+  const stage = clampFactoryStage(stageRaw);
+  const cap = factoryCellCapacity(stage);
+  let rest = parseFactoryCharge(chargeRaw);
+  const cells: [number, number, number] = [0, 0, 0];
+  for (let i = 0; i < V3_FACTORY_CELL_COUNT; i += 1) {
+    const filled = Math.min(cap, Math.max(0, rest));
+    cells[i] = Math.round(filled * 10000) / 10000;
+    rest = Math.max(0, rest - cap);
+  }
+  return cells;
+}
+
+/** Apples consumed per second when the factory runs at full capacity. */
+export function factoryConsumptionPerSecond(stageRaw: unknown): number {
+  return factoryMaxLoad(clampFactoryStage(stageRaw)) / V3_FACTORY_T_REF;
+}
+
+/**
+ * Whole seconds the current charge can feed.
+ * floor(charge × 25 / capacity), so a full factory covers exactly 25 seconds.
+ */
+export function factoryCoveredSeconds(
+  chargeRaw: unknown,
+  stageRaw: unknown,
+): number {
+  const capacity = factoryMaxLoad(clampFactoryStage(stageRaw));
+  const charge = parseFactoryCharge(chargeRaw);
+  if (!(charge > 0) || !(capacity > 0)) return 0;
+  return Math.floor((charge * V3_FACTORY_T_REF) / capacity + 1e-9);
+}
+
+export function factoryChargeForSeconds(
+  seconds: number,
+  stageRaw: unknown,
+): number {
+  const t = Math.floor(seconds);
+  if (!Number.isFinite(t) || t <= 0) return 0;
+  return (t * factoryMaxLoad(clampFactoryStage(stageRaw))) / V3_FACTORY_T_REF;
+}
+
+export function factoryShortGameBonus(T: number): number {
+  const seconds = clampFactoryPresetSeconds(T);
+  return 1 + 0.25 * (1 - seconds / V3_FACTORY_T_REF);
+}
+
+export type FactoryWaterStartPlan =
+  | {
+      ok: true;
+      T: number;
+      consumed: number;
+      nextCharge: number;
+      stage: V3FactoryStage;
+    }
+  | {
+      ok: false;
+      code: "factory_charge_short";
+      message: string;
+    };
+
+/**
+ * Actual water duration is the shortest of the request, the water reserve,
+ * and the seconds the apple charge can feed. Below 5 seconds nothing is spent.
+ */
+export function planFactoryWaterStart(input: {
+  charge: unknown;
+  stage: unknown;
+  reserveSeconds: number;
+  requestedSeconds: number;
+}): FactoryWaterStartPlan {
+  const stage = clampFactoryStage(input.stage);
+  const charge = parseFactoryCharge(input.charge);
+  const covered = factoryCoveredSeconds(charge, stage);
+  const reserve = Math.max(0, Math.floor(Number(input.reserveSeconds) || 0));
+  const requested = Math.max(
+    0,
+    Math.floor(Number(input.requestedSeconds) || 0),
+  );
+  if (covered < V3_FACTORY_T_MIN) {
+    return {
+      ok: false,
+      code: "factory_charge_short",
+      message: "Factory charge covers fewer than 5 seconds",
+    };
+  }
+  const T = Math.min(requested, reserve, covered);
+  if (T < V3_FACTORY_T_MIN) {
+    return {
+      ok: false,
+      code: "factory_charge_short",
+      message: "Factory charge covers fewer than 5 seconds",
+    };
+  }
+  const consumed = factoryChargeForSeconds(T, stage);
+  const nextCharge = parseFactoryCharge(Math.max(0, charge - consumed));
+  return { ok: true, T, consumed, nextCharge, stage };
+}
+
 export function juicePresetFactor(T: number): number {
   return clampFactoryPresetSeconds(T) / V3_FACTORY_T_REF;
 }
@@ -180,56 +304,60 @@ export function factoryCycleCount(apples: number): number {
 }
 
 export type ComputeJuiceProgressInput = {
-  apples: number;
+  /** Apple charge spent at the start of this water activity. */
+  consumedCharge: number;
   T: number;
   skill: number;
   stage: number;
 };
 
 export type JuiceProgressBreakdown = {
-  apples: number;
-  cycles: number;
+  consumedCharge: number;
   T: number;
   skill: number;
   skillPercent: number;
+  /** B(S) as 25 / 50 / 75 / 100. */
   bandProgress: number;
   stage: V3FactoryStage;
   multiplier: number;
-  presetFactor: number;
-  /** ΔJ percent this session. */
+  shortGameBonus: number;
+  /** Juice progress percent this session (100 = 1 whole juice). */
   awardedPercent: number;
 };
 
 /**
- * ΔJ = (A / 3) × B(S) × (T / 25) × M(L)
- * Returned as percent (100 = 1 whole juice).
+ * juice% = (consumedCharge / 3) × B(S) × (25 / 23) × M × 100 × shortBonus
+ * B(S) is the skill band as a fraction (0.25 … 1). Skill does not change charge.
  */
 export function computeJuiceProgress(
   input: ComputeJuiceProgressInput,
 ): JuiceProgressBreakdown {
-  const apples = parseFactoryInt(input.apples);
-  const cycles = factoryCycleCount(apples);
+  const consumedCharge = parseFactoryCharge(input.consumedCharge);
   const T = clampFactoryPresetSeconds(input.T);
   const skill = Number.isFinite(input.skill) ? Math.max(0, input.skill) : 0;
   const skillPercent = Math.min(100, Math.max(0, Math.round(skill * 100)));
   const bandProgress = juiceSkillBandProgress(skill);
   const stage = clampFactoryStage(input.stage);
   const multiplier = factoryStageMultiplier(stage);
-  const presetFactor = juicePresetFactor(T);
+  const shortGameBonus = factoryShortGameBonus(T);
   const awardedPercent =
-    cycles > 0
-      ? cycles * bandProgress * presetFactor * multiplier
+    consumedCharge > 0
+      ? (consumedCharge / V3_FACTORY_APPLES_PER_CYCLE) *
+        (bandProgress / 100) *
+        V3_FACTORY_JUICE_TIME_FACTOR *
+        multiplier *
+        100 *
+        shortGameBonus
       : 0;
   return {
-    apples,
-    cycles,
+    consumedCharge,
     T,
     skill,
     skillPercent,
     bandProgress,
     stage,
     multiplier,
-    presetFactor,
+    shortGameBonus,
     awardedPercent,
   };
 }
@@ -263,7 +391,7 @@ export function applyJuiceProgress(args: {
 }
 
 export function computeSessionJuiceAward(input: {
-  apples: number;
+  consumedCharge: number;
   T: number;
   skill: number;
   stage: number;
@@ -290,14 +418,17 @@ export function storeWarehouseJuice(input: {
   apples: number;
   juice: number;
   addJuice: number;
+  gearCount?: number;
 }): StoreWarehouseJuiceResult {
   const apples = parseWarehouseInt(input.apples);
   const juice = parseWarehouseInt(input.juice);
+  const gears = parseWarehouseInt(input.gearCount);
   const add = Math.max(0, parseWarehouseInt(input.addJuice));
   const free = freeWarehouseCapacity({
     capacity: input.capacity,
     apples,
     juice,
+    gearCount: gears,
   });
   const stored = Math.min(add, free);
   const nextJuice = juice + stored;
@@ -306,7 +437,57 @@ export function storeWarehouseJuice(input: {
     juice: nextJuice,
     stored,
     discarded: add - stored,
-    used: usedWarehouseCapacity(apples, nextJuice),
+    used: usedWarehouseCapacity(apples, nextJuice, gears),
+  };
+}
+
+/**
+ * Tutorial drop-catch always pays 1 ruble and 1 whole juice.
+ * Used when the activity already finished before that reward existed.
+ * Returns null when the ruble is still unclaimed, juice is already stored,
+ * or the warehouse has no free slot.
+ */
+export function missedTutorialFactoryJuiceReward(input: {
+  waterCompleted: boolean;
+  pendingBase: unknown;
+  pendingBonus: unknown;
+  pendingObject?: unknown;
+  apples: unknown;
+  juice: unknown;
+  gearCount: unknown;
+  capacity: unknown;
+  lifetimeJuice: unknown;
+}): {
+  apples: number;
+  juice: number;
+  pendingBase: number;
+  lifetimeJuice: number;
+} | null {
+  if (!input.waterCompleted) return null;
+  if (parseWarehouseInt(input.juice) > 0) return null;
+  const pendingBase = Number(input.pendingBase) || 0;
+  const pendingBonus = Number(input.pendingBonus) || 0;
+  const factoryRubleWaiting =
+    input.pendingObject === "juice" && pendingBase > 0 && pendingBonus === 0;
+  if ((pendingBase !== 0 || pendingBonus !== 0) && !factoryRubleWaiting) {
+    return null;
+  }
+  const applesNow = parseWarehouseInt(input.apples);
+  const usedApples = Math.min(3, applesNow);
+  const nextApples = applesNow - usedApples;
+  const stored = storeWarehouseJuice({
+    capacity: parseWarehouseCapacity(input.capacity),
+    apples: nextApples,
+    juice: 0,
+    gearCount: parseWarehouseInt(input.gearCount),
+    addJuice: 1,
+  });
+  if (stored.stored <= 0) return null;
+  return {
+    apples: nextApples,
+    juice: stored.juice,
+    pendingBase: factoryRubleWaiting ? pendingBase : 1,
+    lifetimeJuice: parseFactoryInt(input.lifetimeJuice) + stored.stored,
   };
 }
 
@@ -322,9 +503,9 @@ export type FactoryAppleMoveResult =
       ok: false;
       code:
         | "invalid_count"
-        | "not_multiple_of_three"
         | "stage_load_limit"
         | "insufficient_apples"
+        | "factory_full"
         | "warehouse_full"
         | "nothing_loaded"
         | "activity_in_progress";
@@ -355,20 +536,14 @@ export function planFactoryAppleLoad(input: {
       message: "Must load a positive apple count",
     };
   }
-  if (count % V3_FACTORY_APPLES_PER_CYCLE !== 0) {
-    return {
-      ok: false,
-      code: "not_multiple_of_three",
-      message: "Loaded apples must be a multiple of 3",
-    };
-  }
-  const loaded = parseFactoryInt(input.loadedApples);
+  const loaded = parseFactoryCharge(input.loadedApples);
   const stage = resolveFactoryStageFromLifetime(input.lifetimeJuice);
   const maxLoad = factoryMaxLoad(stage);
-  if (loaded + count > maxLoad) {
+  const room = Math.max(0, Math.floor(maxLoad - loaded + 1e-9));
+  if (count > room) {
     return {
       ok: false,
-      code: "stage_load_limit",
+      code: room < 1 ? "factory_full" : "stage_load_limit",
       message: "Factory load exceeds stage limit",
     };
   }
@@ -382,11 +557,52 @@ export function planFactoryAppleLoad(input: {
   }
   return {
     ok: true,
-    loadedApples: loaded + count,
+    loadedApples: parseFactoryCharge(loaded + count),
     warehouseApples: warehouseApples - count,
     warehouseJuice: parseWarehouseInt(input.warehouseJuice),
     moved: count,
   };
+}
+
+/** Fill every free whole-apple slot from the warehouse. The server picks the count. */
+export function planFactoryFill(input: {
+  loadedApples: unknown;
+  lifetimeJuice: unknown;
+  warehouseApples: unknown;
+  warehouseJuice: unknown;
+  sessionLocked?: boolean;
+}): FactoryAppleMoveResult {
+  if (input.sessionLocked === true) {
+    return {
+      ok: false,
+      code: "activity_in_progress",
+      message: "Cannot load apples during a factory water session",
+    };
+  }
+  const loaded = parseFactoryCharge(input.loadedApples);
+  const stage = resolveFactoryStageFromLifetime(input.lifetimeJuice);
+  const room = Math.max(
+    0,
+    Math.floor(factoryMaxLoad(stage) - loaded + 1e-9),
+  );
+  const warehouseApples = parseWarehouseInt(input.warehouseApples);
+  const add = Math.min(warehouseApples, room);
+  if (add < 1) {
+    return {
+      ok: false,
+      code: warehouseApples < 1 ? "insufficient_apples" : "factory_full",
+      message:
+        warehouseApples < 1
+          ? "Not enough warehouse apples"
+          : "Factory has no free whole-apple slot",
+    };
+  }
+  return planFactoryAppleLoad({
+    ...input,
+    count: add,
+    warehouseCapacity: 0,
+    sessionLocked: false,
+  });
 }
 
 export function planFactoryAppleUnload(input: {
@@ -395,6 +611,7 @@ export function planFactoryAppleUnload(input: {
   warehouseApples: unknown;
   warehouseJuice: unknown;
   warehouseCapacity: unknown;
+  warehouseGearCount?: unknown;
   sessionLocked?: boolean;
 }): FactoryAppleMoveResult {
   if (input.sessionLocked === true) {
@@ -404,8 +621,9 @@ export function planFactoryAppleUnload(input: {
       message: "Cannot unload apples during a factory water session",
     };
   }
-  const loaded = parseFactoryInt(input.loadedApples);
-  if (loaded < V3_FACTORY_LOAD_BATCH) {
+  const loaded = parseFactoryCharge(input.loadedApples);
+  const wholeLoaded = Math.floor(loaded + 1e-9);
+  if (wholeLoaded < 1) {
     return {
       ok: false,
       code: "nothing_loaded",
@@ -420,14 +638,7 @@ export function planFactoryAppleUnload(input: {
       message: "Must unload a positive apple count",
     };
   }
-  if (count % V3_FACTORY_APPLES_PER_CYCLE !== 0) {
-    return {
-      ok: false,
-      code: "not_multiple_of_three",
-      message: "Unloaded apples must be a multiple of 3",
-    };
-  }
-  if (count > loaded) {
+  if (count > wholeLoaded) {
     return {
       ok: false,
       code: "nothing_loaded",
@@ -441,6 +652,7 @@ export function planFactoryAppleUnload(input: {
     capacity,
     apples: warehouseApples,
     juice: warehouseJuice,
+    gearCount: parseWarehouseInt(input.warehouseGearCount),
     addApples: count,
   });
   if (preview.stored < count) {
@@ -452,38 +664,24 @@ export function planFactoryAppleUnload(input: {
   }
   return {
     ok: true,
-    loadedApples: loaded - count,
+    loadedApples: parseFactoryCharge(loaded - count),
     warehouseApples: preview.apples,
     warehouseJuice,
     moved: count,
   };
 }
 
-/**
- * Apples spent in one factory water game:
- * largest multiple of 3 that fits both warehouse stock and the stage cap.
- */
-export function resolveFactoryProductionApples(input: {
-  warehouseApples: unknown;
+export function canStartFactoryWater(input: {
+  tutorialActive: boolean;
+  loadedApples?: unknown;
   lifetimeJuice?: unknown;
   stage?: unknown;
-}): number {
-  const apples = parseFactoryInt(input.warehouseApples);
+}): boolean {
   const stage =
     input.stage != null
       ? clampFactoryStage(input.stage)
       : resolveFactoryStageFromLifetime(input.lifetimeJuice);
-  const capped = Math.min(apples, factoryMaxLoad(stage));
-  return factoryCycleCount(capped) * V3_FACTORY_APPLES_PER_CYCLE;
-}
-
-export function canStartFactoryWater(input: {
-  tutorialActive: boolean;
-  warehouseApples: unknown;
-  lifetimeJuice?: unknown;
-}): boolean {
-  if (input.tutorialActive) return true;
-  return resolveFactoryProductionApples(input) >= V3_FACTORY_LOAD_BATCH;
+  return factoryCoveredSeconds(input.loadedApples, stage) >= V3_FACTORY_T_MIN;
 }
 
 export function isFactoryWaterSessionLocked(input: {
@@ -502,9 +700,12 @@ export function buildFactoryPublicState(input: {
 }): FactoryPublicState {
   const lifetimeJuice = parseFactoryInt(input.lifetimeJuice);
   const stage = resolveFactoryStageFromLifetime(lifetimeJuice);
+  const loadedApples = parseFactoryCharge(input.loadedApples);
   return {
-    loadedApples: parseFactoryInt(input.loadedApples),
+    loadedApples,
     maxLoad: factoryMaxLoad(stage),
+    cellCapacity: factoryCellCapacity(stage),
+    cells: factoryCellFills(loadedApples, stage),
     juiceProgress: clampJuiceProgressRemainder(input.juiceProgress),
     lifetimeJuice,
     stage,

@@ -260,6 +260,57 @@ export function farmCapitalSliderPool(
 }
 
 /**
+ * Tutorial exchange between the safe and a built warehouse.
+ * Tree, juice and the yard stay untouched, so a plus cannot receive capital.
+ */
+/**
+ * Tutorial exchange between the safe and a built apple tree.
+ * Storage, juice and the yard stay untouched.
+ */
+export function applyTutorialSafeTreeAssign(
+  capital: FarmCapital,
+  object: "safe" | "tree",
+  amount: number,
+): FarmCapitalPublic {
+  const current = normalizeFarmCapital(capital);
+  const pool = current.safe + current.tree;
+  const desired = snapFarmCapitalSliderAmount(amount, pool);
+  const tree = object === "tree" ? desired : pool - desired;
+  const safe = pool - tree;
+  return normalizeFarmCapital({ ...current, safe, tree });
+}
+
+/**
+ * Tutorial exchange between the safe and a built factory.
+ * Tree, storage and the yard stay untouched.
+ */
+export function applyTutorialSafeJuiceAssign(
+  capital: FarmCapital,
+  object: "safe" | "juice",
+  amount: number,
+): FarmCapitalPublic {
+  const current = normalizeFarmCapital(capital);
+  const pool = current.safe + current.juice;
+  const desired = snapFarmCapitalSliderAmount(amount, pool);
+  const juice = object === "juice" ? desired : pool - desired;
+  const safe = pool - juice;
+  return normalizeFarmCapital({ ...current, safe, juice });
+}
+
+export function applyTutorialSafeWarehouseAssign(
+  capital: FarmCapital,
+  object: "safe" | "storage",
+  amount: number,
+): FarmCapitalPublic {
+  const current = normalizeFarmCapital(capital);
+  const pool = current.safe + current.storage;
+  const desired = snapFarmCapitalSliderAmount(amount, pool);
+  const storage = object === "storage" ? desired : pool - desired;
+  const safe = pool - storage;
+  return normalizeFarmCapital({ ...current, safe, storage });
+}
+
+/**
  * Set one object's capital. Extra comes from the vault, then other objects.
  * Surplus from a live object returns to the vault; surplus from the vault
  * goes to the tree. K_total is unchanged. Дворище stays put.

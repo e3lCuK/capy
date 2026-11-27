@@ -14,7 +14,7 @@ import {
 } from "@/lib/fieldGroveArt";
 import {
   FIELD_GROVE_SCALE,
-  fieldGroveSortZ,
+  fieldGrovePaintZ,
   generateFieldGroveSeats,
   type FieldGroveStage,
 } from "@/lib/fieldGroveTrees";
@@ -23,7 +23,7 @@ import { WORLD_HEIGHT, WORLD_WIDTH } from "@/lib/fieldWorld";
 import { cellCenter, worldPointToCss } from "@/lib/isoGrid";
 import { useMemo } from "react";
 
-const GROVE_URL: Record<FieldGroveStage, string> = {
+export const FIELD_GROVE_BOOT_URLS: Record<FieldGroveStage, string> = {
   small: smallUrl,
   medium: mediumUrl,
   large: largeUrl,
@@ -55,7 +55,8 @@ export default function FieldGroveTrees() {
         const img = (
           <img
             className="field-grove-art"
-            src={GROVE_URL[seat.stage]}
+            data-field-boot-art=""
+            src={FIELD_GROVE_BOOT_URLS[seat.stage]}
             alt=""
             draggable={false}
             aria-hidden="true"
@@ -86,7 +87,7 @@ export default function FieldGroveTrees() {
             style={{
               left: css.left,
               bottom: css.bottom,
-              zIndex: fieldGroveSortZ(seat.cellX, seat.cellY),
+              zIndex: fieldGrovePaintZ(seat),
             }}
           >
             {clip.clipPath ? (

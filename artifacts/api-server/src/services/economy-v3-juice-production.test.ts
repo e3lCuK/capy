@@ -5,8 +5,12 @@ import {
   V3_FACTORY_STAGE_MULTIPLIER,
   applyJuiceProgress,
   canStartFactoryWater,
-  resolveFactoryProductionApples,
   computeJuiceProgress,
+  factoryCellFills,
+  factoryCoveredSeconds,
+  factoryShortGameBonus,
+  planFactoryFill,
+  planFactoryWaterStart,
   computeSessionJuiceAward,
   factoryMaxLoad,
   factoryStageMultiplier,
@@ -16,6 +20,7 @@ import {
   planFactoryAppleUnload,
   resolveFactoryStageFromLifetime,
   storeWarehouseJuice,
+  missedTutorialFactoryJuiceReward,
 } from "./economy-v3-juice-production";
 
 describe("factory stage from lifetime juice", () => {
@@ -51,17 +56,27 @@ describe("factory stage from lifetime juice", () => {
 });
 
 describe("apple load rules", () => {
-  it("6. loaded apples must be a multiple of 3", () => {
-    const bad = planFactoryAppleLoad({
-      count: 4,
-      loadedApples: 0,
+  it("6. fill loads every free whole apple and keeps a fractional remainder", () => {
+    const filled = planFactoryFill({
+      loadedApples: 0.4,
       lifetimeJuice: 0,
       warehouseApples: 10,
       warehouseJuice: 0,
-      warehouseCapacity: 10,
     });
-    expect(bad.ok).toBe(false);
-    if (!bad.ok) expect(bad.code).toBe("not_multiple_of_three");
+    expect(filled).toMatchObject({
+      ok: true,
+      loadedApples: 2.4,
+      warehouseApples: 8,
+      moved: 2,
+    });
+    const again = planFactoryFill({
+      loadedApples: 2.4,
+      lifetimeJuice: 0,
+      warehouseApples: 8,
+      warehouseJuice: 0,
+    });
+    expect(again.ok).toBe(false);
+    if (!again.ok) expect(again.code).toBe("factory_full");
   });
 
   it("7. cannot load more than the stage limit", () => {
@@ -87,10 +102,11 @@ describe("apple load rules", () => {
     expect(stage2).toMatchObject({ ok: true, loadedApples: 6, warehouseApples: 7 });
   });
 
-  it("8. 3 apples = 1 base cycle", () => {
-    expect(computeJuiceProgress({ apples: 3, T: 25, skill: 0.9, stage: 1 }).cycles).toBe(1);
-    expect(computeJuiceProgress({ apples: 6, T: 25, skill: 0.9, stage: 1 }).cycles).toBe(2);
-    expect(computeJuiceProgress({ apples: 15, T: 25, skill: 0.9, stage: 5 }).cycles).toBe(5);
+  it("8. one charge feeds three cells; stage-up keeps the charge", () => {
+    expect(factoryCellFills(2.4, 1)).toEqual([1, 1, 0.4]);
+    expect(factoryMaxLoad(1)).toBe(3);
+    expect(factoryMaxLoad(5)).toBe(15);
+    expect(factoryCellFills(2.4, 2)).toEqual([2, 0.4, 0]);
   });
 
   it("29–30. load moves apples to the buffer; they stay until finish spend", () => {
@@ -182,44 +198,83 @@ describe("stage multiplier M(L)", () => {
   });
 });
 
-describe("control examples", () => {
-  it("23. Stage III + 6 apples + 25s + Skill 90 → 300%", () => {
+describe("charge consumption and juice", () => {
+  it("a full factory covers 25 seconds and spends its whole capacity", () => {
+    expect(factoryCoveredSeconds(3, 1)).toBe(25);
+    const full = planFactoryWaterStart({
+      charge: 3,
+      stage: 1,
+      reserveSeconds: 25,
+      requestedSeconds: 25,
+    });
+    expect(full).toMatchObject({ ok: true, T: 25, consumed: 3, nextCharge: 0 });
+  });
+
+  it("charge below 5 seconds does not start", () => {
+    expect(factoryCoveredSeconds(0.4, 1)).toBe(3);
+    const short = planFactoryWaterStart({
+      charge: 0.4,
+      stage: 1,
+      reserveSeconds: 25,
+      requestedSeconds: 25,
+    });
+    expect(short).toMatchObject({ ok: false, code: "factory_charge_short" });
+  });
+
+  it("25 seconds of energy and 7 seconds of charge run for 7 seconds", () => {
+    const charge = (7 * 3) / 25;
+    const started = planFactoryWaterStart({
+      charge,
+      stage: 1,
+      reserveSeconds: 25,
+      requestedSeconds: 25,
+    });
+    expect(started).toMatchObject({ ok: true, T: 7, consumed: charge, nextCharge: 0 });
+  });
+
+  it("five 5-second games yield 20% more juice than one 25-second game", () => {
+    const short = computeJuiceProgress({
+      consumedCharge: 0.6,
+      T: 5,
+      skill: 0.9,
+      stage: 1,
+    });
+    const long = computeJuiceProgress({
+      consumedCharge: 3,
+      T: 25,
+      skill: 0.9,
+      stage: 1,
+    });
+    expect(factoryShortGameBonus(5)).toBeCloseTo(1.2, 8);
+    expect(factoryShortGameBonus(25)).toBe(1);
+    expect(short.awardedPercent * 5).toBeCloseTo(long.awardedPercent * 1.2, 6);
+  });
+
+  it("stage III full charge at 25 seconds and skill 90", () => {
     const result = computeSessionJuiceAward({
-      apples: 6,
+      consumedCharge: 9,
       T: 25,
       skill: 0.9,
       stage: 3,
     });
-    expect(result.cycles).toBe(2);
-    expect(result.bandProgress).toBe(100);
-    expect(result.presetFactor).toBe(1);
-    expect(result.multiplier).toBe(1.5);
-    expect(result.awardedPercent).toBe(300);
-    expect(result.wholeJuices).toBe(3);
-    expect(result.nextProgress).toBe(0);
+    expect(result.awardedPercent).toBeCloseTo(11250 / 23, 6);
+    expect(result.wholeJuices).toBe(4);
+    expect(result.nextProgress).toBeCloseTo((11250 / 23) % 100, 6);
   });
 
-  it("24. Stage I + 3 apples + 5s + Skill 90 → 20%", () => {
-    const first = computeSessionJuiceAward({
-      apples: 3,
-      T: 5,
-      skill: 0.9,
+  it("skill bands change juice and not the apple charge", () => {
+    const spent = planFactoryWaterStart({
+      charge: 3,
       stage: 1,
+      reserveSeconds: 25,
+      requestedSeconds: 25,
     });
-    expect(first.awardedPercent).toBe(20);
-    expect(first.wholeJuices).toBe(0);
-    expect(first.nextProgress).toBe(20);
-
-    const second = computeSessionJuiceAward({
-      apples: 3,
-      T: 5,
-      skill: 0.9,
-      stage: 1,
-      currentProgress: first.nextProgress,
-    });
-    expect(second.totalPercent).toBe(40);
-    expect(second.wholeJuices).toBe(0);
-    expect(second.nextProgress).toBe(40);
+    expect(spent).toMatchObject({ ok: true, consumed: 3 });
+    const low = computeJuiceProgress({ consumedCharge: 3, T: 25, skill: 0.2, stage: 1 });
+    const high = computeJuiceProgress({ consumedCharge: 3, T: 25, skill: 0.95, stage: 1 });
+    expect(low.bandProgress).toBe(25);
+    expect(high.bandProgress).toBe(100);
+    expect(high.awardedPercent).toBeCloseTo(low.awardedPercent * 4, 6);
   });
 });
 
@@ -284,27 +339,12 @@ describe("warehouse juice deposit", () => {
 });
 
 describe("factory water gate", () => {
-  it("uses the largest multiple of 3 that fits warehouse stock and the stage cap", () => {
-    expect(
-      resolveFactoryProductionApples({ warehouseApples: 8, stage: 1 }),
-    ).toBe(3);
-    expect(
-      resolveFactoryProductionApples({ warehouseApples: 8, stage: 2 }),
-    ).toBe(6);
-    expect(
-      resolveFactoryProductionApples({ warehouseApples: 2, stage: 5 }),
-    ).toBe(0);
-    expect(
-      resolveFactoryProductionApples({ warehouseApples: 15, lifetimeJuice: 300 }),
-    ).toBe(15);
-  });
-
-  it("tutorial water does not require apples; factory water needs a warehouse batch of 3", () => {
-    expect(canStartFactoryWater({ tutorialActive: true, warehouseApples: 0 })).toBe(true);
-    expect(canStartFactoryWater({ tutorialActive: false, warehouseApples: 0 })).toBe(false);
-    expect(canStartFactoryWater({ tutorialActive: false, warehouseApples: 2 })).toBe(false);
-    expect(canStartFactoryWater({ tutorialActive: false, warehouseApples: 3 })).toBe(true);
-    expect(canStartFactoryWater({ tutorialActive: false, warehouseApples: 8 })).toBe(true);
+  it("tutorial and live water both need 5 covered seconds", () => {
+    expect(canStartFactoryWater({ tutorialActive: true, loadedApples: 0, stage: 1 })).toBe(false);
+    expect(canStartFactoryWater({ tutorialActive: true, loadedApples: 0.6, stage: 1 })).toBe(true);
+    expect(canStartFactoryWater({ tutorialActive: false, loadedApples: 0, stage: 1 })).toBe(false);
+    expect(canStartFactoryWater({ tutorialActive: false, loadedApples: 0.4, stage: 1 })).toBe(false);
+    expect(canStartFactoryWater({ tutorialActive: false, loadedApples: 3, stage: 1 })).toBe(true);
   });
 });
 
@@ -316,13 +356,83 @@ describe("economy safety — juice production must not rewrite energy systems", 
   const excessSrc = readFileSync(resolve(here, "economy-v3-excess-gate.ts"), "utf8");
 
   it("36–40. T(K), Energy Origin, Excess, and water energy stay unchanged", () => {
-    expect(tKSrc).toContain("T(K) = 3600 / (1 + 4·(K/100000)^0.15)");
+    expect(tKSrc).toContain("T(K) = 3600 / (1 + 4·(K/10000)^0.15)");
     expect(originSrc).toContain("sourceK");
     expect(excessSrc).toContain("ordinaryFull");
-    expect(juiceSrc).toContain("ΔJ = (A / 3) × B(S) × (T / 25) × M(L)");
+    expect(juiceSrc).toContain("juice% = (consumedCharge / 3) × B(S) × (25 / 23) × M(L) × 100 × shortBonus");
     expect(juiceSrc).not.toContain("secondsPerGameSecondForCapital");
     expect(juiceSrc).not.toContain("economy-v3-energy-origin");
     expect(juiceSrc).not.toContain("economy-v3-excess");
     expect(juiceSrc).not.toContain("sourceK");
+  });
+});
+
+describe("missed tutorial factory juice reward", () => {
+  it("stores one juice and one ruble after a finished drop catch", () => {
+    expect(
+      missedTutorialFactoryJuiceReward({
+        waterCompleted: true,
+        pendingBase: 0,
+        pendingBonus: 0,
+        apples: 3,
+        juice: 0,
+        gearCount: 1,
+        capacity: 10,
+        lifetimeJuice: 0,
+      }),
+    ).toEqual({
+      apples: 0,
+      juice: 1,
+      pendingBase: 1,
+      lifetimeJuice: 1,
+    });
+  });
+
+  it("stores the missing juice when the factory ruble is already waiting", () => {
+    expect(
+      missedTutorialFactoryJuiceReward({
+        waterCompleted: true,
+        pendingBase: 1,
+        pendingBonus: 0,
+        pendingObject: "juice",
+        apples: 0,
+        juice: 0,
+        gearCount: 1,
+        capacity: 10,
+        lifetimeJuice: 0,
+      }),
+    ).toEqual({
+      apples: 0,
+      juice: 1,
+      pendingBase: 1,
+      lifetimeJuice: 1,
+    });
+  });
+
+  it("does not grant before the activity or when juice is already stored", () => {
+    expect(
+      missedTutorialFactoryJuiceReward({
+        waterCompleted: false,
+        pendingBase: 0,
+        pendingBonus: 0,
+        apples: 3,
+        juice: 0,
+        gearCount: 1,
+        capacity: 10,
+        lifetimeJuice: 0,
+      }),
+    ).toBeNull();
+    expect(
+      missedTutorialFactoryJuiceReward({
+        waterCompleted: true,
+        pendingBase: 0,
+        pendingBonus: 0,
+        apples: 0,
+        juice: 1,
+        gearCount: 1,
+        capacity: 10,
+        lifetimeJuice: 1,
+      }),
+    ).toBeNull();
   });
 });

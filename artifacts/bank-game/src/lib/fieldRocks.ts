@@ -1,11 +1,13 @@
 /**
- * Seeded decorative rocks on the field.
- * Clustered with the grove: rarer than trees, mixed solitary
- * stones and small groups. Does not change farm seats, stubs,
- * paths, lanterns, logs, stumps, or pines.
+ * Decorative rocks on the Kapitsa iso grid.
+ * The live map uses explicit cell lists, not a random fill:
+ * FIELD_ROCK_SEATS (small), FIELD_ROCK_MEDIUM_SEATS (medium),
+ * and FIELD_ROCK_LARGE_SEATS (large).
+ * Does not change farm seats, stubs, paths,
+ * lanterns, logs, stumps, or pines.
  */
 
-import { FIELD_ACTIVE_ROCK_SEATS } from "@/lib/fieldActiveZoneNature";
+import { FIELD_ACTIVE_ROCK_SEATS, FIELD_ACTIVE_GROVE_SEATS, FIELD_ACTIVE_LOG_SEATS, FIELD_ACTIVE_STUMP_SEATS, ACTIVE_ZONE_NATURE_CONFIG } from "@/lib/fieldActiveZoneNature";
 import {
   FIELD_GROVE_SEATS,
   type FieldGroveSeat,
@@ -21,7 +23,7 @@ import {
   fieldPathObstacles,
   generateFieldPathNetwork,
 } from "@/lib/fieldPathNetwork";
-import { cellOverlapsLandmarkSprite } from "@/lib/fieldLandmarkSprites";
+import { cellOverlapsLandmarkSprite, natureBoxOverlapsLandmarkSprite } from "@/lib/fieldLandmarkSprites";
 import {
   EDGE_OVERFLOW,
   NATURE_LARGE_MIN_GAMEPLAY_DISTANCE,
@@ -29,6 +31,7 @@ import {
   NATURE_PAD_CLEARANCE,
   NATURE_PATH_CLEARANCE,
   NATURE_ROCK_GROVE_GAP,
+  NATURE_ROCK_MAX_GROVE_DISTANCE,
   NATURE_ROCK_NEAR_GROVE_CHANCE,
   NATURE_ROCK_NEAR_GROVE_RADIUS,
   NATURE_SMALL_MIN_GAMEPLAY_DISTANCE,
@@ -36,6 +39,7 @@ import {
   natureBoxHitsCells,
   natureDensity,
   natureGameplayDistance,
+  natureNearestEdge,
   natureStageSpacing,
   natureValueNoise,
   natureZone,
@@ -45,13 +49,14 @@ import {
   rockSeatFitsWorld,
   rockSpriteWorldBox,
 } from "@/lib/fieldRockArt";
-import { forEachWorldCell } from "@/lib/isoActiveZone";
+import { forEachWorldCell, isCellActive, isWorldCell, ACTIVE_ZONE_CENTER, ACTIVE_ZONE_RADIUS } from "@/lib/isoActiveZone";
 import { cellCenter } from "@/lib/isoGrid";
+import { WORLD_HEIGHT, WORLD_WIDTH } from "@/lib/fieldWorld";
 
 export const FIELD_ROCKS_ENABLED = true;
-export const FIELD_ROCK_SMALL_COUNT = 18;
-export const FIELD_ROCK_MEDIUM_COUNT = 12;
-export const FIELD_ROCK_LARGE_COUNT = 8;
+export const FIELD_ROCK_SMALL_COUNT = 28;
+export const FIELD_ROCK_MEDIUM_COUNT = 18;
+export const FIELD_ROCK_LARGE_COUNT = 12;
 export const FIELD_ROCK_CLUSTER_COUNT = 12;
 export const FIELD_ROCK_CLUSTER_GAP = 6;
 export const FIELD_ROCKS_SEED = 20260929;
@@ -77,49 +82,78 @@ export type FieldRockSeat = {
 };
 
 /**
- * Default rocks after the first plant. Not regenerated when
- * stubs or other obstacles move.
+ * Small-rock layer. Edit cellX/cellY here.
+ * Not regenerated when stubs or other obstacles move.
  */
 export const FIELD_ROCK_SEATS: readonly FieldRockSeat[] = sortRocksForPaint([
-  { cellX: -29, cellY: -54, stage: "small", flip: true },
-  { cellX: -45, cellY: -37, stage: "small", flip: false },
-  { cellX: -59, cellY: -20, stage: "large", flip: false },
-  { cellX: -54, cellY: -23, stage: "large", flip: true },
-  { cellX: -47, cellY: -26, stage: "medium", flip: false },
-  { cellX: -42, cellY: -30, stage: "large", flip: false },
-  { cellX: -24, cellY: -48, stage: "small", flip: false },
-  { cellX: -54, cellY: -15, stage: "medium", flip: false },
-  { cellX: -51, cellY: -18, stage: "small", flip: false },
-  { cellX: -43, cellY: -23, stage: "medium", flip: false },
-  { cellX: -32, cellY: -34, stage: "medium", flip: true },
-  { cellX: -20, cellY: -46, stage: "medium", flip: true },
-  { cellX: -22, cellY: -41, stage: "large", flip: false },
-  { cellX: -15, cellY: -46, stage: "medium", flip: true },
-  { cellX: -50, cellY: -10, stage: "small", flip: true },
-  { cellX: -17, cellY: -43, stage: "small", flip: false },
-  { cellX: -8, cellY: -45, stage: "small", flip: true },
-  { cellX: -39, cellY: -13, stage: "small", flip: true },
-  { cellX: -14, cellY: -38, stage: "small", flip: false },
-  { cellX: -34, cellY: -9, stage: "small", flip: false },
-  { cellX: -38, cellY: 1, stage: "large", flip: true },
-  { cellX: -34, cellY: 5, stage: "large", flip: false },
-  { cellX: 2, cellY: -30, stage: "medium", flip: false },
-  { cellX: -27, cellY: 3, stage: "medium", flip: false },
-  { cellX: -30, cellY: 7, stage: "small", flip: true },
-  { cellX: -24, cellY: 2, stage: "small", flip: false },
-  { cellX: 8, cellY: -29, stage: "small", flip: false },
-  { cellX: -27, cellY: 11, stage: "small", flip: true },
-  { cellX: -18, cellY: 3, stage: "small", flip: true },
-  { cellX: -12, cellY: 3, stage: "medium", flip: true },
-  { cellX: 3, cellY: -12, stage: "large", flip: false },
-  { cellX: 8, cellY: -17, stage: "small", flip: false },
-  { cellX: -5, cellY: 1, stage: "medium", flip: false },
-  { cellX: -11, cellY: 8, stage: "medium", flip: false },
-  { cellX: 17, cellY: -19, stage: "medium", flip: true },
-  { cellX: -6, cellY: 11, stage: "small", flip: false },
-  { cellX: 7, cellY: -2, stage: "small", flip: false },
-  { cellX: -17, cellY: 23, stage: "large", flip: false },
+  { cellX: -55, cellY: -17, stage: "small", flip: false },
+  { cellX: -52, cellY: -28, stage: "small", flip: false },
+  { cellX: -49, cellY: -21, stage: "small", flip: false },
+  { cellX: -47, cellY: -11, stage: "small", flip: false },
+  { cellX: -44, cellY: -9, stage: "small", flip: false },
+  { cellX: -42, cellY: -25, stage: "small", flip: false },
+  { cellX: -40, cellY: -18, stage: "small", flip: false },
+  { cellX: -36, cellY: -27, stage: "small", flip: false },
+  { cellX: -31, cellY: -32, stage: "small", flip: false },
+  { cellX: -29, cellY: -11, stage: "small", flip: false },
+  { cellX: -27, cellY: 2, stage: "small", flip: false },
+  { cellX: -25, cellY: -25, stage: "small", flip: false },
+  { cellX: -23, cellY: -47, stage: "small", flip: false },
+  { cellX: -21, cellY: -15, stage: "small", flip: false },
+  { cellX: -17, cellY: -48, stage: "small", flip: false },
+  { cellX: -17, cellY: -27, stage: "small", flip: false },
+  { cellX: -13, cellY: -37, stage: "small", flip: false },
+  { cellX: -11, cellY: -41, stage: "small", flip: false },
+  { cellX: -8, cellY: -48, stage: "small", flip: false },
+  { cellX: -7, cellY: -32, stage: "small", flip: false },
+  { cellX: -5, cellY: -20, stage: "small", flip: false },
+  { cellX: -3, cellY: -31, stage: "small", flip: false },
+  { cellX: -2, cellY: -8, stage: "small", flip: false },
+  { cellX: 2, cellY: -38, stage: "small", flip: false },
+  { cellX: 3, cellY: -24, stage: "small", flip: false },
+  { cellX: 7, cellY: -14, stage: "small", flip: false },
+  { cellX: 11, cellY: -23, stage: "small", flip: false },
+  { cellX: -23, cellY: 11, stage: "small", flip: false },
+  { cellX: -15, cellY: 14, stage: "small", flip: false },
 ]);
+
+/**
+ * Medium-rock layer. Edit cellX/cellY here, independently of the other layers.
+ */
+export const FIELD_ROCK_MEDIUM_SEATS: readonly FieldRockSeat[] = [
+  { cellX: -47, cellY: -27, stage: "medium", flip: false },
+  { cellX: -42, cellY: -35, stage: "medium", flip: false },
+  { cellX: -32, cellY: -8, stage: "medium", flip: false },
+  { cellX: -28, cellY: -37, stage: "medium", flip: false },
+  { cellX: -20, cellY: -43, stage: "medium", flip: false },
+  { cellX: -18, cellY: -6, stage: "medium", flip: false },
+  { cellX: -7, cellY: -39, stage: "medium", flip: false },
+  { cellX: -4, cellY: -26, stage: "medium", flip: false },
+  { cellX: 3, cellY: -35, stage: "medium", flip: false },
+  { cellX: 6, cellY: -21, stage: "medium", flip: false },
+  { cellX: 9, cellY: -9, stage: "medium", flip: false },
+  { cellX: 15, cellY: -18, stage: "medium", flip: false },
+  { cellX: -26, cellY: 12, stage: "medium", flip: false },
+  { cellX: -17, cellY: 11, stage: "medium", flip: false },
+];
+
+/**
+ * Large-rock layer. Edit cellX/cellY here, independently of the other layers.
+ */
+export const FIELD_ROCK_LARGE_SEATS: readonly FieldRockSeat[] = [
+  { cellX: -46, cellY: -22, stage: "large", flip: false },
+  { cellX: -46, cellY: -30, stage: "large", flip: false },
+  { cellX: -44, cellY: -13, stage: "large", flip: false },
+  { cellX: -40, cellY: -37, stage: "large", flip: false },
+  { cellX: -39, cellY: -5, stage: "large", flip: false },
+  { cellX: -32, cellY: -42, stage: "large", flip: false },
+  { cellX: -25, cellY: -47, stage: "large", flip: false },
+  { cellX: -16, cellY: 4, stage: "large", flip: false },
+  { cellX: -13, cellY: -45, stage: "large", flip: false },
+  { cellX: -3, cellY: -2, stage: "large", flip: false },
+  { cellX: 1, cellY: -26, stage: "large", flip: false },
+  { cellX: 5, cellY: -11, stage: "large", flip: false },
+];
 
 function chebyshev(
   a: { cellX: number; cellY: number },
@@ -196,6 +230,7 @@ function chooseRockFlip(
     }
     const box = rockSpriteWorldBox(stage, seat.cellX, seat.cellY, flip);
     if (natureBoxHitsCells(box, path) || natureBoxHitsCells(box, pads)) continue;
+    if (natureBoxOverlapsLandmarkSprite(box)) continue;
     return flip;
   }
   return null;
@@ -279,6 +314,391 @@ function clusterOffsets(
   return out;
 }
 
+function rockIslandDist(seat: { cellX: number; cellY: number }): number {
+  return chebyshev(seat, ACTIVE_ZONE_CENTER);
+}
+
+function isPackedLeftRock(seat: { cellX: number; cellY: number }): boolean {
+  const plant = cellCenter(seat.cellX, seat.cellY);
+  return plant.x < WORLD_WIDTH * 0.36 && plant.bottom > WORLD_HEIGHT * 0.44;
+}
+
+function isPackedRightRock(seat: { cellX: number; cellY: number }): boolean {
+  const plant = cellCenter(seat.cellX, seat.cellY);
+  return plant.x > WORLD_WIDTH * 0.64 && plant.bottom > WORLD_HEIGHT * 0.44;
+}
+
+function rockKeepOut(pines: readonly FieldGroveSeat[]) {
+  const path = generateFieldPathNetwork().cells;
+  const pads = fieldPathObstacles().flatMap((object) =>
+    blockedCellsForSeat(object, 0),
+  );
+  return {
+    path,
+    pads,
+    lanterns: FIELD_LANTERN_SEATS,
+    logs: FIELD_LOG_SEATS,
+    stumps: FIELD_STUMP_SEATS,
+    pines,
+  };
+}
+
+function rockCellFreeForMove(
+  cell: { cellX: number; cellY: number },
+  stage: FieldRockStage,
+  flip: boolean,
+  others: FieldRockSeat[],
+  keep: ReturnType<typeof rockKeepOut>,
+): boolean {
+  if (!isWorldCell(cell.cellX, cell.cellY)) return false;
+  if (isCellActive(cell.cellX, cell.cellY)) return false;
+  if (
+    nearest(cell, [
+      ...FIELD_ACTIVE_GROVE_SEATS,
+      ...FIELD_ACTIVE_ROCK_SEATS,
+      ...FIELD_ACTIVE_LOG_SEATS,
+      ...FIELD_ACTIVE_STUMP_SEATS,
+    ]) < ACTIVE_ZONE_NATURE_CONFIG.betweenKinds
+  ) {
+    return false;
+  }
+  const zone = natureZone(cell.cellX, cell.cellY);
+  if (zone === "active" || zone === "inner_clearing") return false;
+  if (!natureZoneAllowsRock(zone, stage)) return false;
+  if (nearest(cell, keep.pines) > NATURE_ROCK_MAX_GROVE_DISTANCE) return false;
+  if (!groveClear(cell, keep.pines)) return false;
+  if (isLanternHiddenByFarmObjects(cell)) return false;
+  if (nearest(cell, keep.lanterns) < FIELD_ROCK_LANTERN_MIN_DISTANCE) {
+    return false;
+  }
+  if (nearest(cell, keep.logs) < FIELD_ROCK_LOG_MIN_DISTANCE) return false;
+  if (nearest(cell, keep.stumps) < FIELD_ROCK_STUMP_MIN_DISTANCE) return false;
+  if (nearest(cell, keep.pads) < NATURE_PAD_CLEARANCE[stage]) return false;
+  if (nearest(cell, keep.path) < NATURE_PATH_CLEARANCE[stage]) return false;
+  if (stage === "small" && natureGameplayDistance(cell.cellX, cell.cellY) < NATURE_SMALL_MIN_GAMEPLAY_DISTANCE) {
+    return false;
+  }
+  if (stage === "medium" && natureGameplayDistance(cell.cellX, cell.cellY) < NATURE_MEDIUM_MIN_GAMEPLAY_DISTANCE) {
+    return false;
+  }
+  if (stage === "large" && natureGameplayDistance(cell.cellX, cell.cellY) < NATURE_LARGE_MIN_GAMEPLAY_DISTANCE) {
+    return false;
+  }
+  if (cellOverlapsLandmarkSprite(cell.cellX, cell.cellY)) return false;
+  if (!rockFits(cell, stage, others)) return false;
+  const box = rockSpriteWorldBox(stage, cell.cellX, cell.cellY, flip);
+  if (natureBoxHitsCells(box, keep.path) || natureBoxHitsCells(box, keep.pads)) {
+    return false;
+  }
+  if (natureBoxOverlapsLandmarkSprite(box)) return false;
+  return true;
+}
+
+function tryPullRockTowardIsland(
+  seat: FieldRockSeat,
+  others: FieldRockSeat[],
+  keep: ReturnType<typeof rockKeepOut>,
+): FieldRockSeat | null {
+  const keepEdge = natureNearestEdge(seat.cellX, seat.cellY);
+  const packed = isPackedLeftRock(seat);
+  let cur = { cellX: seat.cellX, cellY: seat.cellY };
+  let best: FieldRockSeat | null = null;
+  const steps = packed ? 20 : 12;
+  for (let step = 0; step < steps; step += 1) {
+    const sx = Math.sign(ACTIVE_ZONE_CENTER.cellX - cur.cellX);
+    const sy = Math.sign(ACTIVE_ZONE_CENTER.cellY - cur.cellY);
+    const tries = packed
+      ? [
+          { cellX: cur.cellX + 1, cellY: cur.cellY - 1 },
+          { cellX: cur.cellX + 1, cellY: cur.cellY },
+          { cellX: cur.cellX + 1, cellY: cur.cellY + 1 },
+          { cellX: cur.cellX + sx, cellY: cur.cellY },
+          { cellX: cur.cellX, cellY: cur.cellY + sy },
+          { cellX: cur.cellX + sx, cellY: cur.cellY + sy },
+        ]
+      : [
+          { cellX: cur.cellX + sx, cellY: cur.cellY },
+          { cellX: cur.cellX, cellY: cur.cellY + sy },
+          { cellX: cur.cellX + sx, cellY: cur.cellY + sy },
+        ];
+    const unique = tries.filter(
+      (cell, index, list) =>
+        (cell.cellX !== cur.cellX || cell.cellY !== cur.cellY) &&
+        list.findIndex(
+          (other) => other.cellX === cell.cellX && other.cellY === cell.cellY,
+        ) === index,
+    );
+    let next: { cellX: number; cellY: number } | null = null;
+    let nextScore = -Infinity;
+    for (const cell of unique) {
+      if (natureNearestEdge(cell.cellX, cell.cellY) !== keepEdge) continue;
+      if (!rockCellFreeForMove(cell, seat.stage, seat.flip, others, keep)) {
+        continue;
+      }
+      const plant = cellCenter(cell.cellX, cell.cellY);
+      let score = -rockIslandDist(cell);
+      if (packed) {
+        score += plant.x * 0.03;
+        if (!isPackedLeftRock(cell)) score += 30;
+      }
+      if (score > nextScore) {
+        nextScore = score;
+        next = cell;
+      }
+    }
+    if (!next) break;
+    cur = next;
+    best = { ...seat, cellX: cur.cellX, cellY: cur.cellY };
+  }
+  return best;
+}
+
+function tryRelocatePackedRock(
+  seat: FieldRockSeat,
+  others: FieldRockSeat[],
+  keep: ReturnType<typeof rockKeepOut>,
+): FieldRockSeat | null {
+  const keepEdge = natureNearestEdge(seat.cellX, seat.cellY);
+  const origin = cellCenter(seat.cellX, seat.cellY);
+  let best: FieldRockSeat | null = null;
+  let bestScore = -Infinity;
+  const seen = new Set<string>();
+  for (let k = 2; k <= 18; k += 1) {
+    const jumps = [
+      { cellX: seat.cellX + k, cellY: seat.cellY - k },
+      { cellX: seat.cellX + k, cellY: seat.cellY },
+      { cellX: seat.cellX + k, cellY: seat.cellY + Math.floor(k / 2) },
+      { cellX: seat.cellX + k, cellY: seat.cellY + k },
+    ];
+    for (const cell of jumps) {
+      const key = cellKey(cell.cellX, cell.cellY);
+      if (seen.has(key)) continue;
+      seen.add(key);
+      if (natureNearestEdge(cell.cellX, cell.cellY) !== keepEdge) continue;
+      if (isPackedLeftRock(cell)) continue;
+      if (!rockCellFreeForMove(cell, seat.stage, seat.flip, others, keep)) {
+        continue;
+      }
+      const plant = cellCenter(cell.cellX, cell.cellY);
+      if (plant.x <= origin.x + 24) continue;
+      const score = plant.x * 0.08 - rockIslandDist(cell) * 4;
+      if (score > bestScore) {
+        bestScore = score;
+        best = { ...seat, cellX: cell.cellX, cellY: cell.cellY };
+      }
+    }
+  }
+  return best;
+}
+
+function relocatePackedLeftRocks(
+  seats: FieldRockSeat[],
+  pines: readonly FieldGroveSeat[],
+): FieldRockSeat[] {
+  const keep = rockKeepOut(pines);
+  const packed = seats.filter(isPackedLeftRock);
+  const rightN = seats.filter(isPackedRightRock).length;
+  const excess = Math.max(0, packed.length - rightN);
+  if (packed.length === 0) return seats;
+
+  const ranked = packed
+    .map((seat) => {
+      const plant = cellCenter(seat.cellX, seat.cellY);
+      return {
+        seat,
+        score: rockIslandDist(seat) * 3 + (WORLD_WIDTH * 0.36 - plant.x) * 0.08,
+      };
+    })
+    .sort((a, b) => b.score - a.score);
+
+  const want = Math.min(
+    packed.length,
+    Math.max(excess, Math.ceil(packed.length * 0.5)),
+  );
+  const out = seats.map((seat) => ({ ...seat }));
+  for (let n = 0; n < want; n += 1) {
+    const target = ranked[n]!.seat;
+    const i = out.findIndex(
+      (seat) =>
+        seat.cellX === target.cellX &&
+        seat.cellY === target.cellY &&
+        seat.stage === target.stage,
+    );
+    if (i < 0) continue;
+    const others = out.filter((_, index) => index !== i);
+    const moved = tryRelocatePackedRock(out[i]!, others, keep);
+    if (moved) out[i] = moved;
+  }
+  return out;
+}
+
+type NatureEdge = "left" | "right" | "top" | "bottom";
+
+function balanceRockEdges(
+  seats: FieldRockSeat[],
+  pines: readonly FieldGroveSeat[],
+): FieldRockSeat[] {
+  const keep = rockKeepOut(pines);
+  const dest: Record<NatureEdge, { cellX: number; cellY: number }[]> = {
+    left: [],
+    right: [],
+    top: [],
+    bottom: [],
+  };
+  forEachWorldCell((cellX, cellY) => {
+    dest[natureNearestEdge(cellX, cellY)].push({ cellX, cellY });
+  });
+
+  const out = seats.map((seat) => ({ ...seat }));
+  const edgeOf = (seat: FieldRockSeat): NatureEdge =>
+    natureNearestEdge(seat.cellX, seat.cellY);
+
+  const moveToward = (from: NatureEdge, to: NatureEdge) => {
+    const heavy = out.filter((seat) => edgeOf(seat) === from);
+    const light = out.filter((seat) => edgeOf(seat) === to);
+    const moveN = Math.floor((heavy.length - light.length) / 2);
+    if (moveN <= 0) return;
+
+    const lightMix = { small: 0, medium: 0, large: 0 };
+    const heavyMix = { small: 0, medium: 0, large: 0 };
+    for (const seat of light) lightMix[seat.stage] += 1;
+    for (const seat of heavy) heavyMix[seat.stage] += 1;
+
+    const ranked = heavy
+      .map((seat) => {
+        let score = rockIslandDist(seat);
+        if (isPackedLeftRock(seat)) score += 40;
+        if (heavyMix[seat.stage] > lightMix[seat.stage]) score += 20;
+        return { seat, score };
+      })
+      .sort((a, b) => b.score - a.score);
+
+    for (let n = 0; n < moveN; n += 1) {
+      const target = ranked[n]?.seat;
+      if (!target) break;
+      const i = out.findIndex(
+        (seat) =>
+          seat.cellX === target.cellX &&
+          seat.cellY === target.cellY &&
+          seat.stage === target.stage,
+      );
+      if (i < 0) continue;
+      const others = out.filter((_, index) => index !== i);
+      let best: FieldRockSeat | null = null;
+      let bestScore = -Infinity;
+      for (const cell of dest[to]) {
+        if (!rockCellFreeForMove(cell, target.stage, target.flip, others, keep)) {
+          continue;
+        }
+        const score = -rockIslandDist(cell);
+        if (score > bestScore) {
+          bestScore = score;
+          best = { ...target, cellX: cell.cellX, cellY: cell.cellY };
+        }
+      }
+      if (best) out[i] = best;
+    }
+  };
+
+  moveToward("top", "bottom");
+  moveToward("bottom", "top");
+  moveToward("left", "right");
+  moveToward("right", "left");
+  return equalizeRockStagesTopBottom(out);
+}
+
+function equalizeRockStagesTopBottom(seats: FieldRockSeat[]): FieldRockSeat[] {
+  const out = seats.map((seat) => ({ ...seat }));
+  const edgeOf = (seat: FieldRockSeat): NatureEdge =>
+    natureNearestEdge(seat.cellX, seat.cellY);
+  const stages: FieldRockStage[] = ["large", "medium", "small"];
+  for (let guard = 0; guard < 16; guard += 1) {
+    let swapped = false;
+    for (const stage of stages) {
+      const top = out.filter(
+        (seat) => edgeOf(seat) === "top" && seat.stage === stage,
+      );
+      const bottom = out.filter(
+        (seat) => edgeOf(seat) === "bottom" && seat.stage === stage,
+      );
+      if (Math.abs(top.length - bottom.length) <= 1) continue;
+      const heavyEdge = top.length > bottom.length ? "top" : "bottom";
+      const lightEdge = heavyEdge === "top" ? "bottom" : "top";
+      const heavyIdx = out.findIndex(
+        (seat) => edgeOf(seat) === heavyEdge && seat.stage === stage,
+      );
+      const lightIdx = out.findIndex(
+        (seat) =>
+          edgeOf(seat) === lightEdge &&
+          seat.stage !== stage &&
+          out.filter(
+            (other) => edgeOf(other) === lightEdge && other.stage === seat.stage,
+          ).length >
+            out.filter(
+              (other) =>
+                edgeOf(other) === heavyEdge && other.stage === seat.stage,
+            ).length,
+      );
+      if (heavyIdx < 0 || lightIdx < 0) continue;
+      const heavySeat = out[heavyIdx]!;
+      const lightSeat = out[lightIdx]!;
+      if (
+        (lightSeat.stage === "large" &&
+          natureGameplayDistance(heavySeat.cellX, heavySeat.cellY) <
+            NATURE_LARGE_MIN_GAMEPLAY_DISTANCE) ||
+        (heavySeat.stage === "large" &&
+          natureGameplayDistance(lightSeat.cellX, lightSeat.cellY) <
+            NATURE_LARGE_MIN_GAMEPLAY_DISTANCE)
+      ) {
+        continue;
+      }
+      const heavyStage = heavySeat.stage;
+      heavySeat.stage = lightSeat.stage;
+      lightSeat.stage = heavyStage;
+      swapped = true;
+    }
+    if (!swapped) break;
+  }
+  return out;
+}
+
+function pullRocksTowardIsland(
+  seats: FieldRockSeat[],
+  pines: readonly FieldGroveSeat[],
+): FieldRockSeat[] {
+  const keep = rockKeepOut(pines);
+  const minIsland = ACTIVE_ZONE_RADIUS + 4;
+  const ranked = seats
+    .map((seat) => {
+      const packed = isPackedLeftRock(seat);
+      const dist = rockIslandDist(seat);
+      if (!packed && dist <= minIsland) return { seat, score: -1 };
+      let score = dist * 3;
+      if (packed) score += 90;
+      if (natureNearestEdge(seat.cellX, seat.cellY) === "top") score += 15;
+      return { seat, score };
+    })
+    .filter((row) => row.score > 0)
+    .sort((a, b) => b.score - a.score);
+
+  const out = seats.map((seat) => ({ ...seat }));
+  const pullN = Math.min(40, ranked.length);
+  for (let n = 0; n < pullN; n += 1) {
+    const target = ranked[n]!.seat;
+    const i = out.findIndex(
+      (seat) =>
+        seat.cellX === target.cellX &&
+        seat.cellY === target.cellY &&
+        seat.stage === target.stage,
+    );
+    if (i < 0) continue;
+    const others = out.filter((_, index) => index !== i);
+    const moved = tryPullRockTowardIsland(out[i]!, others, keep);
+    if (moved) out[i] = moved;
+  }
+  return out;
+}
+
 export function generateFieldRockSeats(overrides: {
   enabled?: boolean;
   seed?: number;
@@ -293,9 +713,15 @@ export function generateFieldRockSeats(overrides: {
   const mediumCount = overrides.mediumCount ?? FIELD_ROCK_MEDIUM_COUNT;
   const largeCount = overrides.largeCount ?? FIELD_ROCK_LARGE_COUNT;
   if (!enabled || smallCount + mediumCount + largeCount <= 0) return [];
-  if (Object.keys(overrides).length === 0) {
+  const explicitCounts =
+    overrides.smallCount != null ||
+    overrides.mediumCount != null ||
+    overrides.largeCount != null;
+  if (!explicitCounts) {
     return sortRocksForPaint([
       ...FIELD_ROCK_SEATS,
+      ...FIELD_ROCK_MEDIUM_SEATS,
+      ...FIELD_ROCK_LARGE_SEATS,
       ...FIELD_ACTIVE_ROCK_SEATS,
     ]);
   }
@@ -318,9 +744,13 @@ export function generateFieldRockSeats(overrides: {
 
   forEachWorldCell((cellX, cellY) => {
     const seat = { cellX, cellY };
+    if (isCellActive(cellX, cellY)) return;
     if (occupied.has(cellKey(cellX, cellY))) return;
     if (pineKeys.has(cellKey(cellX, cellY))) return;
     if (isLanternHiddenByFarmObjects(seat)) return;
+    const zone = natureZone(cellX, cellY);
+    if (zone === "active" || zone === "inner_clearing") return;
+    if (nearest(seat, pines) > NATURE_ROCK_MAX_GROVE_DISTANCE) return;
     if (nearest(seat, lanterns) < FIELD_ROCK_LANTERN_MIN_DISTANCE) return;
     if (nearest(seat, logs) < FIELD_ROCK_LOG_MIN_DISTANCE) return;
     if (nearest(seat, stumps) < FIELD_ROCK_STUMP_MIN_DISTANCE) return;
@@ -351,6 +781,8 @@ export function generateFieldRockSeats(overrides: {
     const gameplayDist = natureGameplayDistance(seat.cellX, seat.cellY);
     const zone = natureZone(seat.cellX, seat.cellY);
     if (!natureZoneAllowsRock(zone, stage)) return false;
+    if (zone === "active" || zone === "inner_clearing") return false;
+    if (nearest(seat, pines) > NATURE_ROCK_MAX_GROVE_DISTANCE) return false;
     if (stage === "small" && gameplayDist < NATURE_SMALL_MIN_GAMEPLAY_DISTANCE) {
       return false;
     }
@@ -363,6 +795,7 @@ export function generateFieldRockSeats(overrides: {
     if (nearest(seat, pads) < NATURE_PAD_CLEARANCE[stage]) return false;
     if (nearest(seat, path) < NATURE_PATH_CLEARANCE[stage]) return false;
     if (zone === "outer_forest") return true;
+    if (zone !== "forest_transition") return false;
     const density = natureDensity(seat.cellX, seat.cellY, seed);
     if (stage === "medium" && density < 0.04) return false;
     if (stage === "small" && density < 0.01) return false;
@@ -427,6 +860,8 @@ export function generateFieldRockSeats(overrides: {
   const centers: { cellX: number; cellY: number }[] = [];
   for (const cell of shuffle(eligible, rand)) {
     if (centers.length >= FIELD_ROCK_CLUSTER_COUNT) break;
+    const zone = natureZone(cell.cellX, cell.cellY);
+    if (zone !== "outer_forest" && zone !== "forest_transition") continue;
     const density = natureDensity(cell.cellX, cell.cellY, seed);
     if (density < 0.22) continue;
     if (rand() > density * 0.55) continue;
@@ -479,5 +914,10 @@ export function generateFieldRockSeats(overrides: {
     }
   }
 
-  return sortRocksForPaint(seats);
+  return sortRocksForPaint(
+    balanceRockEdges(
+      relocatePackedLeftRocks(pullRocksTowardIsland(seats, pines), pines),
+      pines,
+    ),
+  );
 }

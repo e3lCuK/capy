@@ -35,9 +35,9 @@ export const SESSION_COOLDOWN_MS = 8 * 60 * 60 * 1000;
 export const SESSIONS_PER_DAY = 3; // 1 session per 8 hours → 3 sessions/day
 
 // Starting capital
-export const CAPITAL_OPTIONS = [100_000] as const;
+export const CAPITAL_OPTIONS = [10_000] as const;
 export type CapitalOption = (typeof CAPITAL_OPTIONS)[number];
-export const DEFAULT_CAPITAL = 100_000;
+export const DEFAULT_CAPITAL = 10_000;
 
 // ---- Canonical user state shape ----
 export interface UserState {
@@ -125,6 +125,8 @@ export interface UserState {
       | "excess_base"
       | "excess_bonus"
       | string;
+    /** tree, storage, juice, yard, or tutorial. Absent on older rows. */
+    source?: string | null;
   }[];
   /** Server SoT catalog — income for one completed mini-game by duration. */
   incomeByPreset?: Array<{

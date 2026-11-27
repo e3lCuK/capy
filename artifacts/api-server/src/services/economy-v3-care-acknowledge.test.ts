@@ -80,9 +80,11 @@ describe("acknowledgeEconomyV3CareActivity", () => {
       v3_care_activity_status: "completed" as string | null,
       v3_care_activity_skill: 0.5 as number | null,
       v3_care_activity_finished_at: new Date(NOW + 1) as Date | null,
+      v3_care_activity_result: { version: 1, activity: "water" } as unknown,
     };
 
     let clearUpdates = 0;
+    let clearSql = "";
     clientQueryMock.mockImplementation(async (text: string) => {
       if (text === "BEGIN" || text === "COMMIT" || text === "ROLLBACK") {
         return { rows: [] };
@@ -96,7 +98,9 @@ describe("acknowledgeEconomyV3CareActivity", () => {
       if (String(text).includes("UPDATE game_state")) {
         if (String(text).includes("v3_care_activity_kind = NULL")) {
           clearUpdates += 1;
+          clearSql = String(text);
           state.v3_care_activity_kind = null;
+          state.v3_care_activity_result = null;
           state.v3_care_activity_preset_seconds = null;
           state.v3_care_activity_started_at = null;
           state.v3_care_activity_finished_at = null;
@@ -118,10 +122,13 @@ describe("acknowledgeEconomyV3CareActivity", () => {
       finishedAt: null,
       status: null,
       skill: null,
+      result: null,
     });
     expect(first.v3Roots.reserves.sun.seconds).toBe(9);
     expect(first.v3Roots.roots.water.seconds).toBe(3);
     expect(clearUpdates).toBe(1);
+    expect(clearSql).toContain("v3_care_activity_result = NULL");
+    expect(state.v3_care_activity_result).toBeNull();
 
     await expect(
       acknowledgeEconomyV3CareActivity("42", "water"),

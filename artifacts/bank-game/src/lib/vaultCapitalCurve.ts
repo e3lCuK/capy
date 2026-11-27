@@ -11,7 +11,7 @@ export type VaultCapitalMark = {
   label: string;
 };
 
-/** Key ticks: 0 → 60 мин, 100 тыс. → 12 мин, … */
+/** Key ticks: 0 → 60 мин, 10 тыс. → 12 мин, 100 тыс. → ~9 мин. */
 export const VAULT_CAPITAL_CURVE_MARKS: readonly VaultCapitalMark[] = [
   { capital: 0, label: "0 ₽" },
   { capital: 10_000, label: "10 тыс." },

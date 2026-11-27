@@ -1,22 +1,19 @@
 /**
- * Economy v3 Tutorial helpers (production-safe).
+ * Economy v3 farm-tutorial helpers.
  *
- * - Grant predictable root seconds once (idempotent).
- * - Clear v3 tutorial residue on tutorial/complete; v3_generation_anchor_at
- *   continues from the tutorial 12:00 wait start (client), then settle backfills
- *   ordinary roots only. Excess financial time is cleared — tutorial must not
- *   dump wait-clock into live Metelka finance.
+ * Rockets fill one object row. Finish zeros accumulated energy and leaves
+ * capital, stock, apples, and XP. Excess financial time is cleared so the
+ * tutorial does not dump a wait clock into live Metelka finance.
  * Does not touch Economy v2 Care bank formulas or Metelka session columns.
  */
 
 import { pool } from "@workspace/db";
+import { emptyEnergyOriginLedger } from "./economy-v3-energy-origin";
 import { V3_CARE_SESSION_AND_CYCLE_SELECT_COLUMNS } from "./economy-v3-care-columns";
 import { isEconomyV3RootsEnabled } from "./economy-v3-feature";
 import {
   buildEconomyV3RootsPublicState,
-  clampReserveSeconds,
   normalizeDailyCap,
-  normalizeTransferredRoots,
   type EconomyV3RootsPublicState,
   type EconomyV3RootsRow,
   type RootKind,
@@ -26,16 +23,14 @@ import {
   isEconomyV2TutorialActive,
   loadCapitalForUser,
 } from "./economy-v2-energy-settle";
-import { syncTutorialV3WaitEnergyInTransaction } from "./economy-v3-roots-settle";
 import {
-  grantTutorialV3RootsPure,
-  V3_TUTORIAL_ROOT_SECONDS,
+  grantTutorialAppleBoostPure,
+  grantTutorialFactoryBoostPure,
+  grantTutorialWarehouseBoostPure,
+  shouldCloseTutorialCareCycle,
 } from "./economy-v3-tutorial-pure";
 
-export {
-  grantTutorialV3RootsPure,
-  V3_TUTORIAL_ROOT_SECONDS,
-} from "./economy-v3-tutorial-pure";
+export { shouldCloseTutorialCareCycle };
 
 export class EconomyV3TutorialError extends Error {
   readonly status: number;
@@ -79,13 +74,13 @@ export type GrantTutorialV3RootsResult = {
 };
 
 /**
- * Idempotent tutorial root grant. Requires ENABLE_ECONOMY_V3_ROOTS + tutorial active.
- * Optional `kinds` stages the fill (water → sun → fertilizer).
+ * Tutorial-only warehouse accelerator. Puts one full cell row (25s) on the
+ * fertilizer root. Does not move reserves, other roots, capital, or the
+ * generation clock, and does not start production.
  */
-export async function grantTutorialV3Roots(
+export async function grantTutorialWarehouseBoost(
   userId: string | number,
   nowMs: number = Date.now(),
-  options?: { kinds?: RootKind[] },
 ): Promise<GrantTutorialV3RootsResult> {
   if (!isEconomyV3RootsEnabled()) {
     throw new EconomyV3TutorialError(
@@ -122,51 +117,22 @@ export async function grantTutorialV3Roots(
       basePresetSeconds: dailyCap,
       streakDays: (locked as { streak_days?: unknown }).streak_days,
     });
-    const granted = grantTutorialV3RootsPure({
-      rootWaterSeconds: locked.v3_root_water_seconds as number,
-      rootSunSeconds: locked.v3_root_sun_seconds as number,
+    const boosted = grantTutorialWarehouseBoostPure({
       rootFertilizerSeconds: locked.v3_root_fertilizer_seconds as number,
-      reserveWaterSeconds: clampReserveSeconds(
-        locked.v3_reserve_water_seconds,
-        effectiveCap,
-      ),
-      reserveSunSeconds: clampReserveSeconds(
-        locked.v3_reserve_sun_seconds,
-        effectiveCap,
-      ),
-      reserveFertilizerSeconds: clampReserveSeconds(
-        locked.v3_reserve_fertilizer_seconds,
-        effectiveCap,
-      ),
-      transferredRoots: normalizeTransferredRoots(locked.v3_transferred_roots),
+      reserveFertilizerSeconds: Number(locked.v3_reserve_fertilizer_seconds) || 0,
       effectivePresetSeconds: effectiveCap,
-      kinds: options?.kinds,
     });
 
     const now = Number.isFinite(nowMs) ? Math.trunc(nowMs) : Date.now();
-    if (granted.changed) {
+    if (boosted.changed) {
       await client.query(
         `UPDATE game_state
-         SET v3_root_water_seconds = $2,
-             v3_root_sun_seconds = $3,
-             v3_root_fertilizer_seconds = $4,
-             v3_generation_anchor_at = $5,
-             v3_generation_progress = 0,
+         SET v3_root_fertilizer_seconds = $2,
              updated_at = NOW()
          WHERE user_id = $1`,
-        [
-          String(userId),
-          granted.rootWaterSeconds,
-          granted.rootSunSeconds,
-          granted.rootFertilizerSeconds,
-          new Date(now),
-        ],
+        [String(userId), boosted.rootFertilizerSeconds],
       );
-      locked.v3_root_water_seconds = granted.rootWaterSeconds;
-      locked.v3_root_sun_seconds = granted.rootSunSeconds;
-      locked.v3_root_fertilizer_seconds = granted.rootFertilizerSeconds;
-      locked.v3_generation_anchor_at = new Date(now);
-      locked.v3_generation_progress = 0;
+      locked.v3_root_fertilizer_seconds = boosted.rootFertilizerSeconds;
     }
 
     const capital = await loadCapitalForUser(client, userId);
@@ -177,12 +143,12 @@ export async function grantTutorialV3Roots(
     await client.query("COMMIT");
     return {
       granted: true,
-      alreadyPrepared: granted.alreadyPrepared,
-      changed: granted.changed,
+      alreadyPrepared: !boosted.changed,
+      changed: boosted.changed,
       rootsSeconds: {
-        water: granted.rootWaterSeconds,
-        sun: granted.rootSunSeconds,
-        fertilizer: granted.rootFertilizerSeconds,
+        water: Math.max(0, Math.floor(Number(locked.v3_root_water_seconds) || 0)),
+        sun: Math.max(0, Math.floor(Number(locked.v3_root_sun_seconds) || 0)),
+        fertilizer: boosted.rootFertilizerSeconds,
       },
       v3Roots,
     };
@@ -199,37 +165,19 @@ export async function grantTutorialV3Roots(
 }
 
 /**
- * Arm the tutorial 12:00 generation clock (idempotent).
- * Sets v3_generation_anchor_at to the client wait start so later sync can
- * settle energy into roots like the main game when 12:00 elapses.
+ * Tutorial-only apple-tree accelerator. Puts one full cell row (25s) on the
+ * sun root. Does not move reserves, other roots, capital, or the generation
+ * clock, and does not start production.
  */
-export async function armTutorialV3Wait(
+export async function grantTutorialAppleBoost(
   userId: string | number,
-  startedAtMs: number,
   nowMs: number = Date.now(),
-): Promise<{ armed: true; startedAtMs: number; v3Roots: EconomyV3RootsPublicState }> {
+): Promise<GrantTutorialV3RootsResult> {
   if (!isEconomyV3RootsEnabled()) {
     throw new EconomyV3TutorialError(
       403,
       "feature_disabled",
       "Economy v3 roots are disabled",
-    );
-  }
-  const started = Math.trunc(Number(startedAtMs));
-  const now = Number.isFinite(nowMs) ? Math.trunc(nowMs) : Date.now();
-  if (!Number.isFinite(started) || started <= 0 || started > now + 1000) {
-    throw new EconomyV3TutorialError(
-      400,
-      "invalid_started_at",
-      "Invalid tutorial wait start",
-    );
-  }
-  const maxAgeMs = 30 * 60 * 1000;
-  if (started < now - maxAgeMs) {
-    throw new EconomyV3TutorialError(
-      400,
-      "invalid_started_at",
-      "Tutorial wait start is too old",
     );
   }
 
@@ -255,23 +203,27 @@ export async function armTutorialV3Wait(
       );
     }
 
-    const existingMs = locked.v3_generation_anchor_at
-      ? new Date(locked.v3_generation_anchor_at as string | Date).getTime()
-      : NaN;
-    // Keep an already-armed matching clock; otherwise write the client start.
-    const shouldWrite =
-      !Number.isFinite(existingMs) || Math.abs(existingMs - started) > 2000;
-    if (shouldWrite) {
+    const dailyCap = normalizeDailyCap(locked.v3_daily_cap_seconds);
+    const effectiveCap = computeV3EffectivePresetSeconds({
+      basePresetSeconds: dailyCap,
+      streakDays: (locked as { streak_days?: unknown }).streak_days,
+    });
+    const boosted = grantTutorialAppleBoostPure({
+      rootSunSeconds: locked.v3_root_sun_seconds as number,
+      reserveSunSeconds: Number(locked.v3_reserve_sun_seconds) || 0,
+      effectivePresetSeconds: effectiveCap,
+    });
+
+    const now = Number.isFinite(nowMs) ? Math.trunc(nowMs) : Date.now();
+    if (boosted.changed) {
       await client.query(
         `UPDATE game_state
-         SET v3_generation_anchor_at = $2,
-             v3_generation_progress = 0,
+         SET v3_root_sun_seconds = $2,
              updated_at = NOW()
          WHERE user_id = $1`,
-        [String(userId), new Date(started)],
+        [String(userId), boosted.rootSunSeconds],
       );
-      locked.v3_generation_anchor_at = new Date(started);
-      locked.v3_generation_progress = 0;
+      locked.v3_root_sun_seconds = boosted.rootSunSeconds;
     }
 
     const capital = await loadCapitalForUser(client, userId);
@@ -281,10 +233,17 @@ export async function armTutorialV3Wait(
     });
     await client.query("COMMIT");
     return {
-      armed: true,
-      startedAtMs: shouldWrite
-        ? started
-        : Math.trunc(existingMs as number),
+      granted: true,
+      alreadyPrepared: !boosted.changed,
+      changed: boosted.changed,
+      rootsSeconds: {
+        water: Math.max(0, Math.floor(Number(locked.v3_root_water_seconds) || 0)),
+        sun: boosted.rootSunSeconds,
+        fertilizer: Math.max(
+          0,
+          Math.floor(Number(locked.v3_root_fertilizer_seconds) || 0),
+        ),
+      },
       v3Roots,
     };
   } catch (err) {
@@ -300,22 +259,14 @@ export async function armTutorialV3Wait(
 }
 
 /**
- * After the tutorial 12:00 wait elapses — settle generation like main play
- * without completing the tutorial. Fills root energy cells.
- * Pass startGoldFlask once: ends compensation window and zeros ordinary elapsed
- * so the gold flask starts clean (no double-pay with tutorial compensation).
+ * Tutorial-only factory accelerator. Puts one full cell row (25s) on the
+ * water root. Does not move reserves, other roots, capital, or the generation
+ * clock, and does not start production.
  */
-export async function syncTutorialV3WaitEnergy(
+export async function grantTutorialFactoryBoost(
   userId: string | number,
-  startedAtMs: number | null | undefined,
   nowMs: number = Date.now(),
-  options?: { startGoldFlask?: boolean },
-): Promise<{
-  synced: true;
-  wholeSeconds: number;
-  v3Roots: EconomyV3RootsPublicState;
-  goldFlaskStarted: boolean;
-}> {
+): Promise<GrantTutorialV3RootsResult> {
   if (!isEconomyV3RootsEnabled()) {
     throw new EconomyV3TutorialError(
       403,
@@ -323,29 +274,93 @@ export async function syncTutorialV3WaitEnergy(
       "Economy v3 roots are disabled",
     );
   }
+
+  const client = await pool.connect();
   try {
-    return await syncTutorialV3WaitEnergyInTransaction(
-      userId,
-      startedAtMs,
-      nowMs,
-      options,
+    await client.query("BEGIN");
+    const gameRow = await client.query(
+      `SELECT ${V3_TUTORIAL_SELECT}
+       FROM game_state
+       WHERE user_id = $1
+       FOR UPDATE`,
+      [String(userId)],
     );
-  } catch (err) {
-    if (err instanceof EconomyV3TutorialError) throw err;
-    const code = (err as { code?: string }).code;
-    if (code === "not_found" || code === "tutorial_done" || code === "invalid_started_at") {
+    if (gameRow.rowCount === 0) {
+      throw new EconomyV3TutorialError(404, "not_found", "Game state not found");
+    }
+    const locked = gameRow.rows[0] as EconomyV3RootsRow;
+    if (!isEconomyV2TutorialActive(locked.tutorial_done)) {
       throw new EconomyV3TutorialError(
-        code === "not_found" ? 404 : code === "tutorial_done" ? 409 : 400,
-        code,
-        (err as Error).message,
+        409,
+        "tutorial_done",
+        "Tutorial already completed",
       );
     }
+
+    const dailyCap = normalizeDailyCap(locked.v3_daily_cap_seconds);
+    const effectiveCap = computeV3EffectivePresetSeconds({
+      basePresetSeconds: dailyCap,
+      streakDays: (locked as { streak_days?: unknown }).streak_days,
+    });
+    const boosted = grantTutorialFactoryBoostPure({
+      rootWaterSeconds: locked.v3_root_water_seconds as number,
+      reserveWaterSeconds: Number(locked.v3_reserve_water_seconds) || 0,
+      effectivePresetSeconds: effectiveCap,
+    });
+
+    const now = Number.isFinite(nowMs) ? Math.trunc(nowMs) : Date.now();
+    if (boosted.changed) {
+      await client.query(
+        `UPDATE game_state
+         SET v3_root_water_seconds = $2,
+             updated_at = NOW()
+         WHERE user_id = $1`,
+        [String(userId), boosted.rootWaterSeconds],
+      );
+      locked.v3_root_water_seconds = boosted.rootWaterSeconds;
+    }
+
+    const capital = await loadCapitalForUser(client, userId);
+    const v3Roots = buildEconomyV3RootsPublicState(locked, {
+      capital,
+      nowMs: now,
+    });
+    await client.query("COMMIT");
+    return {
+      granted: true,
+      alreadyPrepared: !boosted.changed,
+      changed: boosted.changed,
+      rootsSeconds: {
+        water: boosted.rootWaterSeconds,
+        sun: Math.max(0, Math.floor(Number(locked.v3_root_sun_seconds) || 0)),
+        fertilizer: Math.max(
+          0,
+          Math.floor(Number(locked.v3_root_fertilizer_seconds) || 0),
+        ),
+      },
+      v3Roots,
+    };
+  } catch (err) {
+    try {
+      await client.query("ROLLBACK");
+    } catch {
+      /* ignore */
+    }
     throw err;
+  } finally {
+    client.release();
   }
 }
 
-/** SQL fragment clearing v3 tutorial residue (roots/reserves/care/freeze). */
-export const V3_TUTORIAL_COMPLETE_CLEAR_SQL = `
+/**
+ * Stage 11. Zero accumulated energy time only.
+ * $2 = v3 generation anchor (timestamp, now).
+ * $3 = empty energy-origin ledger.
+ * $4 = v2 energy anchor (bigint epoch ms, now).
+ * Does not touch capital, warehouse stock, apples, juice, or XP.
+ */
+export const V3_FARM_TUTORIAL_FINISH_CLEAR_SQL = `
+  tutorial_done = TRUE,
   v3_root_water_seconds = 0,
   v3_root_sun_seconds = 0,
   v3_root_fertilizer_seconds = 0,
@@ -353,25 +368,33 @@ export const V3_TUTORIAL_COMPLETE_CLEAR_SQL = `
   v3_reserve_sun_seconds = 0,
   v3_reserve_fertilizer_seconds = 0,
   v3_generation_progress = 0,
-  /*
-   * $3 = tutorial 12:00 wait start (client), so live cycle continues from the
-   * tutorial countdown. Separate bind from v2_energy_anchor_at ($2 bigint) —
-   * sharing one param caused Postgres 42P08 (bigint vs timestamp).
-   */
-  v3_generation_anchor_at = $3,
+  v3_free_generation_progress = 0,
+  v3_generation_anchor_at = $2,
   v3_generation_frozen_at = NULL,
   v3_insurance_deadline_at = NULL,
-  v3_first_transferred_root = NULL,
-  v3_transferred_roots = '{}'::text[],
-  v3_care_activity_kind = NULL,
-  v3_care_activity_preset_seconds = NULL,
-  v3_care_activity_started_at = NULL,
-  v3_care_activity_status = NULL,
-  v3_care_activity_skill = NULL,
-  v3_care_activity_finished_at = NULL,
-  v3_care_activity_energy_snapshot = NULL,
-  v3_care_cycle_energy_snapshots = '{}'::jsonb,
-  v3_energy_ledger = '{}'::jsonb,
+  v3_energy_ledger = $3::jsonb,
+  v2_excess_seconds = 0,
+  v2_excess_elapsed_ms = 0,
+  v2_excess_base_income = 0,
+  v2_ordinary_income_elapsed_ms = 0,
+  v2_excess_session_active = FALSE,
+  v2_energy_seconds = 0,
+  v2_energy_anchor_at = $4,
+  v2_root_generation_progress = 0,
+  v2_root_ready_mask = 0
+`;
+
+export type CompleteV3FarmTutorialResult = {
+  completed: true;
+  alreadyComplete: boolean;
+};
+
+/**
+ * The lesson sun already granted its XP and apples. Drop that cycle's
+ * journal so the live claim cannot pay the same sun again. Does not
+ * touch XP, apples, growth, pending income, or an activity still in play.
+ */
+export const V3_TUTORIAL_CARE_CYCLE_CLOSE_SQL = `
   v3_care_cycle_water_completed = FALSE,
   v3_care_cycle_water_preset_seconds = NULL,
   v3_care_cycle_water_skill = NULL,
@@ -385,6 +408,8 @@ export const V3_TUTORIAL_COMPLETE_CLEAR_SQL = `
   v3_care_cycle_completed_at = NULL,
   v3_care_cycle_finished_at = NULL,
   v3_care_cycle_status = NULL,
+  v3_care_hold_excess = FALSE,
+  v3_post_collect_pause = FALSE,
   v3_care_cycle_total_preset_seconds = NULL,
   v3_care_cycle_average_skill = NULL,
   v3_care_cycle_claimed_at = NULL,
@@ -393,21 +418,94 @@ export const V3_TUTORIAL_COMPLETE_CLEAR_SQL = `
   v3_care_cycle_claimed_base_income = NULL,
   v3_care_cycle_claimed_bonus_income = NULL,
   v3_care_cycle_claimed_total_income = NULL,
-  pending_base_reward = 0,
-  pending_bonus_reward = 0,
-  pending_income_object = NULL,
-  /* Tutorial must not leave silent excess financial time for live play. */
-  v2_excess_seconds = 0,
-  v2_excess_elapsed_ms = 0,
-  v2_excess_base_income = 0,
-  /* Keep tutorial collectibles: demo +1 мм / +1 яблоко / claimed skill XP.
-   * $4 = fixed tutorial demo mm (not 1₽→1мм from compensation).
-   * Also keep catch counters from tutorial minigames (achievements). */
-  tree_growth_mm = GREATEST(COALESCE(tree_growth_mm, 0), $4),
-  tree_growth_remainder = 0,
-  /* Never wipe Care/achievement apples on delayed tutorialComplete heal. */
-  total_apples = GREATEST(COALESCE(total_apples, 0), 1),
-  total_sessions = 0,
-  streak_days = 0,
-  last_streak_date = NULL
+  v3_care_activity_kind = NULL,
+  v3_care_activity_preset_seconds = NULL,
+  v3_care_activity_started_at = NULL,
+  v3_care_activity_finished_at = NULL,
+  v3_care_activity_status = NULL,
+  v3_care_activity_skill = NULL,
+  v3_care_activity_energy_snapshot = NULL,
+  v3_care_activity_result = NULL,
+  v3_care_cycle_energy_snapshots = '{}'::jsonb
 `;
+
+/**
+ * Finish the farm tutorial once. A second call, a refresh, or a repeated
+ * click sees tutorial_done and does not zero energy again.
+ */
+export async function completeV3FarmTutorial(
+  userId: string,
+  nowMs: number = Date.now(),
+): Promise<CompleteV3FarmTutorialResult> {
+  if (!isEconomyV3RootsEnabled()) {
+    throw new EconomyV3TutorialError(
+      403,
+      "feature_disabled",
+      "Economy v3 roots are disabled",
+    );
+  }
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const existing = await client.query(
+      `SELECT tutorial_done,
+              v3_care_activity_status,
+              v3_care_cycle_sun_completed,
+              v3_care_cycle_claimed_at,
+              v3_care_cycle_claimed_tree_growth
+       FROM game_state WHERE user_id = $1 FOR UPDATE`,
+      [userId],
+    );
+    if (existing.rows.length === 0) {
+      throw new EconomyV3TutorialError(404, "not_found", "Game state not found");
+    }
+    const locked = existing.rows[0];
+    if (locked?.tutorial_done === true) {
+      await client.query("COMMIT");
+      return { completed: true, alreadyComplete: true };
+    }
+    const updated = await client.query(
+      `UPDATE game_state
+       SET ${V3_FARM_TUTORIAL_FINISH_CLEAR_SQL},
+           updated_at = NOW()
+       WHERE user_id = $1 AND tutorial_done IS NOT TRUE`,
+      [userId, new Date(nowMs), JSON.stringify(emptyEnergyOriginLedger()), nowMs],
+    );
+    if (updated.rowCount !== 1) {
+      throw new EconomyV3TutorialError(
+        409,
+        "tutorial_done",
+        "Tutorial already completed",
+      );
+    }
+    if (
+      shouldCloseTutorialCareCycle({
+        activityStatus:
+          locked?.v3_care_activity_status == null
+            ? null
+            : String(locked.v3_care_activity_status),
+        sunCompleted: locked?.v3_care_cycle_sun_completed === true,
+        claimedAt: locked?.v3_care_cycle_claimed_at ?? null,
+        claimedTreeGrowth:
+          locked?.v3_care_cycle_claimed_tree_growth == null
+            ? 0
+            : Number(locked.v3_care_cycle_claimed_tree_growth),
+      })
+    ) {
+      await client.query(
+        `UPDATE game_state
+         SET ${V3_TUTORIAL_CARE_CYCLE_CLOSE_SQL},
+             updated_at = NOW()
+         WHERE user_id = $1`,
+        [userId],
+      );
+    }
+    await client.query("COMMIT");
+    return { completed: true, alreadyComplete: false };
+  } catch (err) {
+    await client.query("ROLLBACK").catch(() => {});
+    throw err;
+  } finally {
+    client.release();
+  }
+}

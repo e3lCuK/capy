@@ -62,7 +62,8 @@ describe("Stage 1 — no top nav; floating gear only", () => {
   it("6. Tutorial flow remains", () => {
     expect(page).toContain("tutorialDone");
     expect(page).toContain("tutorialStep");
-    expect(page).toContain("tutorial-welcome");
+    expect(page).toContain("tutorial-farmer");
+    expect(page).toContain('data-tutorial-farmer="true"');
   });
 
   it("7. top nav bar is removed; sky extends under floating gear", () => {

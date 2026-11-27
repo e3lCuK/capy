@@ -80,6 +80,8 @@ export interface GameStateResponse {
     playerXP: number;
     playerLevel: number;
     xpHistory?: import("@/lib/engine").XpHistoryEntry[];
+    totalApples?: number;
+    purchasedItems?: string[];
     tutorialDone?: boolean;
     sproutPlanted?: boolean;
     v2EnergySeconds?: number;
@@ -116,6 +118,8 @@ export interface GameStateResponse {
       | "excess_bonus"
       | string;
     date: string;
+    /** tree, storage, juice, yard, or tutorial. Absent on older rows. */
+    source?: string | null;
   }[];
   /** Server SoT: income for one completed mini-game by duration preset. */
   incomeByPreset?: Array<{
@@ -171,6 +175,30 @@ export interface EconomyV3CareAvailabilityEntry {
 
 export type EconomyV3CareActivityStatus = "active" | "completed";
 
+export interface EconomyV3CareActivityResourceCounts {
+  apples: number;
+  juice: number;
+  gears: number;
+}
+
+/** Exact reward of one completed activity. Absent on older sessions. */
+export interface EconomyV3CareActivityResult {
+  version: 1;
+  activity: EconomyV3RootKind;
+  presetSeconds: number;
+  skill: number;
+  xp: number;
+  income: { base: number; bonus: number; total: number };
+  produced: EconomyV3CareActivityResourceCounts;
+  stored: EconomyV3CareActivityResourceCounts;
+  discarded: EconomyV3CareActivityResourceCounts;
+  progress: { apple: number; gear: number; juice: number };
+  treeGrowthAwarded: number;
+  treeGrowthRemainder: number;
+  playerXp: number;
+  playerLevel: number;
+}
+
 export interface EconomyV3CareSessionState {
   active: boolean;
   activity: EconomyV3RootKind | null;
@@ -180,6 +208,8 @@ export interface EconomyV3CareSessionState {
   status: EconomyV3CareActivityStatus | null;
   skill: number | null;
   energySnapshot?: EconomyV3EnergySpendSnapshot | null;
+  /** Completed-session reward. Null when the server has no snapshot. */
+  result?: EconomyV3CareActivityResult | null;
 }
 
 export type EconomyV3CareCycleStatus = "in_progress" | "ready" | "finished";
@@ -287,7 +317,7 @@ export interface EconomyV3RootsState {
   activeDailyBonusSeconds?: number;
   /** 1-based visit day used for the daily preset bonus. */
   currentVisitDay?: number;
-  /** base + bonus, capped at 30 — root and reserve capacity. */
+  /** One accumulator: min(25, 20 + visit bonus). */
   effectivePresetSeconds?: number;
   dayKey: string | null;
   roots: Record<EconomyV3RootKind, EconomyV3RootState>;
@@ -577,67 +607,82 @@ export const api = {
       body: JSON.stringify({ startingCapital }),
     }),
 
-  /**
-   * Finish tutorial. Pass `generationAnchorAt` (epoch ms) = start of the
-   * tutorial 12:00 wait so live root generation continues from that clock.
-   * Pass compensation window (capital-on-chest → gold flask start) for 12% APR.
-   */
-  tutorialComplete: (input?: {
-    generationAnchorAt?: number | null;
-    compensationStartedAt?: number | null;
-    compensationEndedAt?: number | null;
-  }) =>
-    request<{
-      success: boolean;
-      energyAnchorAt?: number;
-      generationAnchorAt?: number;
-      compensationRub?: number;
-      compensationGrowthMm?: number;
-      compensationUsedFallback?: boolean;
-      alreadyComplete?: boolean;
-    }>("/game/tutorial/complete", {
-      method: "POST",
-      body: JSON.stringify({
-        ...(input?.generationAnchorAt != null &&
-        Number.isFinite(input.generationAnchorAt)
-          ? { generationAnchorAt: Math.trunc(input.generationAnchorAt) }
-          : {}),
-        ...(input?.compensationStartedAt != null &&
-        Number.isFinite(input.compensationStartedAt)
-          ? {
-              compensationStartedAt: Math.trunc(input.compensationStartedAt),
-            }
-          : {}),
-        ...(input?.compensationEndedAt != null &&
-        Number.isFinite(input.compensationEndedAt)
-          ? { compensationEndedAt: Math.trunc(input.compensationEndedAt) }
-          : {}),
-      }),
-    }),
-
-  /**
-   * Economy v3 Tutorial — idempotent grant of 5s per root (no excess / income).
-   * Pass `kind` to stage one root (water → sun → fertilizer).
-   * Pass `{ all: true }` only for recovery (fills all three).
-   * Requires ENABLE_ECONOMY_V3_ROOTS + tutorial_done=false.
-   */
-  prepareTutorialV3: (
-    input: { kind: EconomyV3RootKind } | { all: true },
-  ) =>
+  /** Tutorial warehouse accelerator: fill the fertilizer cells to 25 seconds. */
+  boostTutorialWarehouse: () =>
     request<{
       granted: true;
       alreadyPrepared: boolean;
       changed: boolean;
       rootsSeconds: Record<EconomyV3RootKind, number>;
       v3Roots: EconomyV3RootsState;
-    }>("/game/tutorial/v3/prepare", {
-      method: "POST",
-      body: JSON.stringify(
-        "all" in input && input.all
-          ? { all: true }
-          : { kind: (input as { kind: EconomyV3RootKind }).kind },
-      ),
-    }),
+    }>("/game/tutorial/v3/warehouse-boost", { method: "POST" }),
+
+  /** Tutorial yard: start Metelka after the rocket cells are collected. */
+  startTutorialDvorishcheMetelka: () =>
+    request<{
+      excessSeconds: number;
+      excess: EconomyV2ExcessState;
+      session: EconomyV2ExcessSessionState;
+    }>("/game/tutorial/v3/dvorishche-metelka", { method: "POST" }),
+
+  /** Tutorial yard: stop the attempt. No payout and no cycle completion. */
+  cancelTutorialDvorishcheMetelka: () =>
+    request<{
+      excessSeconds: number;
+      excess: EconomyV2ExcessState;
+      session: EconomyV2ExcessSessionState;
+    }>("/game/tutorial/v3/dvorishche-metelka/cancel", { method: "POST" }),
+
+  /** Tutorial factory accelerator: fill the water cells to 25 seconds. */
+  boostTutorialFactory: () =>
+    request<{
+      granted: true;
+      alreadyPrepared: boolean;
+      changed: boolean;
+      rootsSeconds: Record<EconomyV3RootKind, number>;
+      v3Roots: EconomyV3RootsState;
+    }>("/game/tutorial/v3/factory-boost", { method: "POST" }),
+
+  /** Tutorial apple-tree accelerator: fill the sun cells to 25 seconds. */
+  boostTutorialApple: () =>
+    request<{
+      granted: true;
+      alreadyPrepared: boolean;
+      changed: boolean;
+      rootsSeconds: Record<EconomyV3RootKind, number>;
+      v3Roots: EconomyV3RootsState;
+    }>("/game/tutorial/v3/apple-boost", { method: "POST" }),
+
+  /**
+   * Stage 11. Finish the tutorial and zero accumulated energy once.
+   * A repeat returns alreadyComplete and does not clear energy again.
+   */
+  completeV3FarmTutorial: () =>
+    request<{
+      completed: true;
+      alreadyComplete: boolean;
+    }>("/game/tutorial/v3/complete", { method: "POST" }),
+
+  /** First-line restart: pull capital back into the safe and unplant the tree. */
+  rewindAbandonedTutorial: () =>
+    request<{
+      rewound: true;
+      alreadyReset: boolean;
+      sproutPlanted: false;
+      farmCapital: {
+        safe: number;
+        tree: number;
+        storage: number;
+        juice: number;
+        cleaner: number;
+        total: number;
+      };
+      balances: {
+        balance: number;
+        vaultBalance: number;
+        earned: number;
+      };
+    }>("/game/tutorial/v3/rewind", { method: "POST" }),
 
   /** Tutorial: tap plant pad → unlock tree + underground. */
   plantTutorialSprout: () =>
@@ -679,7 +724,20 @@ export const api = {
       body: JSON.stringify(input),
     }),
 
-  /** Move 3 apples from the warehouse into the factory buffer. */
+  /** Fill every free whole-apple slot from the warehouse. The server chooses the count. */
+  fillFactory: () =>
+    request<{
+      moved: true;
+      direction: "load";
+      count: number;
+      factory: import("@/lib/juiceProduction").FactoryPublicState;
+      warehouse: import("@/lib/warehouse").WarehousePublicState;
+    }>("/game/factory/fill", {
+      method: "POST",
+      body: JSON.stringify({}),
+    }),
+
+  /** Move a chosen whole-apple count from the warehouse into the factory. */
   loadFactoryApples: (count: number = 3) =>
     request<{
       moved: true;
@@ -743,56 +801,6 @@ export const api = {
     }>("/game/farm-capital/transfer", {
       method: "POST",
       body: JSON.stringify(input),
-    }),
-
-  /** Tutorial: drag vault capital into the tree chest. */
-  transferTutorialCapitalVault: () =>
-    request<{
-      transferred: true;
-      alreadyTransferred: boolean;
-      amount: number;
-      sproutPlanted: boolean;
-      balances: {
-        balance: number;
-        vaultBalance: number;
-        earned: number;
-      };
-    }>("/game/tutorial/v3/capital-vault/transfer", { method: "POST" }),
-
-  /** Persist tutorial 12:00 wait start as v3 generation anchor. */
-  armTutorialV3Wait: (startedAtMs: number) =>
-    request<{
-      armed: true;
-      startedAtMs: number;
-      v3Roots: EconomyV3RootsState;
-    }>("/game/tutorial/v3/arm-wait", {
-      method: "POST",
-      body: JSON.stringify({ startedAtMs: Math.trunc(startedAtMs) }),
-    }),
-
-  /**
-   * After tutorial 12:00 elapses — settle root energy like main play
-   * without completing the tutorial.
-   * Pass `startGoldFlask: true` once (first roots-full): ends compensation
-   * window and zeros ordinary elapsed so the flask starts clean.
-   */
-  syncTutorialV3WaitEnergy: (
-    startedAtMs?: number | null,
-    options?: { startGoldFlask?: boolean },
-  ) =>
-    request<{
-      synced: true;
-      wholeSeconds: number;
-      v3Roots: EconomyV3RootsState;
-      goldFlaskStarted?: boolean;
-    }>("/game/tutorial/v3/sync-wait-energy", {
-      method: "POST",
-      body: JSON.stringify({
-        ...(startedAtMs != null && Number.isFinite(startedAtMs)
-          ? { startedAtMs: Math.trunc(startedAtMs) }
-          : {}),
-        ...(options?.startGoldFlask === true ? { startGoldFlask: true } : {}),
-      }),
     }),
 
   accrue: () =>
@@ -1331,6 +1339,35 @@ export const api = {
       body: JSON.stringify({ root }),
     }),
 
+  /** Collect one energy cell into the reserve. The root stays open. */
+  transferV3RootSegment: (
+    root: EconomyV3RootKind,
+    seconds?: number,
+    preserveFertilizerRow?: boolean,
+    preserveSunRow?: boolean,
+  ) =>
+    request<{
+      transferred: true;
+      root: EconomyV3RootKind;
+      acceptedSeconds: number;
+      discardedSeconds: number;
+      v3Roots: EconomyV3RootsState;
+      excess?: EconomyV2ExcessState;
+      excessElapsedMs?: number;
+      excessSeconds?: number;
+    }>("/game/v3/roots/transfer", {
+      method: "POST",
+      body: JSON.stringify({
+        root,
+        segment: true,
+        ...(seconds != null ? { seconds } : {}),
+        ...(preserveFertilizerRow === true
+          ? { preserveFertilizerRow: true }
+          : {}),
+        ...(preserveSunRow === true ? { preserveSunRow: true } : {}),
+      }),
+    }),
+
   /**
    * Economy v3 Care — start one activity (spends reserve on server).
    * Body presetSeconds must come from careAvailability[activity].maxPresetSeconds.
@@ -1342,6 +1379,7 @@ export const api = {
       presetSeconds: number;
       spentSeconds: number;
       v3Roots: EconomyV3RootsState;
+      factory?: import("@/lib/juiceProduction").FactoryPublicState;
     }>("/game/v3/care/start-activity", {
       method: "POST",
       body: JSON.stringify({ activity, presetSeconds }),
@@ -1353,6 +1391,8 @@ export const api = {
     skill: number,
     /** Items caught — counted toward catch achievements (incl. tutorial). */
     count: number = 0,
+    /** Stage-8 sun catch: persist three apples and one ruble. */
+    fixedTutorialReward: boolean = false,
   ) =>
     request<{
       finished: true;
@@ -1381,9 +1421,23 @@ export const api = {
       juiceAwarded?: number;
       juiceDiscarded?: number;
       juiceProgressAwarded?: number;
+      /** Whole apples stored on this sun finish. */
+      applesAwarded?: number;
+      /** Whole apples produced and destroyed because the warehouse was full. */
+      applesDiscarded?: number;
+      /** Apple Progress 0–99 after this sun finish. */
+      appleProgress?: number;
+      /** Integer millimetres added on this sun finish. */
+      treeGrowthAwarded?: number;
+      treeGrowthRemainder?: number;
     }>("/game/v3/care/finish-activity", {
       method: "POST",
-      body: JSON.stringify({ activity, skill, count }),
+      body: JSON.stringify({
+        activity,
+        skill,
+        count,
+        ...(fixedTutorialReward ? { fixedTutorialReward: true } : {}),
+      }),
     }),
 
   /** Economy v3 Care — clear completed transient session after result UI. */

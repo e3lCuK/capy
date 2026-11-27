@@ -8,7 +8,12 @@ import {
   isEconomyV2TutorialActive,
   loadCapitalForUser,
 } from "./economy-v2-energy-settle";
-import { canStartFactoryWater } from "./economy-v3-juice-production";
+import {
+  factoryPublicFromRow,
+  parseFactoryCharge,
+  planFactoryWaterStart,
+  resolveFactoryStageFromLifetime,
+} from "./economy-v3-juice-production";
 import {
   isExcessAvailable,
   normalizeExcessSeconds,
@@ -20,7 +25,10 @@ import {
   computeV3OrdinaryFullState,
   isV3SharedPoolEnergyAtMaximum,
 } from "./economy-v3-excess-gate";
-import { computeV3EffectivePresetSeconds } from "./economy-v3-effective-capacity";
+import {
+  computeV3EffectivePresetSeconds,
+  tutorialFertilizerStorageCapacity,
+} from "./economy-v3-effective-capacity";
 import { isEconomyV3RootsEnabled } from "./economy-v3-feature";
 import { isCareBlockedByMetelka } from "./economy-v3-metelka-cycle";
 import {
@@ -32,6 +40,7 @@ import {
   isV3CareCycleShovelActivity,
   parseNullableTimestampMs,
   parseV3CareActivityStatus,
+  parseV3CarePresetSeconds,
   startEconomyV3CareActivityPure,
   validateRootKind,
   type EconomyV3RootsPublicState,
@@ -61,6 +70,7 @@ export type StartEconomyV3CareActivityResponse = {
   presetSeconds: number;
   spentSeconds: number;
   v3Roots: EconomyV3RootsPublicState;
+  factory?: ReturnType<typeof factoryPublicFromRow>;
 };
 
 const V3_CARE_START_SELECT = `
@@ -90,6 +100,7 @@ const V3_CARE_START_SELECT = `
   v2_excess_seconds,
   v2_excess_session_active,
   factory_loaded_apples,
+  factory_juice_progress,
   factory_lifetime_juice,
   total_apples,
   ${V3_CARE_SESSION_AND_CYCLE_SELECT_COLUMNS.trim()}
@@ -105,10 +116,12 @@ function httpStatusForStartCode(code: string): number {
     case "insufficient_reserve":
       return 400;
     case "activity_in_progress":
+    case "activity_awaiting_acknowledge":
     case "activity_already_completed":
     case "metelka_required_before_care":
     case "roots_collection_incomplete":
     case "factory_apples_required":
+    case "factory_charge_short":
       return 409;
     default:
       return 400;
@@ -228,38 +241,51 @@ export async function startEconomyV3CareActivity(
           rootCapacitySeconds: effectivePresetSeconds,
         })
       : locked.v3_care_hold_excess === true;
-    if (
-      activityKind === "water" &&
-      !canStartFactoryWater({
-        tutorialActive: isEconomyV2TutorialActive(locked.tutorial_done),
-        warehouseApples: locked.total_apples,
-        lifetimeJuice: locked.factory_lifetime_juice,
-      })
-    ) {
+    const tutorialActive = isEconomyV2TutorialActive(locked.tutorial_done);
+    const cellCapSeconds = tutorialActive
+      ? tutorialFertilizerStorageCapacity(effectivePresetSeconds)
+      : effectivePresetSeconds;
+    const requestedPreset =
+      parseV3CarePresetSeconds(presetSecondsRaw) ?? cellCapSeconds;
+    const waterPlan =
+      activityKind === "water"
+        ? planFactoryWaterStart({
+            charge: parseFactoryCharge(locked.factory_loaded_apples),
+            stage: resolveFactoryStageFromLifetime(
+              locked.factory_lifetime_juice,
+            ),
+            reserveSeconds: clampReserveSeconds(
+              locked.v3_reserve_water_seconds,
+              cellCapSeconds,
+            ),
+            requestedSeconds: requestedPreset,
+          })
+        : null;
+    if (waterPlan && !waterPlan.ok) {
       await client.query("COMMIT");
       throw new EconomyV3CareStartError(
         409,
-        "factory_apples_required",
-        "Need at least 3 warehouse apples to start factory watering",
+        waterPlan.code,
+        waterPlan.message,
       );
     }
 
     const started = startEconomyV3CareActivityPure({
       activity: activityRaw,
-      presetSeconds: presetSecondsRaw,
+      presetSeconds: waterPlan?.ok ? waterPlan.T : presetSecondsRaw,
       reserveWaterSeconds: clampReserveSeconds(
         locked.v3_reserve_water_seconds,
-        effectivePresetSeconds,
+        cellCapSeconds,
       ),
       reserveSunSeconds: clampReserveSeconds(
         locked.v3_reserve_sun_seconds,
-        effectivePresetSeconds,
+        cellCapSeconds,
       ),
       reserveFertilizerSeconds: clampReserveSeconds(
         locked.v3_reserve_fertilizer_seconds,
-        effectivePresetSeconds,
+        cellCapSeconds,
       ),
-      dailyCapSeconds: effectivePresetSeconds,
+      dailyCapSeconds: cellCapSeconds,
       careActivityStatus: parseV3CareActivityStatus(
         locked.v3_care_activity_status,
       ),
@@ -312,6 +338,7 @@ export async function startEconomyV3CareActivity(
            v3_care_activity_status = $8,
            v3_care_activity_skill = NULL,
            v3_care_activity_finished_at = NULL,
+           v3_care_activity_result = NULL,
            v3_care_cycle_started_at = CASE
              WHEN $11::boolean THEN COALESCE(v3_care_cycle_started_at, $9)
              ELSE v3_care_cycle_started_at
@@ -334,6 +361,18 @@ export async function startEconomyV3CareActivity(
              WHEN $16::boolean THEN $15
              ELSE v3_care_sun_session_stage
            END,
+           factory_loaded_apples = CASE
+             WHEN $17::boolean THEN $18
+             ELSE factory_loaded_apples
+           END,
+           factory_water_consumed_charge = CASE
+             WHEN $17::boolean THEN $19
+             ELSE factory_water_consumed_charge
+           END,
+           factory_water_session_stage = CASE
+             WHEN $17::boolean THEN $20
+             ELSE factory_water_session_stage
+           END,
            updated_at = NOW()
        WHERE user_id = $1`,
       [
@@ -353,8 +392,17 @@ export async function startEconomyV3CareActivity(
         cycleEnergySnapshots,
         persistedStage,
         snapshotSunStage,
+        waterPlan?.ok === true,
+        waterPlan?.ok ? waterPlan.nextCharge : 0,
+        waterPlan?.ok ? waterPlan.consumed : 0,
+        waterPlan?.ok ? waterPlan.stage : null,
       ],
     );
+    if (waterPlan?.ok) {
+      locked.factory_loaded_apples = waterPlan.nextCharge;
+      locked.factory_water_consumed_charge = waterPlan.consumed;
+      locked.factory_water_session_stage = waterPlan.stage;
+    }
 
     locked.v3_reserve_water_seconds = started.reserveWaterSeconds;
     locked.v3_reserve_sun_seconds = started.reserveSunSeconds;
@@ -396,6 +444,7 @@ export async function startEconomyV3CareActivity(
         capital,
         streakDays: locked.streak_days,
       }),
+      factory: factoryPublicFromRow(locked as unknown as Record<string, unknown>),
     };
   } catch (err) {
     if (!(err instanceof EconomyV3CareStartError)) {

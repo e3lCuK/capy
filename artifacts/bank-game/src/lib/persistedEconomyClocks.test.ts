@@ -60,9 +60,12 @@ describe("clearPersistedEconomyClocks — debug / new-life wipe", () => {
       /handleOnboardingComplete[\s\S]*?clearPersistedEconomyClocks[\s\S]*?initAccount/,
     );
 
-    const panelPath = join(here, "../local/debug-panel.tsx");
-    if (existsSync(panelPath)) {
-      const panelSrc = readFileSync(panelPath, "utf8");
+  });
+
+  it.skipIf(!existsSync(join(here, "../local/debug-panel.tsx")))(
+    "debug panel reset-tutorial wipes persisted clocks",
+    () => {
+      const panelSrc = readFileSync(join(here, "../local/debug-panel.tsx"), "utf8");
       expect(panelSrc).toContain("clearPersistedEconomyClocks");
       expect(panelSrc).toMatch(
         /clearStaleWaitClockBeforeAccountWipe[\s\S]*?clearPersistedEconomyClocks/,
@@ -70,6 +73,6 @@ describe("clearPersistedEconomyClocks — debug / new-life wipe", () => {
       expect(panelSrc).toMatch(
         /clearStaleWaitClockBeforeAccountWipe[\s\S]*?reset-tutorial/,
       );
-    }
-  });
+    },
+  );
 });

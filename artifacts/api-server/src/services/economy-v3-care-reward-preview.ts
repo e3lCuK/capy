@@ -3,7 +3,6 @@
  * Water / fertilizer pay on finish-activity, not here.
  */
 
-import { computeEconomyV2CycleXp } from "./economy-v2-care-xp";
 import type {
   V3CareCycleActivityResult,
   V3CareCycleState,
@@ -11,7 +10,7 @@ import type {
 } from "./economy-v3-roots";
 import {
   computeV3ActivityIncomeFromOrigin,
-  v3CareSkillToV2Score,
+  computeV3ActivityXp,
 } from "./economy-v3-activity-rewards";
 import type { EnergySpendSnapshot } from "./economy-v3-energy-origin";
 import { computeSessionAppleAward } from "./economy-v3-apple-production";
@@ -22,8 +21,6 @@ export type EconomyV3CareRewardEconomyContext = {
   /** Epoch ms of last income settle; null → no back-accrual (v2 first-run). */
   incomeAnchorAt: number | null;
   nowMs: number;
-  /** Persisted freshness before Care (0.50–1.00). */
-  freshness: number;
   /**
    * @deprecated Ordinary wall-clock split is no longer used for v3 Care money.
    * Kept for call-site compatibility.
@@ -120,22 +117,11 @@ export function buildEconomyV3CareRewardPreview(
     return { ...UNAVAILABLE, income: { ...UNAVAILABLE.income } };
   }
 
-  const sunScore = v3CareSkillToV2Score(sun.skill!);
-  const rawXp = computeEconomyV2CycleXp(
-    {
-      waterSeconds: 0,
-      sunSeconds: sun.presetSeconds!,
-      fertilizerSeconds: 0,
-    },
-    { water: 0, sun: sunScore, fertilizer: 0 },
-    { water: false, sun: true, fertilizer: false },
-  );
-  const xp = rawXp > 0 ? rawXp : 1;
+  const xp = computeV3ActivityXp(sun.presetSeconds!, sun.skill!);
 
   const sunIncome = computeV3ActivityIncomeFromOrigin({
     snapshot: economyContext.sunEnergySnapshot,
     skill01: sun.skill!,
-    freshness: economyContext.freshness,
   });
   const base = roundKopecks(sunIncome.base);
   const bonus = roundKopecks(sunIncome.bonus);

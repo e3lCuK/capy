@@ -69,7 +69,8 @@ describe("sproutPlantRise", () => {
       'tutorialStep === "plant-sprout" && sproutPlanted',
     );
     expect(pageSrc).toContain("plantRevealHoldRef");
-    expect(pageSrc).toContain("if (plantRevealHoldRef.current) return");
+    expect(pageSrc).toContain("hideForPlantReveal");
+    expect(pageSrc).toContain("beginSproutPlantReveal");
     expect(cssSrc).toContain(".tree-sprout-rise");
   });
 });

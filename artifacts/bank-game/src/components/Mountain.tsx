@@ -5,6 +5,8 @@
 
 import { useSyncExternalStore } from "react";
 import mountainFieldUrl from "@/assets/mountain-field.png";
+
+export const MOUNTAIN_BOOT_URL = mountainFieldUrl;
 import IsoAnchorMarker from "@/components/IsoAnchorMarker";
 import { mountainFieldArtImageStyle } from "@/lib/mountainFieldArt";
 import { fieldIsoHostAttrs } from "@/lib/fieldIsoObjects";
@@ -44,7 +46,8 @@ export default function Mountain() {
       <span className="mountain-art-wrap" aria-hidden="true">
         <img
           className="mountain-field-art"
-          src={mountainFieldUrl}
+          data-field-boot-art=""
+          src={MOUNTAIN_BOOT_URL}
           alt=""
           draggable={false}
           aria-hidden="true"

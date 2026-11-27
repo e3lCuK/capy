@@ -5,11 +5,13 @@
 
 import type {
   EconomyV2ExcessState,
+  EconomyV3CareActivityResult,
   EconomyV3CareCycleState,
   EconomyV3CareRewardPreview,
   EconomyV3RootKind,
   EconomyV3RootsState,
 } from "@/lib/api";
+import { factoryCoveredSeconds } from "@/lib/juiceProduction";
 import {
   coerceV3CareSkill,
   computeEconomyV3TreeGrowth,
@@ -17,6 +19,8 @@ import {
 
 /** Minimum reserve / preset seconds (matches server careAvailability). */
 export const V3_CARE_PLAYABLE_MIN_SECONDS = 5;
+/** Longest single Care activity, including the visit bonus. */
+export const V3_ACTIVITY_DURATION_MAX = 25;
 
 /** Auto-press «Уход» shovel if the player never taps it (same 60s as apple auto-collect). */
 export const CARE_SHOVEL_AUTO_PRESS_MS = 60_000;
@@ -33,7 +37,7 @@ export function minigameScoreToV3Skill(scoreRaw: unknown): number {
   return coerceMinigameSkillScore(scoreRaw) / 100;
 }
 
-/** XP = round(100 × T / 25 × Skill) — same as server computeV3ActivityXp. */
+/** XP = round((Skill / 100) × (5 + 95 × T / 25)) — same as server computeV3ActivityXp. */
 export function computeV3ActivityXp(
   presetSeconds: number,
   skill01: number,
@@ -41,7 +45,7 @@ export function computeV3ActivityXp(
   const T = Math.max(0, Number(presetSeconds) || 0);
   const skill = Number(skill01);
   const s = Number.isFinite(skill) ? Math.min(1, Math.max(0, skill)) : 0;
-  return Math.max(0, Math.round(((100 * T) / 25) * s));
+  return Math.max(0, Math.round(s * (5 + (95 * T) / 25)));
 }
 
 /**
@@ -65,15 +69,24 @@ export function resolveV3ProductionActivityXp(input: {
   return computeV3ActivityXp(preset, skill);
 }
 
-/** Server preset for start-activity — never invent locally. */
+/** Server preset for start-activity. Falls back to the live reserve when it already meets the 5s minimum. */
 export function resolveV3CareStartPresetSeconds(
   activity: EconomyV3RootKind,
   v3Roots: EconomyV3RootsState,
 ): number | null {
   const max = v3Roots.careAvailability?.[activity]?.maxPresetSeconds;
   const n = typeof max === "number" ? max : Number(max);
-  if (!Number.isInteger(n) || n < V3_CARE_PLAYABLE_MIN_SECONDS) return null;
-  return n;
+  if (Number.isInteger(n) && n >= V3_CARE_PLAYABLE_MIN_SECONDS) {
+    return Math.min(V3_ACTIVITY_DURATION_MAX, n);
+  }
+  const reserveSeconds = Math.max(
+    0,
+    Math.floor(Number(v3Roots.reserves?.[activity]?.seconds) || 0),
+  );
+  if (reserveSeconds >= V3_CARE_PLAYABLE_MIN_SECONDS) {
+    return Math.min(V3_ACTIVITY_DURATION_MAX, reserveSeconds);
+  }
+  return null;
 }
 
 /** Transient session blocks starting another activity (active or awaiting ack). */
@@ -125,9 +138,10 @@ export function canStartV3CareActivity(input: {
   busy: boolean;
   /** Optional excess snapshot — same SoT as Metelka card / careLocked. */
   excess?: EconomyV2ExcessState | null;
-  /** Post-tutorial factory water needs at least 3 warehouse apples. */
+  /** Post-tutorial factory water needs charge for at least 5 seconds. */
   tutorialDone?: boolean;
-  warehouseApples?: number;
+  factoryLoadedApples?: number;
+  factoryStage?: number;
 }): boolean {
   if (input.busy) return false;
   if (
@@ -146,23 +160,162 @@ export function canStartV3CareActivity(input: {
   ) {
     return false;
   }
-  const avail = v3Roots.careAvailability?.[activity];
   const reserve = v3Roots.reserves?.[activity];
   const seconds = Math.max(0, Math.floor(Number(reserve?.seconds) || 0));
-  const playable =
-    typeof avail?.playable === "boolean"
-      ? avail.playable
-      : seconds >= V3_CARE_PLAYABLE_MIN_SECONDS;
-  if (!playable || seconds < V3_CARE_PLAYABLE_MIN_SECONDS) return false;
+  // 5s in the reserve is the activity minimum. A stale playable:false must not
+  // keep «Активировать» dim after a cell collect that already moved those seconds.
+  if (seconds < V3_CARE_PLAYABLE_MIN_SECONDS) return false;
   if (resolveV3CareStartPresetSeconds(activity, v3Roots) == null) return false;
-  if (
-    activity === "water" &&
-    input.tutorialDone === true &&
-    Math.max(0, Math.floor(Number(input.warehouseApples) || 0)) < 3
-  ) {
-    return false;
+  if (activity === "water") {
+    const covered = factoryCoveredSeconds(
+      input.factoryLoadedApples,
+      input.factoryStage ?? 1,
+    );
+    if (covered < V3_CARE_PLAYABLE_MIN_SECONDS) return false;
   }
   return true;
+}
+
+export const V3_CARE_ACK_THIS_HINT =
+  "Нажмите «Уход», чтобы завершить эту активность.";
+export const V3_CARE_ACTIVE_SESSION_HINT =
+  "Сначала закончите текущую активность.";
+export const V3_CARE_NEED_SECONDS_HINT =
+  "Нужно не меньше 5 секунд накопленной энергии.";
+export const V3_CARE_SUN_DONE_HINT =
+  "Яблоня уже обработана в этом цикле.";
+export const V3_CARE_FACTORY_SHORT_HINT = "Сырья не хватает на 5 секунд.";
+
+const V3_CARE_ACTIVITY_PLACE: Record<EconomyV3RootKind, string> = {
+  water: "заводе",
+  sun: "яблоне",
+  fertilizer: "складе",
+};
+
+export type V3CareWindowActivate = {
+  /** start keeps «Ухаживать» / «Создать»; acknowledge is the pending «Уход». */
+  action: "start" | "acknowledge";
+  disabled: boolean;
+  hint: string | null;
+};
+
+/**
+ * Object-window button. Does not lower the 5s minimum.
+ * A completed session of this activity is «Уход», not a silent disabled start.
+ * Another activity's completed session stays disabled and names where «Уход» is.
+ */
+export function resolveV3CareWindowActivate(input: {
+  activity: EconomyV3RootKind;
+  v3Roots: EconomyV3RootsState | null | undefined;
+  busy: boolean;
+  tutorialLocked?: boolean;
+  excess?: EconomyV2ExcessState | null;
+  tutorialDone?: boolean;
+  factoryLoadedApples?: number;
+  factoryStage?: number;
+}): V3CareWindowActivate {
+  const session = input.v3Roots?.careSession;
+  const completedHere =
+    input.v3Roots != null &&
+    input.tutorialDone === true &&
+    session?.status === "completed" &&
+    session.activity === input.activity;
+  if (completedHere) {
+    return {
+      action: "acknowledge",
+      disabled: input.busy || input.tutorialLocked === true,
+      hint: V3_CARE_ACK_THIS_HINT,
+    };
+  }
+  if (input.busy) {
+    return { action: "start", disabled: true, hint: null };
+  }
+  if (input.tutorialLocked === true) {
+    return {
+      action: "start",
+      disabled: true,
+      hint: ROOTS_COLLECTION_INCOMPLETE_HINT,
+    };
+  }
+  if (
+    careBlockedByMetelka({
+      excess: input.excess,
+      v3Roots: input.v3Roots,
+    })
+  ) {
+    return {
+      action: "start",
+      disabled: true,
+      hint: CARE_BLOCKED_BY_METELKA_HINT,
+    };
+  }
+  if (input.v3Roots == null) {
+    return { action: "start", disabled: true, hint: null };
+  }
+  if (isV3CareSessionBlocking(input.v3Roots)) {
+    if (input.tutorialDone !== true) {
+      return { action: "start", disabled: true, hint: null };
+    }
+    if (session?.status === "active") {
+      return {
+        action: "start",
+        disabled: true,
+        hint: V3_CARE_ACTIVE_SESSION_HINT,
+      };
+    }
+    if (session?.status === "completed" && session.activity) {
+      return {
+        action: "start",
+        disabled: true,
+        hint: `Сначала нажмите «Уход» на ${V3_CARE_ACTIVITY_PLACE[session.activity]}.`,
+      };
+    }
+    return {
+      action: "start",
+      disabled: true,
+      hint: "Сначала нажмите «Уход».",
+    };
+  }
+  if (
+    canStartV3CareActivity({
+      activity: input.activity,
+      v3Roots: input.v3Roots,
+      excess: input.excess,
+      busy: false,
+      tutorialDone: input.tutorialDone,
+      factoryLoadedApples: input.factoryLoadedApples,
+      factoryStage: input.factoryStage,
+    })
+  ) {
+    return { action: "start", disabled: false, hint: null };
+  }
+  if (
+    input.activity === "sun" &&
+    input.v3Roots.careCycle?.activities?.sun?.completed === true
+  ) {
+    return { action: "start", disabled: true, hint: V3_CARE_SUN_DONE_HINT };
+  }
+  const seconds = Math.max(
+    0,
+    Math.floor(Number(input.v3Roots.reserves?.[input.activity]?.seconds) || 0),
+  );
+  if (seconds < V3_CARE_PLAYABLE_MIN_SECONDS) {
+    return { action: "start", disabled: true, hint: V3_CARE_NEED_SECONDS_HINT };
+  }
+  if (input.activity === "water") {
+    const covered = factoryCoveredSeconds(
+      input.factoryLoadedApples,
+      input.factoryStage ?? 1,
+    );
+    if (covered < V3_CARE_PLAYABLE_MIN_SECONDS) {
+      return {
+        action: "start",
+        disabled: true,
+        hint: V3_CARE_FACTORY_SHORT_HINT,
+      };
+    }
+  }
+  return { action: "start", disabled: true, hint: null };
 }
 
 export type V3CareStartResponse = {
@@ -171,6 +324,7 @@ export type V3CareStartResponse = {
   presetSeconds: number;
   spentSeconds: number;
   v3Roots: EconomyV3RootsState;
+  factory?: import("@/lib/juiceProduction").FactoryPublicState;
 };
 
 export type V3CareFinishResponse = {
@@ -231,6 +385,9 @@ export function formatV3CareError(err: unknown): string {
   if (status === 409 && code === "activity_session_pending") {
     return "Уход уже выполняется. Дождитесь завершения.";
   }
+  if (status === 409 && code === "activity_awaiting_acknowledge") {
+    return "Сначала нажмите «Уход».";
+  }
   if (status === 409 && /busy|in_progress|active/i.test(hay)) {
     return "Уход уже выполняется. Дождитесь завершения.";
   }
@@ -251,6 +408,137 @@ export function formatV3CareError(err: unknown): string {
   }
   // 5xx / network / unknown — short neutral copy (no "HTTP 500: …").
   return "Не удалось выполнить уход. Попробуйте ещё раз.";
+}
+
+function careResultKind(raw: unknown): EconomyV3RootKind | null {
+  return raw === "water" || raw === "sun" || raw === "fertilizer" ? raw : null;
+}
+
+function careResultWhole(raw: unknown): number | null {
+  const n = typeof raw === "number" ? raw : Number(raw);
+  if (!Number.isFinite(n) || n < 0) return null;
+  return Math.floor(n);
+}
+
+function careResultNonNeg(raw: unknown): number | null {
+  const n = typeof raw === "number" ? raw : Number(raw);
+  if (!Number.isFinite(n) || n < 0) return null;
+  return n;
+}
+
+function careResultCounts(
+  raw: unknown,
+): EconomyV3CareActivityResult["stored"] | null {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const row = raw as Record<string, unknown>;
+  const apples = careResultWhole(row.apples);
+  const juice = careResultWhole(row.juice);
+  const gears = careResultWhole(row.gears);
+  if (apples == null || juice == null || gears == null) return null;
+  return { apples, juice, gears };
+}
+
+/** Null for missing or malformed snapshots. Does not invent a reward. */
+export function parseV3CareActivityResult(
+  raw: unknown,
+): EconomyV3CareActivityResult | null {
+  let value = raw;
+  if (typeof raw === "string") {
+    if (raw.trim() === "") return null;
+    try {
+      value = JSON.parse(raw);
+    } catch {
+      return null;
+    }
+  }
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const row = value as Record<string, unknown>;
+  if (row.version !== 1) return null;
+  const activity = careResultKind(row.activity);
+  const presetSeconds = careResultWhole(row.presetSeconds);
+  const skill = careResultNonNeg(row.skill);
+  const xp = careResultWhole(row.xp);
+  if (
+    activity == null ||
+    presetSeconds == null ||
+    skill == null ||
+    skill > 1 ||
+    xp == null
+  ) {
+    return null;
+  }
+  const incomeRaw = row.income;
+  if (!incomeRaw || typeof incomeRaw !== "object" || Array.isArray(incomeRaw)) {
+    return null;
+  }
+  const incomeRow = incomeRaw as Record<string, unknown>;
+  const base = careResultNonNeg(incomeRow.base);
+  const bonus = careResultNonNeg(incomeRow.bonus);
+  const total = careResultNonNeg(incomeRow.total);
+  const produced = careResultCounts(row.produced);
+  const stored = careResultCounts(row.stored);
+  const discarded = careResultCounts(row.discarded);
+  const progressRaw = row.progress;
+  if (!progressRaw || typeof progressRaw !== "object" || Array.isArray(progressRaw)) {
+    return null;
+  }
+  const progressRow = progressRaw as Record<string, unknown>;
+  const apple = careResultNonNeg(progressRow.apple);
+  const gear = careResultNonNeg(progressRow.gear);
+  const juice = careResultNonNeg(progressRow.juice);
+  if (
+    base == null ||
+    bonus == null ||
+    total == null ||
+    !produced ||
+    !stored ||
+    !discarded ||
+    apple == null ||
+    gear == null ||
+    juice == null
+  ) {
+    return null;
+  }
+  return {
+    version: 1,
+    activity,
+    presetSeconds,
+    skill,
+    xp,
+    income: { base, bonus, total },
+    produced,
+    stored,
+    discarded,
+    progress: { apple, gear, juice },
+    treeGrowthAwarded: careResultWhole(row.treeGrowthAwarded) ?? 0,
+    treeGrowthRemainder: careResultNonNeg(row.treeGrowthRemainder) ?? 0,
+    playerXp: careResultWhole(row.playerXp) ?? 0,
+    playerLevel: Math.max(1, careResultWhole(row.playerLevel) ?? 1),
+  };
+}
+
+/** True when the snapshot has something to show. Zeros are not a reward. */
+export function careActivityResultHasVisibleReward(
+  result: EconomyV3CareActivityResult | null | undefined,
+): boolean {
+  if (!result) return false;
+  if (result.xp > 0) return true;
+  if (result.income.base > 0 || result.income.bonus > 0 || result.income.total > 0) {
+    return true;
+  }
+  if (result.treeGrowthAwarded > 0) return true;
+  const bags = [result.stored, result.discarded, result.produced];
+  for (const bag of bags) {
+    if (bag.apples > 0 || bag.juice > 0 || bag.gears > 0) return true;
+  }
+  if (
+    result.progress.apple > 0 ||
+    result.progress.gear > 0 ||
+    result.progress.juice > 0
+  ) {
+    return true;
+  }
+  return false;
 }
 
 /**
@@ -356,6 +644,135 @@ export function shouldRenderV3SunAsShovel(
   return shouldRenderV3ActivityAsShovel("sun", v3Roots, true);
 }
 
+/**
+ * Care cycle whose tutorial sun reward was already applied.
+ * The live «Уход» auto-press must not claim it again after the lesson.
+ */
+export const TUTORIAL_SETTLED_CARE_CYCLE_KEY =
+  "rostok.v3.tutorialSettledCareCycle";
+
+export function rememberTutorialSettledCareCycle(
+  startedAt: string | null,
+): string {
+  const token = startedAt && startedAt.length > 0 ? startedAt : "tutorial-ready";
+  try {
+    if (typeof localStorage !== "undefined") {
+      localStorage.setItem(TUTORIAL_SETTLED_CARE_CYCLE_KEY, token);
+    }
+  } catch {
+    /* private mode */
+  }
+  return token;
+}
+
+export function readTutorialSettledCareCycle(): string | null {
+  try {
+    if (typeof localStorage === "undefined") return null;
+    const raw = localStorage.getItem(TUTORIAL_SETTLED_CARE_CYCLE_KEY);
+    return raw && raw.length > 0 ? raw : null;
+  } catch {
+    return null;
+  }
+}
+
+export function isTutorialSettledCareCycle(
+  startedAt: string | null | undefined,
+  settled: string | null | undefined,
+): boolean {
+  if (settled == null || settled === "") return false;
+  if (settled === "tutorial-ready") return startedAt == null || startedAt === "";
+  return (startedAt ?? "") === settled;
+}
+
+/**
+ * Identity of the «Уход» control. Root polls must not change this key,
+ * or the 60s auto-press never fires. The lesson sun is not armed.
+ */
+export function resolveCareShovelAutoPressKey(input: {
+  showLegacyShovel: boolean;
+  useV3: boolean;
+  tutorialDone: boolean;
+  v3Roots: EconomyV3RootsState | null | undefined;
+  metelkaShovel: boolean;
+  /** Cycle already paid in the lesson. Empty means no such cycle. */
+  tutorialSettledCycleStartedAt?: string | null;
+}): string {
+  if (input.showLegacyShovel) return "legacy";
+  if (!input.useV3) return "";
+  if (shouldRenderV3SunAsShovel(input.v3Roots)) {
+    // The lesson already paid this sun. Arming here lets the 60s press
+    // land after the lesson and claim the live cycle a second time.
+    if (input.tutorialDone !== true) return "";
+    const cycle = input.v3Roots?.careCycle;
+    if (
+      isTutorialSettledCareCycle(
+        cycle?.startedAt,
+        input.tutorialSettledCycleStartedAt,
+      )
+    ) {
+      return "";
+    }
+    return `sun:${cycle?.status ?? ""}:${cycle?.finishedAt ?? ""}:${cycle?.claim?.claimed === true ? 1 : 0}`;
+  }
+  const session = input.v3Roots?.careSession;
+  if (
+    shouldRenderV3ActivityAsShovel("water", input.v3Roots, input.tutorialDone) ||
+    shouldRenderV3ActivityAsShovel(
+      "fertilizer",
+      input.v3Roots,
+      input.tutorialDone,
+    )
+  ) {
+    return `ack:${session?.activity ?? ""}:${session?.finishedAt ?? ""}`;
+  }
+  if (input.metelkaShovel) return "metelka";
+  return "";
+}
+
+export type CareShovelAutoPressClock = {
+  key: string;
+  armedAtMs: number | null;
+  fired: boolean;
+};
+
+export const IDLE_CARE_SHOVEL_AUTO_PRESS: CareShovelAutoPressClock = {
+  key: "",
+  armedAtMs: null,
+  fired: false,
+};
+
+/**
+ * One tick of the auto-press clock. The same key keeps `armedAtMs`.
+ * A new key starts the wait over. Fire once, then stay quiet.
+ */
+export function stepCareShovelAutoPress(input: {
+  clock: CareShovelAutoPressClock;
+  key: string;
+  nowMs: number;
+  delayMs?: number;
+}): { clock: CareShovelAutoPressClock; fire: boolean } {
+  const delay = input.delayMs ?? CARE_SHOVEL_AUTO_PRESS_MS;
+  if (!input.key) {
+    return { clock: IDLE_CARE_SHOVEL_AUTO_PRESS, fire: false };
+  }
+  if (input.key !== input.clock.key || input.clock.armedAtMs == null) {
+    return {
+      clock: { key: input.key, armedAtMs: input.nowMs, fired: false },
+      fire: false,
+    };
+  }
+  if (input.clock.fired) {
+    return { clock: input.clock, fire: false };
+  }
+  if (input.nowMs - input.clock.armedAtMs >= delay) {
+    return {
+      clock: { ...input.clock, fired: true },
+      fire: true,
+    };
+  }
+  return { clock: input.clock, fire: false };
+}
+
 /** Reward preview after finish-cycle (status finished, not yet claimed). */
 export function shouldShowV3RewardPreview(
   v3Roots: EconomyV3RootsState | null | undefined,
@@ -364,6 +781,53 @@ export function shouldShowV3RewardPreview(
   if (!cycle || cycle.status !== "finished") return false;
   if (cycle.claim?.claimed) return false;
   return cycle.rewardPreview?.available === true;
+}
+
+/**
+ * Stable id of one Care cycle result. XP is not an id: a repeat claim
+ * returns the stored award (for example 100) without paying it again.
+ */
+export function careCycleRewardQueueKey(
+  cycle:
+    | {
+        startedAt?: string | null;
+        finishedAt?: string | null;
+        completedAt?: string | null;
+      }
+    | null
+    | undefined,
+): string {
+  const started =
+    typeof cycle?.startedAt === "string" ? cycle.startedAt.trim() : "";
+  if (started) return `cycle:${started}`;
+  const finished =
+    typeof cycle?.finishedAt === "string" ? cycle.finishedAt.trim() : "";
+  if (finished) return `cycle-finished:${finished}`;
+  const completed =
+    typeof cycle?.completedAt === "string" ? cycle.completedAt.trim() : "";
+  if (completed) return `cycle-completed:${completed}`;
+  return "";
+}
+
+/**
+ * Whether this claim-cycle body is a new award.
+ * `alreadyClaimed` keeps the stored xp / growth / apples in the body and
+ * must not start the spectacle. A failed call (409) is not a claim.
+ * The same cycle key is queued at most once, even if two paths both
+ * receive a fresh body.
+ */
+export function shouldEnqueueCareCycleReward(input: {
+  claimed: boolean;
+  alreadyClaimed: boolean;
+  cycleKey: string;
+  seenCycleKeys: ReadonlySet<string>;
+}): boolean {
+  if (input.claimed !== true) return false;
+  if (input.alreadyClaimed === true) return false;
+  if (input.cycleKey !== "" && input.seenCycleKeys.has(input.cycleKey)) {
+    return false;
+  }
+  return true;
 }
 
 /** After claim: acknowledge-cycle should run (no re-claim). */
@@ -619,6 +1083,25 @@ export function applesFromV3CareScores(
 }
 
 /**
+ * Progress points to print as `+22%` when the sun claim stored no whole apple.
+ * A stored apple uses the whole count instead, so this returns 0.
+ */
+export function appleFractionalAwardPoints(input: {
+  progressBefore: unknown;
+  progressAfter: unknown;
+  wholeApples: unknown;
+}): number {
+  const whole = Math.max(0, Math.floor(Number(input.wholeApples) || 0));
+  if (whole > 0) return 0;
+  const before = Number(input.progressBefore);
+  const after = Number(input.progressAfter);
+  if (!Number.isFinite(before) || !Number.isFinite(after)) return 0;
+  const delta = after - before;
+  if (delta <= 1e-6) return 0;
+  return delta;
+}
+
+/**
  * Tree sprites for this sun claim.
  * Whole apples → that many tokens. Leftover-only (bar moved, 0 whole) → 1
  * presentation apple so the wave is not coin-only. Sky fill waits for the
@@ -635,6 +1118,34 @@ export function resolveCareAppleSpriteCount(input: {
   const after = Number(input.progressAfter);
   if (!Number.isFinite(before) || !Number.isFinite(after)) return 0;
   return Math.abs(after - before) > 1e-6 ? 1 : 0;
+}
+
+/**
+ * Tokens for one sun result.
+ * Live play passes the progress from before the finish. Recovery has only the
+ * snapshot: skill 0 did not move the bar, a positive skill with a remainder
+ * and no whole apple did.
+ */
+export function sunCareSpriteCount(input: {
+  storedApples: unknown;
+  progressAfter: unknown;
+  progressBefore?: unknown;
+  skill?: unknown;
+}): number {
+  const stored = Math.max(0, Math.floor(Number(input.storedApples) || 0));
+  const afterRaw = Number(input.progressAfter);
+  const after = Number.isFinite(afterRaw) ? afterRaw : 0;
+  const explicit = Number(input.progressBefore);
+  const before = Number.isFinite(explicit)
+    ? explicit
+    : Number(input.skill) > 0 && stored === 0 && after > 0
+      ? after - 1
+      : after;
+  return resolveCareAppleSpriteCount({
+    wholeApples: stored,
+    progressBefore: before,
+    progressAfter: after,
+  });
 }
 
 export type V3CareFinishCycleResponse = {

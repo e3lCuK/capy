@@ -27,18 +27,28 @@ const modalSrc = readFileSync(
   join(here, "../components/v2/FlaskIncomeHelpModal.tsx"),
   "utf8",
 );
+const guideSrc = readFileSync(
+  join(here, "../components/v2/FieldGuideModal.tsx"),
+  "utf8",
+);
 const helpSrc = readFileSync(join(here, "flaskIncomeHelp.ts"), "utf8");
 const cssSrc = readFileSync(join(here, "../bank.css"), "utf8");
 
 describe("flask income help modal", () => {
-  it("wires upper flask hit → help modal after tutorial", () => {
-    expect(hourSrc).toContain('data-flask-help-hit="true"');
-    expect(hourSrc).toContain("onHelpClick");
-    expect(timerSrc).toContain("onHelpClick={onHelpClick}");
-    expect(pageSrc).toContain("setShowFlaskIncomeHelp(true)");
-    expect(pageSrc).toContain("FlaskIncomeHelpModal");
+  it("opens flask help from the left column, not the upper bulb", () => {
+    expect(hourSrc).not.toContain('data-flask-help-hit="true"');
+    expect(hourSrc).not.toContain("onHelpClick");
+    expect(timerSrc).not.toContain("onHelpClick={onHelpClick}");
+    expect(pageSrc).toContain('data-field-guide-btn="true"');
+    expect(pageSrc).toContain('aria-label="Справочник"');
+    expect(pageSrc).toContain("setShowFieldGuide(true)");
+    expect(pageSrc).toContain("FieldGuideModal");
     expect(pageSrc).toContain("resolveFlaskIncomeHelpTone");
-    expect(pageSrc).toContain("initialTab={flaskIncomeHelpTab}");
+    expect(pageSrc).toContain("flaskTab={resolveFlaskIncomeHelpTone");
+    expect(guideSrc).toContain("FlaskIncomeHelpModal");
+    expect(guideSrc).toContain('label: "Экономика"');
+    expect(pageSrc).not.toContain("onHelpClick=");
+    expect(pageSrc).not.toContain('data-field-flask-help-btn="true"');
   });
 
   it("opens the matching tab for red / gold / grey flask", () => {
@@ -54,14 +64,23 @@ describe("flask income help modal", () => {
   });
 
   it("explains red base wait, gold main income and grey excess backlog", () => {
-    expect(helpSrc).toContain("Красная колба");
-    expect(helpSrc).toContain("Базовое время");
-    expect(helpSrc).toContain("Золотая колба");
-    expect(helpSrc).toContain("Серая колба");
-    expect(helpSrc).toContain("Основной доход");
-    expect(helpSrc).toContain('tabLabel: "Красная"');
-    expect(helpSrc.indexOf("Красная колба")).toBeLessThan(
-      helpSrc.indexOf("Золотая колба"),
+    expect(helpSrc).toContain('title: "Без капитала"');
+    expect(helpSrc).toContain("Базовая скорость");
+    expect(helpSrc).toContain('title: "С капиталом"');
+    expect(helpSrc).toContain('title: "Избыток"');
+    expect(helpSrc).toContain("Ускоренное производство");
+    expect(helpSrc).toContain("ускоряет накопление энергии");
+    expect(helpSrc).toContain("Производство работает с быстрее.");
+    expect(helpSrc).toContain("базовое время");
+    expect(helpSrc).toContain("сократить накопления энергии и ускорить производство");
+    expect(helpSrc).toContain("игровом объекте");
+    expect(helpSrc).toContain("приносят меньше дохода");
+    expect(helpSrc).toContain("Соберите избыток Метёлкой.");
+    expect(helpSrc).toContain('tabLabel: "Без капитала"');
+    expect(helpSrc).toContain('tabLabel: "С капиталом"');
+    expect(helpSrc).toContain('tabLabel: "Избыток"');
+    expect(helpSrc.indexOf('title: "Без капитала"')).toBeLessThan(
+      helpSrc.indexOf('title: "С капиталом"'),
     );
     expect(modalSrc).toContain("Время на 1 игровую секунду");
     expect(modalSrc).toContain("flask-help-head");
@@ -85,8 +104,14 @@ describe("flask income help modal", () => {
     const t6Wait = formatFlaskWaitLabel(wallSecondsToFormVisibleT(6));
     expect(grey.find((r) => r.label === "6 с")?.wait).toBe(t6Wait);
     const gold = goldFlaskIntervalRows();
+    expect(gold.map((r) => r.label)).toEqual([
+      "0 ₽",
+      "1 тыс.",
+      "10 тыс.",
+      "100 тыс.",
+      "1 млн",
+    ]);
     expect(gold.some((r) => r.wait === "12 мин")).toBe(true);
-    expect(gold.some((r) => r.label === "100 тыс.")).toBe(true);
   });
 
   it("initialTab selects the matching panel", () => {
@@ -98,13 +123,16 @@ describe("flask income help modal", () => {
     );
     expect(greyHtml).toContain('data-flask-help-tab="grey"');
     expect(greyHtml).toContain('id="flask-help-tab-grey"');
+    expect(greyHtml).toContain("Производство");
+    expect(greyHtml).toContain("Избыток");
     expect(greyHtml).toMatch(
       /id="flask-help-tab-grey"[^>]*aria-selected="true"/,
     );
     expect(greyHtml).toMatch(
-      /id="flask-help-tab-red"[^>]*aria-selected="false"/,
+      /id="flask-help-tab-production"[^>]*aria-selected="false"/,
     );
-    expect(greyHtml).toContain("Метелкой");
+    expect(greyHtml).not.toContain('id="flask-help-tab-red"');
+    expect(greyHtml).toContain("Метёлкой");
 
     const redHtml = renderToStaticMarkup(
       createElement(FlaskIncomeHelpModal, {
@@ -114,8 +142,16 @@ describe("flask income help modal", () => {
     );
     expect(redHtml).toContain('data-flask-help-tab="red"');
     expect(redHtml).toContain("60 мин");
+    expect(redHtml).toContain("Без капитала");
+    expect(redHtml).toContain("С капиталом");
+    expect(redHtml).toMatch(
+      /id="flask-help-tab-production"[^>]*aria-selected="true"/,
+    );
     expect(redHtml).toMatch(
       /id="flask-help-tab-red"[^>]*aria-selected="true"/,
+    );
+    expect(redHtml).toMatch(
+      /id="flask-help-tab-gold"[^>]*aria-selected="false"/,
     );
   });
 
@@ -124,7 +160,7 @@ describe("flask income help modal", () => {
     expect(modalSrc).toContain("flask-help-panel--inactive");
     expect(modalSrc).toContain("aria-hidden=");
     expect(modalSrc).not.toMatch(/^\s*hidden=\{/m);
-    expect(cssSrc).toMatch(/\.flask-help-tabs\s*\{[^}]*grid-template-columns:\s*1fr 1fr 1fr/s);
+    expect(cssSrc).toMatch(/\.flask-help-tabs\s*\{[^}]*grid-template-columns:\s*1fr 1fr;/s);
     expect(cssSrc).toMatch(
       /\.flask-help-panel--inactive\s*\{[^}]*display:\s*none/s,
     );

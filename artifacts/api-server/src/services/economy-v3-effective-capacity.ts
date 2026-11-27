@@ -4,7 +4,9 @@
  * basePresetSeconds     = persisted v3_daily_cap_seconds (5…25)
  * currentVisitDay       = 1-based visit day for bonus (see resolveV3CurrentVisitDay)
  * dailyBonusSeconds     = min(5, currentVisitDay)  → day1=+1 … day5+=+5
- * effectivePresetSeconds = base + bonus (max 30)
+ * effectivePresetSeconds = min(25, 20 + visitBonusSeconds)
+ * Each root+reserve pool uses that capacity. A raised daily cap does not
+ * add a second bonus on top. Seconds above the pool move to excess.
  *
  * Shared pool per activity (Water / Sun / Fertilizer):
  *   rootSeconds + matching reserveSeconds ≤ effectivePresetSeconds
@@ -21,8 +23,35 @@ export const V3_BASE_PRESET_MIN = 5;
 export const V3_BASE_PRESET_MAX = 25;
 export const V3_BASE_PRESET_DEFAULT = 20;
 export const V3_VISIT_BONUS_MAX = 5;
-/** Absolute max root/reserve storage: base 25 + visit bonus 5. */
-export const V3_EFFECTIVE_CAPACITY_MAX = V3_BASE_PRESET_MAX + V3_VISIT_BONUS_MAX;
+/**
+ * Longest single Care activity, including the visit bonus.
+ */
+export const V3_ACTIVITY_DURATION_MAX = V3_BASE_PRESET_MAX;
+/**
+ * One root + matching reserve. 20s with no visit bonus, +1…+5 up to 25s.
+ * A persisted daily cap above 20 does not raise this ceiling.
+ */
+export const V3_EFFECTIVE_CAPACITY_MAX =
+  V3_BASE_PRESET_DEFAULT + V3_VISIT_BONUS_MAX;
+/**
+ * Tutorial warehouse accelerator fills one full cell row (5×5).
+ * It is not a change to T(K) or the stored daily preset.
+ */
+export const V3_TUTORIAL_WAREHOUSE_BOOST_SECONDS = 25;
+
+/** Ceiling used so a tutorial cell-row grant is not trimmed back to the daily preset. */
+export function tutorialFertilizerStorageCapacity(
+  effectivePresetSeconds: number,
+): number {
+  const effective = Math.min(
+    V3_EFFECTIVE_CAPACITY_MAX,
+    Math.max(0, Math.floor(Number(effectivePresetSeconds) || 0)),
+  );
+  return Math.min(
+    V3_EFFECTIVE_CAPACITY_MAX,
+    Math.max(effective, V3_TUTORIAL_WAREHOUSE_BOOST_SECONDS),
+  );
+}
 
 export type V3EffectiveCapacityBreakdown = {
   basePresetSeconds: number;
@@ -81,20 +110,30 @@ export function computeV3VisitBonusSeconds(streakDays: unknown): number {
   return Math.min(V3_VISIT_BONUS_MAX, day);
 }
 
+function visitBonusFromInput(input: {
+  visitBonusSeconds?: unknown;
+  streakDays?: unknown;
+}): number {
+  if (input.visitBonusSeconds != null) {
+    return Math.min(
+      V3_VISIT_BONUS_MAX,
+      Math.max(0, floorNonNeg(input.visitBonusSeconds)),
+    );
+  }
+  return computeV3VisitBonusSeconds(input.streakDays);
+}
+
+/** Storage of one accumulator: min(25, 20 + visit bonus). */
 export function computeV3EffectivePresetSeconds(input: {
   basePresetSeconds: unknown;
   visitBonusSeconds?: unknown;
   streakDays?: unknown;
 }): number {
-  const base = normalizeV3BasePresetSeconds(input.basePresetSeconds);
-  const bonus =
-    input.visitBonusSeconds != null
-      ? Math.min(
-          V3_VISIT_BONUS_MAX,
-          Math.max(0, floorNonNeg(input.visitBonusSeconds)),
-        )
-      : computeV3VisitBonusSeconds(input.streakDays);
-  return Math.min(V3_EFFECTIVE_CAPACITY_MAX, base + bonus);
+  const bonus = visitBonusFromInput(input);
+  return Math.min(
+    V3_EFFECTIVE_CAPACITY_MAX,
+    V3_BASE_PRESET_DEFAULT + bonus,
+  );
 }
 
 export function buildV3EffectiveCapacityBreakdown(input: {
@@ -106,22 +145,16 @@ export function buildV3EffectiveCapacityBreakdown(input: {
     input.basePresetSeconds,
   );
   const currentVisitDay = resolveV3CurrentVisitDay(input.streakDays);
-  const activeDailyBonusSeconds =
-    input.visitBonusSeconds != null
-      ? Math.min(
-          V3_VISIT_BONUS_MAX,
-          Math.max(0, floorNonNeg(input.visitBonusSeconds)),
-        )
-      : computeV3VisitBonusSeconds(input.streakDays);
+  const activeDailyBonusSeconds = visitBonusFromInput(input);
 
   return {
     basePresetSeconds,
     currentVisitDay,
     activeDailyBonusSeconds,
-    effectivePresetSeconds: Math.min(
-      V3_EFFECTIVE_CAPACITY_MAX,
-      basePresetSeconds + activeDailyBonusSeconds,
-    ),
+    effectivePresetSeconds: computeV3EffectivePresetSeconds({
+      basePresetSeconds,
+      visitBonusSeconds: activeDailyBonusSeconds,
+    }),
   };
 }
 

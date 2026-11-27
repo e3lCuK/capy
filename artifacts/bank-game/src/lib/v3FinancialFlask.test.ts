@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { secondsPerGameSecondForCapital } from "./metelkaDebugRewardPreview";
 import {
   remainingMsInFinancialCycle,
   resolveV3FinancialCycleSeconds,
@@ -119,6 +120,8 @@ describe("v3FinancialFlask — grey flask countdown from financial phase", () =>
         cycleDurationSeconds: null,
         capital: 100_000,
       }),
-    ).toBe(720);
+    ).toBe(secondsPerGameSecondForCapital(100_000));
+    expect(secondsPerGameSecondForCapital(10_000)).toBe(720);
+    expect(secondsPerGameSecondForCapital(100_000)).toBeCloseTo(541.34, 1);
   });
 });

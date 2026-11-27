@@ -3,6 +3,9 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import {
   applyFarmCapitalAssign,
+  applyTutorialSafeJuiceAssign,
+  applyTutorialSafeTreeAssign,
+  applyTutorialSafeWarehouseAssign,
   applyObjectIncomeToFarmCapital,
   applyTreeBalanceToFarmCapital,
   applyVaultIncomeToFarmCapital,
@@ -111,6 +114,76 @@ describe("farmCapital", () => {
     expect(all.tree).toBe(0);
   });
 
+  it("tutorial slider moves capital only between the safe and the warehouse", () => {
+    const start = {
+      safe: 100_000,
+      tree: 0,
+      storage: 0,
+      juice: 0,
+      cleaner: 0,
+    };
+    const moved = applyTutorialSafeWarehouseAssign(start, "safe", 40_000);
+    expect(moved).toMatchObject({
+      safe: 40_000,
+      tree: 0,
+      storage: 60_000,
+      juice: 0,
+      cleaner: 0,
+      total: 100_000,
+    });
+    const ontoWarehouse = applyTutorialSafeWarehouseAssign(start, "storage", 100_000);
+    expect(ontoWarehouse.safe).toBe(0);
+    expect(ontoWarehouse.storage).toBe(100_000);
+    expect(ontoWarehouse.tree).toBe(0);
+  });
+
+  it("tutorial slider moves capital only between the safe and the apple tree", () => {
+    const start = {
+      safe: 40_000,
+      tree: 0,
+      storage: 60_000,
+      juice: 0,
+      cleaner: 0,
+    };
+    const moved = applyTutorialSafeTreeAssign(start, "tree", 40_000);
+    expect(moved).toMatchObject({
+      safe: 0,
+      tree: 40_000,
+      storage: 60_000,
+      juice: 0,
+      cleaner: 0,
+      total: 100_000,
+    });
+    const partial = applyTutorialSafeTreeAssign(start, "safe", 10_000);
+    expect(partial.safe).toBe(10_000);
+    expect(partial.tree).toBe(30_000);
+    expect(partial.storage).toBe(60_000);
+  });
+
+  it("tutorial slider moves capital only between the safe and the factory", () => {
+    const start = {
+      safe: 40_000,
+      tree: 20_000,
+      storage: 40_000,
+      juice: 0,
+      cleaner: 0,
+    };
+    const moved = applyTutorialSafeJuiceAssign(start, "juice", 100_000);
+    expect(moved).toMatchObject({
+      safe: 0,
+      tree: 20_000,
+      storage: 40_000,
+      juice: 40_000,
+      cleaner: 0,
+      total: 100_000,
+    });
+    const partial = applyTutorialSafeJuiceAssign(start, "safe", 10_000);
+    expect(partial.safe).toBe(10_000);
+    expect(partial.juice).toBe(30_000);
+    expect(partial.tree).toBe(20_000);
+    expect(partial.storage).toBe(40_000);
+  });
+
   it("formats amounts and keeps дворище non-interactive", () => {
     expect(formatFarmCapitalAmount(100_000)).toMatch(/100.000 ₽/);
     expect(isFarmCapitalObjectInteractive("tree")).toBe(true);
@@ -174,15 +247,15 @@ describe("farmCapital", () => {
       fertilizer: 25_000,
     });
     expect(farmCapitalEnergyWaitSeconds("care", capital)).toBeCloseTo(
-      3600 / (1 + 4 * (40_000 / 100_000) ** 0.15),
+      3600 / (1 + 4 * (40_000 / 10_000) ** 0.15),
       5,
     );
     expect(farmCapitalEnergyWaitSeconds("warehouse", capital)).toBeCloseTo(
-      3600 / (1 + 4 * (25_000 / 100_000) ** 0.15),
+      3600 / (1 + 4 * (25_000 / 10_000) ** 0.15),
       5,
     );
     expect(farmCapitalEnergyWaitSeconds("factory", capital)).toBeCloseTo(
-      3600 / (1 + 4 * (30_000 / 100_000) ** 0.15),
+      3600 / (1 + 4 * (30_000 / 10_000) ** 0.15),
       5,
     );
     expect(
@@ -294,9 +367,9 @@ describe("farmCapital", () => {
     expect(pageSrc).toContain('enterFieldMode("vault")');
     expect(pageSrc).toContain("<FarmCapitalBoard");
     expect(pageSrc).toContain("assignFarmCapital");
-    expect(pageSrc).toContain("data-field-vault-btn");
-    expect(pageSrc).toContain("setShowVaultCapitalHelp(true)");
-    expect(pageSrc).toContain('viewMode !== "vault" ? (');
+    expect(pageSrc).toContain("data-field-guide-btn");
+    expect(pageSrc).toContain("setShowFieldGuide(true)");
+    expect(pageSrc).toContain('viewMode !== "vault" &&');
     expect(pageSrc).toContain('data-v3-capital-flask-host="true"');
     expect(pageSrc).toContain('data-v3-capital-chest-host="true"');
     expect(pageSrc).toContain("showSkyChest");
@@ -310,7 +383,10 @@ describe("farmCapital", () => {
     expect(boardSrc).toContain("farmCapitalSnapshotKey");
     expect(boardSrc).toContain("[committedKey]");
     expect(boardSrc).not.toContain("}, [capital]);");
-    expect(boardSrc).not.toContain("onPointerUp");
+    expect(boardSrc).toContain("onPointerDown");
+    expect(boardSrc).toContain("onPointerUp");
+    expect(boardSrc).toContain("onPointerCancel");
+    expect(boardSrc).toContain("sliderPointerDown.current = false");
     expect(labelsSrc).toContain('cleaner: "Дворище"');
     expect(boardSrc).not.toContain("DvorishcheIcon");
     expect(boardSrc).not.toContain("cleaner");
@@ -321,13 +397,14 @@ describe("farmCapital", () => {
     expect(boardSrc).toContain("farmCapitalDisplayedAmount");
     expect(boardSrc).not.toContain("Выберите объект и ползунком задайте сумму");
     expect(cssSrc).toMatch(
-      /\.farm-capital-row\s*\{[\s\S]*?grid-template-columns:\s*repeat\(4,\s*62px\)/,
+      /\.farm-capital-row\s*\{[\s\S]*?grid-template-columns:\s*repeat\(2,\s*minmax\(0,\s*1fr\)\)/,
     );
     expect(cssSrc).toMatch(
       /\.farm-capital-cell-amount\s*\{[\s\S]*?min-width:\s*9ch/,
     );
-    expect(cssSrc).toMatch(
-      /\.farm-capital-cell\s*\{[\s\S]*?width:\s*62px[\s\S]*?height:\s*54px/,
+    expect(cssSrc).not.toMatch(/grid-template-columns:\s*repeat\(4,\s*62px\)/);
+    expect(cssSrc).not.toMatch(
+      /\.farm-capital-cell\s*\{[\s\S]*?width:\s*62px/,
     );
     expect(cssSrc).not.toContain(".farm-capital-cell--idle");
     expect(boardSrc).not.toContain("grey ? null");

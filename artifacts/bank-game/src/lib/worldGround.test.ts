@@ -87,7 +87,7 @@ describe("WORLD ground raster — one 1920×1080 image", () => {
 
   it("stays under the iso grid and does not stretch with the viewport", () => {
     expect(cssSrc).toMatch(/\.world-ground\s*\{[^}]*z-index:\s*1/s);
-    expect(cssSrc).toMatch(/\.iso-grid-overlay\s*\{[^}]*z-index:\s*28/s);
+    expect(cssSrc).toMatch(/\.iso-grid-overlay\s*\{[^}]*z-index:\s*88/s);
     expect(cssSrc).not.toMatch(/\.world-ground\s*\{[^}]*width:\s*100%/s);
     expect(cssSrc).not.toMatch(/\.world-ground\s*\{[^}]*height:\s*100%/s);
     expect(cssSrc).not.toMatch(/\.world-ground\s*\{[^}]*inset:\s*0/s);

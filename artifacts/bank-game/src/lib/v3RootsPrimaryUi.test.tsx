@@ -156,10 +156,14 @@ describe("Economy v3 primary roots UI (8C)", () => {
     // v3 roots mount in underground stack; v2 RootEnergyLayer only when !useV3RootsUi
     expect(pageSrc).toContain("!useV3RootsUi &&");
     const v3AnchorIdx = pageSrc.indexOf('data-v3-roots-primary="true"');
-    const treeWrapIdx = pageSrc.indexOf("game-tree-wrap");
+    const treeWrapIdx = pageSrc.indexOf("game-tree-wrap--no-sprout");
+    const worldIdx = pageSrc.indexOf('data-field-world="true"');
+    const hudIdx = pageSrc.indexOf('data-field-hud="true"');
     expect(v3AnchorIdx).toBeGreaterThan(-1);
     expect(treeWrapIdx).toBeGreaterThan(-1);
-    expect(v3AnchorIdx).toBeLessThan(treeWrapIdx);
+    expect(treeWrapIdx).toBeGreaterThan(worldIdx);
+    expect(treeWrapIdx).toBeLessThan(hudIdx);
+    expect(v3AnchorIdx).toBeGreaterThan(hudIdx);
     const legacyBlock = pageSrc.slice(
       pageSrc.indexOf("8G: exclusive roots"),
       pageSrc.indexOf("8G: exclusive roots") + 2000,
@@ -357,9 +361,10 @@ describe("Economy v3 primary roots UI (8C)", () => {
       /SHOW_ECONOMY_V3_ROOTS_PREVIEW\s*&&\s*\([\s\S]{0,80}EconomyV3RootSystem/,
     );
     expect(shouldUseV3ActivityCardUi(false, sampleV3())).toBe(true);
-    if (localPanel) {
-      expect(localPanel).toContain('data-v3-debug="roots-readout"');
-    }
+  });
+
+  it.skipIf(!localPanel)("local debug panel keeps the v3 roots readout", () => {
+    expect(localPanel).toContain('data-v3-debug="roots-readout"');
   });
 
   it("preview chrome removed; Care/Metelka stay below roots in layout", () => {

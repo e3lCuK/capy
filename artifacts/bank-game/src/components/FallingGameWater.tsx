@@ -1,14 +1,10 @@
 import { useEffect, useRef, useCallback, useState } from "react";
-import { Droplets, Sun } from "lucide-react";
-import GameTimer from "./GameTimer";
-import FertilizerIcon from "./FertilizerIcon";
 import {
   buildWaterV1LegacyPreset,
   type WaterPreset,
 } from "@/lib/gamePresets/waterPresets";
 import { V3_ACTIVITY_ACCENT_COLORS } from "@/lib/v3ActivityColors";
 import {
-  minigameResultLabel,
   minigameSkillPercent,
   WATER_BAR_H,
   WATER_BAR_Y,
@@ -17,6 +13,9 @@ import {
   WATER_GAME_H,
   waterCanSpawnAt,
 } from "@/lib/minigameSkill";
+import juiceDropArtUrl from "@/assets/activity-juice-drop.png";
+import juiceHourglassArtUrl from "@/assets/warehouse-hourglass-red.png";
+import juiceBarArtUrl from "@/assets/activity-juice-bar.png";
 
 export type GameType = "water" | "sun" | "fertilizer";
 
@@ -64,33 +63,11 @@ const CONFIGS = {
   },
 } as const;
 
-function ScoreIcon({ type, size }: { type: GameType; size: number }) {
-  if (type === "water") {
-    return (
-      <Droplets
-        size={size}
-        strokeWidth={2.25}
-        color={V3_ACTIVITY_ACCENT_COLORS.water}
-      />
-    );
-  }
-  if (type === "sun") {
-    return (
-      <Sun
-        size={size}
-        strokeWidth={2.25}
-        color={V3_ACTIVITY_ACCENT_COLORS.sun}
-      />
-    );
-  }
-  return (
-    <FertilizerIcon
-      size={size}
-      filled={false}
-      color={V3_ACTIVITY_ACCENT_COLORS.fertilizer}
-    />
-  );
-}
+const JUICE_RED = "#e4232b";
+const JUICE_FIELD = "#efe6d4";
+const JUICE_TRACK = "#f0d4d2";
+const DROP_DRAW = 36;
+const JUICE_HIT_R = 16;
 
 const DROP_R      = WATER_DROP_R;
 const BAR_W       = 88;
@@ -146,14 +123,20 @@ export default function FallingGameWater({
     Math.max(BAR_W / 2, Math.min(W - BAR_W / 2, x));
 
   const onMouseMove = useCallback((e: React.MouseEvent<HTMLCanvasElement>) => {
-    const rect = canvasRef.current?.getBoundingClientRect();
-    if (rect) barX.current = clampBar(e.clientX - rect.left);
+    const canvas = canvasRef.current;
+    const rect = canvas?.getBoundingClientRect();
+    if (!rect || !canvas || rect.width <= 0) return;
+    const sx = canvas.width / rect.width;
+    barX.current = clampBar((e.clientX - rect.left) * sx);
   }, []);
 
   const onTouchMove = useCallback((e: TouchEvent) => {
     e.preventDefault();
-    const rect = canvasRef.current?.getBoundingClientRect();
-    if (rect) barX.current = clampBar(e.touches[0].clientX - rect.left);
+    const canvas = canvasRef.current;
+    const rect = canvas?.getBoundingClientRect();
+    if (!rect || !canvas || rect.width <= 0) return;
+    const sx = canvas.width / rect.width;
+    barX.current = clampBar((e.touches[0].clientX - rect.left) * sx);
   }, []);
 
   useEffect(() => {
@@ -167,6 +150,11 @@ export default function FallingGameWater({
     const ctx: CanvasRenderingContext2D = ctxEl;
 
     const cfg = CONFIGS[type];
+    const dropImg = new Image();
+    dropImg.src = juiceDropArtUrl;
+    const barImg = new Image();
+    barImg.src = juiceBarArtUrl;
+    canvas.addEventListener("touchstart", onTouchMove, { passive: false });
     canvas.addEventListener("touchmove", onTouchMove, { passive: false });
     canvas.style.cursor = "none";
 
@@ -234,9 +222,11 @@ export default function FallingGameWater({
       for (const d of activeDrops) {
         if (!d.active) continue;
         d.y += DROP_SPEED * dt;
-        if (!d.caught && d.y + DROP_R >= BAR_Y - BAR_H && d.y - DROP_R <= BAR_Y + BAR_H) {
+        const hitR = type === "water" ? JUICE_HIT_R : DROP_R;
+        const barHitH = type === "water" ? 16 : BAR_H;
+        if (!d.caught && d.y + hitR >= BAR_Y - barHitH && d.y - hitR <= BAR_Y + barHitH) {
           const bx = barX.current;
-          if (d.x >= bx - BAR_W / 2 - DROP_R && d.x <= bx + BAR_W / 2 + DROP_R) {
+          if (d.x >= bx - BAR_W / 2 - hitR && d.x <= bx + BAR_W / 2 + hitR) {
             d.caught = true;
             d.active = false;
             catches++;
@@ -247,12 +237,23 @@ export default function FallingGameWater({
         if (d.y - DROP_R > H) { d.active = false; }
       }
 
+      ctx.setTransform(1, 0, 0, W / H, 0, 0);
       ctx.clearRect(0, 0, W, H);
-      ctx.fillStyle = cfg.bg;
+      ctx.fillStyle = type === "water" ? JUICE_FIELD : cfg.bg;
       ctx.fillRect(0, 0, W, H);
 
       for (const d of activeDrops) {
         if (!d.active) continue;
+        if (type === "water" && dropImg.complete && dropImg.naturalWidth > 0) {
+          ctx.drawImage(
+            dropImg,
+            d.x - DROP_DRAW / 2,
+            d.y - DROP_DRAW / 2,
+            DROP_DRAW,
+            DROP_DRAW,
+          );
+          continue;
+        }
         ctx.beginPath();
         ctx.arc(d.x + 2, d.y + 2, DROP_R, 0, Math.PI * 2);
         ctx.fillStyle = cfg.dropShadow;
@@ -268,18 +269,16 @@ export default function FallingGameWater({
       }
 
       const bx = barX.current;
-      ctx.shadowColor   = "rgba(0,0,0,0.18)";
-      ctx.shadowBlur    = 4;
-      ctx.shadowOffsetY = 2;
-      drawRoundedRect(bx - BAR_W / 2, BAR_Y - BAR_H / 2, BAR_W, BAR_H, BAR_H / 2);
-      ctx.fillStyle = cfg.barColor;
-      ctx.fill();
-      ctx.shadowColor   = "transparent";
-      ctx.shadowBlur    = 0;
-      ctx.shadowOffsetY = 0;
-      drawRoundedRect(bx - BAR_W / 2 + 6, BAR_Y - BAR_H / 2 + 2, BAR_W - 12, 3, 2);
-      ctx.fillStyle = "rgba(255,255,255,0.35)";
-      ctx.fill();
+      if (type === "water" && barImg.complete && barImg.naturalWidth > 0) {
+        const drawW = BAR_W;
+        const drawH = drawW * (barImg.naturalHeight / barImg.naturalWidth);
+        ctx.drawImage(barImg, bx - drawW / 2, BAR_Y - drawH / 2, drawW, drawH);
+      } else {
+        const barDrawH = type === "water" ? 16 : BAR_H;
+        drawRoundedRect(bx - BAR_W / 2, BAR_Y - barDrawH / 2, BAR_W, barDrawH, barDrawH / 2);
+        ctx.fillStyle = type === "water" ? JUICE_RED : cfg.barColor;
+        ctx.fill();
+      }
 
       rafId = requestAnimationFrame(frame);
     }
@@ -288,51 +287,64 @@ export default function FallingGameWater({
 
     return () => {
       cancelAnimationFrame(rafId);
+      canvas.removeEventListener("touchstart", onTouchMove);
       canvas.removeEventListener("touchmove", onTouchMove);
       canvas.style.cursor = "default";
     };
   }, [type, totalMs, totalDrops, spawnIntervalMs, uncappedSpawns, activePreset.id]);
 
-  const cfg = CONFIGS[type];
+  const secs = Math.ceil(timerMs / 1000);
+  const pct = Math.max(0, (timerMs / totalMs) * 100);
 
   return (
-    <div className="mini-game-card" style={{ background: cfg.bg, border: cfg.border }}>
-      <div className="mini-game-top-bar">
+    <div className="mini-game-card mini-game-card--juice" data-juice-activity="true">
+      <div className="juice-activity-banner">
+        <h2 className="juice-activity-banner-title">Приготовление сока</h2>
         <button
-          className="mini-game-force-close"
-          style={{ color: cfg.timerColor }}
-          onClick={() => result ? onComplete(result.skillScore, result.catches) : forceFinishRef.current()}
-        >✕</button>
+          type="button"
+          className="juice-activity-close"
+          aria-label="Закрыть"
+          onClick={() =>
+            result
+              ? onComplete(result.skillScore, result.catches)
+              : forceFinishRef.current()
+          }
+        />
       </div>
-      <div className="mini-game-header">
-        <GameTimer timeLeftMs={timerMs} totalMs={totalMs} color={cfg.timerColor} trackColor={cfg.timerBg} />
-        <div className="mini-game-counter">
-          <ScoreIcon type={type} size={20} />
-          <span className="mini-game-counter-val">{catchCount}</span>
+      <div className="juice-activity-sheet">
+        <div className="juice-activity-hud">
+          <img className="juice-activity-hourglass" src={juiceHourglassArtUrl} alt="" draggable={false} />
+          <span className="juice-activity-time">{secs}с</span>
+          <div className="juice-activity-track" style={{ background: JUICE_TRACK }}>
+            <div className="juice-activity-fill" style={{ width: `${pct}%`, background: JUICE_RED }} />
+          </div>
+          <div className="juice-activity-score">
+            <img src={juiceDropArtUrl} alt="" draggable={false} />
+            <span>{catchCount}</span>
+          </div>
         </div>
-      </div>
-      <div className="game-content">
         <canvas
           ref={canvasRef}
           width={W}
-          height={H}
+          height={W}
+          className="juice-activity-field"
           onMouseMove={onMouseMove}
-          style={{ display: "block", touchAction: "none", userSelect: "none" }}
         />
       </div>
+      <img className="juice-activity-banner-art" src={juiceDropArtUrl} alt="" draggable={false} />
+
       {result && (
         <div
           className="mini-game-result"
-          style={{ background: cfg.bg }}
+          style={{ background: "#f7f1e4" }}
           onClick={() => onComplete(result.skillScore, result.catches)}
         >
           <span className="mini-game-result-emoji" aria-hidden="true">
-            <ScoreIcon type={type} size={42} />
+            <img src={juiceDropArtUrl} alt="" width={56} height={56} draggable={false} />
           </span>
-          <p className="mini-game-result-count" style={{ color: cfg.resultColor }}>
+          <p className="mini-game-result-count" style={{ color: JUICE_RED }}>
             Поймано: {result.catches}
           </p>
-          <p className="mini-game-result-label">{minigameResultLabel(result.catches, result.spawned)}</p>
         </div>
       )}
     </div>

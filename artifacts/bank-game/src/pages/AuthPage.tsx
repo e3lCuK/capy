@@ -1,7 +1,7 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useLayoutEffect, useRef } from "react";
 import { useAuth } from "@/lib/auth";
 import { api } from "@/lib/api";
-import RostokTreeIcon from "@/components/RostokTreeIcon";
+import vaultFieldArtUrl from "@/assets/vault-field.png";
 
 type Mode = "login" | "register" | "forgot" | "reset";
 
@@ -13,9 +13,10 @@ function getTokenFromUrl(): string | null {
 interface AuthPageProps {
   initialMode?: "login" | "register";
   onBack?: () => void;
+  onScreenChange?: (mode: "login" | "register") => void;
 }
 
-export default function AuthPage({ initialMode, onBack }: AuthPageProps = {}) {
+export default function AuthPage({ initialMode, onBack, onScreenChange }: AuthPageProps = {}) {
   const { login, register } = useAuth();
   const [mode, setMode] = useState<Mode>(() => getTokenFromUrl() ? "reset" : (initialMode ?? "login"));
   const [username, setUsername] = useState("");
@@ -29,15 +30,65 @@ export default function AuthPage({ initialMode, onBack }: AuthPageProps = {}) {
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
   const [busy, setBusy] = useState(false);
+  const pageRef = useRef<HTMLDivElement>(null);
+  const registerHeightRef = useRef(0);
 
   useEffect(() => {
     if (resetToken) setMode("reset");
   }, [resetToken]);
 
+  useEffect(() => {
+    if (resetToken) return;
+    if (initialMode === "login" || initialMode === "register") setMode(initialMode);
+  }, [initialMode, resetToken]);
+
+  useLayoutEffect(() => {
+    const page = pageRef.current;
+    if (!page) return;
+    const card = page.querySelector<HTMLElement>(".auth-card");
+    if (!card) return;
+
+    const pin = () => {
+      if (mode === "login" || mode === "register") {
+        const clone = card.cloneNode(true) as HTMLElement;
+        clone.setAttribute("aria-hidden", "true");
+        clone.style.position = "absolute";
+        clone.style.left = "0";
+        clone.style.top = "0";
+        clone.style.visibility = "hidden";
+        clone.style.pointerEvents = "none";
+        clone.style.height = "auto";
+        clone.style.width = `${card.offsetWidth}px`;
+        clone.querySelectorAll<HTMLElement>("[data-auth-register]").forEach((el) => {
+          el.hidden = false;
+        });
+        clone.querySelectorAll("[data-auth-login]").forEach((el) => el.remove());
+        clone.querySelectorAll(".auth-error, .auth-success").forEach((el) => el.remove());
+        page.appendChild(clone);
+        registerHeightRef.current = clone.offsetHeight;
+        clone.remove();
+      }
+      const registerHeight = registerHeightRef.current;
+      if (!registerHeight) return;
+      const styles = getComputedStyle(page);
+      const padTop = parseFloat(styles.paddingTop) || 0;
+      const padBottom = parseFloat(styles.paddingBottom) || 0;
+      const available = page.clientHeight - padTop - padBottom;
+      const gap = Math.max(0, (available - registerHeight) / 2);
+      page.style.setProperty("--auth-top-gap", `${gap}px`);
+    };
+
+    pin();
+    const observer = new ResizeObserver(pin);
+    observer.observe(page);
+    return () => observer.disconnect();
+  }, [mode]);
+
   function switchMode(m: Mode) {
     setMode(m);
     setError("");
     setSuccess("");
+    if (!resetToken && (m === "login" || m === "register")) onScreenChange?.(m);
   }
 
   async function handleSubmit(e: React.FormEvent) {
@@ -76,20 +127,25 @@ export default function AuthPage({ initialMode, onBack }: AuthPageProps = {}) {
   }
 
   return (
-    <div className="auth-page">
-      <div className="auth-card">
+    <div className="kapitsa-stage auth-page onboarding-page kapitsa-field-bg" ref={pageRef}>
+      <div className="auth-card onboarding-center kapitsa-card">
 
         {onBack && (
           <button className="auth-back-btn" type="button" onClick={onBack}>← Назад</button>
         )}
 
-        <div className="auth-logo">
-          <span className="auth-logo-emoji" aria-hidden="true">
-            <RostokTreeIcon size={52} />
-          </span>
-          <div className="auth-logo-text-wrap">
-            <span className="auth-logo-text">Росток</span>
-            <span className="landing-logo-tagline">Растите капитал играючи</span>
+        <div className="onboarding-header">
+          <img
+            className="onboarding-icon"
+            src={vaultFieldArtUrl}
+            width={88}
+            height={88}
+            alt=""
+            draggable={false}
+          />
+          <div>
+            <h1 className="onboarding-title">Капица</h1>
+            <p className="onboarding-tagline">Растите капитал играючи</p>
           </div>
         </div>
 
@@ -135,8 +191,8 @@ export default function AuthPage({ initialMode, onBack }: AuthPageProps = {}) {
             </div>
           )}
 
-          {mode === "register" && (
-            <div className="auth-field">
+          {(mode === "login" || mode === "register") && (
+            <div className="auth-field" hidden={mode !== "register"} data-auth-register="">
               <label className="auth-label">Ник</label>
               <input
                 className="auth-input"
@@ -144,7 +200,8 @@ export default function AuthPage({ initialMode, onBack }: AuthPageProps = {}) {
                 placeholder="Ваше отображаемое имя"
                 value={nickname}
                 onChange={(e) => setNickname(e.target.value)}
-                required
+                required={mode === "register"}
+                disabled={mode !== "register"}
               />
             </div>
           )}
@@ -163,8 +220,8 @@ export default function AuthPage({ initialMode, onBack }: AuthPageProps = {}) {
             </div>
           )}
 
-          {mode === "register" && (
-            <div className="auth-field">
+          {(mode === "login" || mode === "register") && (
+            <div className="auth-field" hidden={mode !== "register"} data-auth-register="">
               <label className="auth-label">Повторить пароль</label>
               <input
                 className="auth-input"
@@ -172,7 +229,8 @@ export default function AuthPage({ initialMode, onBack }: AuthPageProps = {}) {
                 placeholder="Повторите введённый пароль"
                 value={confirm}
                 onChange={(e) => setConfirm(e.target.value)}
-                required
+                required={mode === "register"}
+                disabled={mode !== "register"}
               />
             </div>
           )}
@@ -224,7 +282,7 @@ export default function AuthPage({ initialMode, onBack }: AuthPageProps = {}) {
           {success && <p className="auth-success">{success}</p>}
 
           {!(mode === "forgot" && success) && !(mode === "reset" && success) && (
-            <button className="auth-submit" type="submit" disabled={busy}>
+            <button className="auth-submit onboarding-start-btn" type="submit" disabled={busy}>
               {busy ? "..." :
                 mode === "login" ? "Войти" :
                 mode === "register" ? "Зарегистрироваться" :
@@ -235,7 +293,7 @@ export default function AuthPage({ initialMode, onBack }: AuthPageProps = {}) {
         </form>
 
         {mode === "login" && (
-          <button className="auth-forgot-link" type="button" onClick={() => switchMode("forgot")}>
+          <button className="auth-forgot-link" type="button" data-auth-login="" onClick={() => switchMode("forgot")}>
             Забыли пароль?
           </button>
         )}
@@ -253,7 +311,7 @@ export default function AuthPage({ initialMode, onBack }: AuthPageProps = {}) {
         )}
 
         {mode === "reset" && success && (
-          <button className="auth-submit" style={{ marginTop: 8 }} type="button" onClick={() => switchMode("login")}>
+          <button className="auth-submit onboarding-start-btn" style={{ marginTop: 8 }} type="button" onClick={() => switchMode("login")}>
             Войти
           </button>
         )}

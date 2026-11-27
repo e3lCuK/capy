@@ -105,7 +105,7 @@ async function main() {
       await fetch("/api/auth/register",{method:"POST",credentials:"include",headers:{"Content-Type":"application/json"},body:JSON.stringify({username:u,nickname:u,password:p})});
       await fetch("/api/auth/login",{method:"POST",credentials:"include",headers:{"Content-Type":"application/json"},body:JSON.stringify({username:u,password:p})});
       await fetch("/api/game/init",{method:"POST",credentials:"include",headers:{"Content-Type":"application/json"},body:JSON.stringify({capital:100000})});
-      await fetch("/api/game/tutorial/complete",{method:"POST",credentials:"include"});
+      await fetch("/api/game/tutorial/v3/complete",{method:"POST",credentials:"include"});
       await fetch("/api/game/debug/economy-v2/excess",{method:"POST",credentials:"include",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"addPresetSeconds",seconds:5})});
     })()`,
     );

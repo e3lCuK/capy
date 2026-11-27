@@ -4,6 +4,8 @@
  */
 
 import bareUrl from "@/assets/apple-tree-stage1-bare.png";
+
+export const APPLE_TREE_BOOT_URL = bareUrl;
 import { TREE_DISPLAY_SIZE } from "@/components/TreeSVG";
 import { appleTreeStage1ImageStyle } from "@/lib/appleTreeStage1Art";
 import { tileCenterInBox } from "@/lib/isoTilePlatform";
@@ -19,7 +21,8 @@ export default function AppleTreeStage1Art() {
     >
       <img
         className="apple-tree-stage1-img"
-        src={bareUrl}
+        data-field-boot-art=""
+        src={APPLE_TREE_BOOT_URL}
         alt=""
         draggable={false}
         aria-hidden="true"

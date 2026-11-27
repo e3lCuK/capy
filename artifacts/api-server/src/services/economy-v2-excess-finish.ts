@@ -366,15 +366,12 @@ async function finishV2Session(
     nowMs,
   );
   const allCleared = regularCleared >= webCount;
-  const reason = resolveFinishReason({ allCleared, timeExpired });
-
-  if (reason == null) {
-    throw new EconomyV2ExcessSessionError(
-      409,
-      "excess_session_not_finishable",
-      "Session is still in progress",
-    );
-  }
+  // No separate early-exit formula. Closing uses the timer settlement:
+  // Skill = cleared / total, bonus and XP follow that Skill, the frozen
+  // excess base is deducted once. The lesson still prepares its 1₽.
+  const tutorialActive = isEconomyV2TutorialActive(row.tutorial_done);
+  const reason =
+    resolveFinishReason({ allCleared, timeExpired }) ?? "time_expired";
 
   let sourceElapsed = normalizeExcessElapsedMs(
     row.v2_excess_session_source_elapsed_ms,
@@ -428,7 +425,6 @@ async function finishV2Session(
   }
   const capitalForIncome =
     capital > 0 ? capital : Math.max(0, balancesBefore.balance);
-  const tutorialActive = isEconomyV2TutorialActive(row.tutorial_done);
   const sessionRate =
     row.v2_excess_session_rate == null
       ? 0
@@ -753,7 +749,8 @@ async function finishLegacySession(
 }
 
 /**
- * Finish active Metelka session when time expired or all regular webs cleared.
+ * Finish the active Metelka session. The timer, every web, or the close
+ * button all settle with the same award. A second call does not pay again.
  */
 export async function finishEconomyV2ExcessSession(
   userId: string | number,

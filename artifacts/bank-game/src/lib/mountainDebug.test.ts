@@ -34,9 +34,9 @@ const here = dirname(fileURLToPath(import.meta.url));
 const cssSrc = readFileSync(join(here, "../bank.css"), "utf8");
 const pageSrc = readFileSync(join(here, "../pages/GamePage.tsx"), "utf8");
 const localPanelPath = join(here, "../local/debug-panel.tsx");
-const localPanel = existsSync(localPanelPath)
-  ? readFileSync(localPanelPath, "utf8")
-  : "";
+const localPanelPresent = existsSync(localPanelPath);
+const localPanel = localPanelPresent ? readFileSync(localPanelPath, "utf8") : "";
+const itPanel = it.skipIf(!localPanelPresent);
 
 afterEach(() => {
   setMountainDebugVisible(false);
@@ -56,11 +56,8 @@ describe("mountain render diagnosis", () => {
     expect(mountainWorldAnchorTopLeft()).toEqual({ x: 1920, y: 0 });
   });
 
-  it("debug panel has Диагностика горы; overlay is off by default", () => {
+  it("mountain overlay is off by default", () => {
     expect(isMountainDebugVisible()).toBe(false);
-    expect(localPanel).toContain("Диагностика горы");
-    expect(localPanel).toContain("setMountainDebugVisible");
-    expect(localPanel).toContain('data-debug-mountain="true"');
     expect(pageSrc).toContain("MountainDebugOverlay");
     expect(renderToStaticMarkup(createElement(MountainDebugOverlay, {
       cameraX: 0,
@@ -69,6 +66,12 @@ describe("mountain render diagnosis", () => {
     expect(renderToStaticMarkup(createElement(Mountain))).not.toContain(
       "ANCHOR MINE",
     );
+  });
+
+  itPanel("debug panel has no mountain diagnosis", () => {
+    expect(localPanel).not.toContain("Диагностика горы");
+    expect(localPanel).not.toContain("setMountainDebugVisible");
+    expect(localPanel).not.toContain('data-debug-mountain="true"');
   });
 
   it("when enabled, shows WORLD bounds, corner (1920,0), wrap bbox, and screen labels", () => {

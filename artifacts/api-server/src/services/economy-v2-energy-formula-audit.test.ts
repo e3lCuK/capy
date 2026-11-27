@@ -6,7 +6,7 @@
  * implementation cannot make both sides agree by construction.
  *
  * Spec:
- *   T(K) = 3600 / (1 + 4 · (K/100000)^0.15)
+ *   T(K) = 3600 / (1 + 4 · (K/10000)^0.15)
  *   generated = elapsed / T(K)
  *   M(K) = 720 / T(K)   (compat multiplier vs 12-min reference)
  */
@@ -22,7 +22,7 @@ import {
 } from "./economy-v2-roots";
 
 /** Spec literals — intentionally local, not imported from production. */
-const SPEC_REF_CAPITAL = 100_000;
+const SPEC_REF_CAPITAL = 10_000;
 const SPEC_EXPONENT = 0.15;
 const SPEC_WEIGHT = 4;
 const SPEC_SECONDS_AT_ZERO = 3600;
@@ -127,33 +127,40 @@ describe("Economy v2 energy formula audit (independent expected)", () => {
       expect(capitalMultiplier(0)).toBeCloseTo(0.2, 9);
     });
 
-    it("100 000 ₽ + 720 s → exactly 1 energy", () => {
-      const expected = expectedGenerated(100_000, 720);
+    it("10 000 ₽ + 720 s → exactly 1 energy", () => {
+      const expected = expectedGenerated(10_000, 720);
       expect(expected).toBeCloseTo(1, 12);
-      expect(generateEnergyFromElapsed(100_000, 720)).toBeCloseTo(expected, 9);
-      expect(Math.abs(generateEnergyFromElapsed(100_000, 720) - 1)).toBeLessThan(
+      expect(generateEnergyFromElapsed(10_000, 720)).toBeCloseTo(expected, 9);
+      expect(Math.abs(generateEnergyFromElapsed(10_000, 720) - 1)).toBeLessThan(
         TOL,
       );
     });
 
-    it("100 000 ₽ + 3600 s → exactly 5 energy", () => {
-      const expected = expectedGenerated(100_000, 3600);
+    it("10 000 ₽ + 3600 s → exactly 5 energy", () => {
+      const expected = expectedGenerated(10_000, 3600);
       expect(expected).toBeCloseTo(5, 12);
-      expect(generateEnergyFromElapsed(100_000, 3600)).toBeCloseTo(expected, 9);
+      expect(generateEnergyFromElapsed(10_000, 3600)).toBeCloseTo(expected, 9);
     });
 
-    it("100 000 ₽ + 43 200 s → exactly 60 energy", () => {
-      const expected = expectedGenerated(100_000, 43_200);
+    it("10 000 ₽ + 43 200 s → exactly 60 energy", () => {
+      const expected = expectedGenerated(10_000, 43_200);
       expect(expected).toBeCloseTo(60, 12);
-      expect(generateEnergyFromElapsed(100_000, 43_200)).toBeCloseTo(
+      expect(generateEnergyFromElapsed(10_000, 43_200)).toBeCloseTo(
         expected,
         9,
       );
     });
 
-    it("100 011,55 ₽ + 720 s is only slightly above 1", () => {
-      const expected = expectedGenerated(100_011.55, 720);
-      const actual = generateEnergyFromElapsed(100_011.55, 720);
+    it("100 000 ₽ is about 9 minutes per game-second", () => {
+      const minutes = secondsPerGameSecondForCapital(100_000) / 60;
+      expect(minutes).toBeCloseTo(expectedMinutesPerEnergy(100_000), 9);
+      expect(minutes).toBeGreaterThan(8.9);
+      expect(minutes).toBeLessThan(9.2);
+    });
+
+    it("10 011,55 ₽ + 720 s is only slightly above 1", () => {
+      const expected = expectedGenerated(10_011.55, 720);
+      const actual = generateEnergyFromElapsed(10_011.55, 720);
       expect(actual).toBeCloseTo(expected, 9);
       expect(actual).toBeGreaterThan(1);
       expect(actual).toBeLessThan(1.001);
@@ -197,11 +204,11 @@ describe("Economy v2 energy formula audit (independent expected)", () => {
 
   describe("non-linearity (weight×ratio^0.15)", () => {
     it("10× capital does not multiply speed by 10× (dampened)", () => {
-      const at100k = generateEnergyFromElapsed(100_000, 720);
-      const at1m = generateEnergyFromElapsed(1_000_000, 720);
-      const ratio = at1m / at100k;
+      const atRef = generateEnergyFromElapsed(10_000, 720);
+      const at10x = generateEnergyFromElapsed(100_000, 720);
+      const ratio = at10x / atRef;
       expect(ratio).toBeCloseTo(
-        expectedGenerated(1_000_000, 720) / expectedGenerated(100_000, 720),
+        expectedGenerated(100_000, 720) / expectedGenerated(10_000, 720),
         9,
       );
       // Old pure power-law was ~1.41; weighted formula is slower growth.
@@ -215,9 +222,9 @@ describe("Economy v2 energy formula audit (independent expected)", () => {
     });
 
     it("2× capital does not double accrual speed", () => {
-      const at100k = generateEnergyFromElapsed(100_000, 720);
-      const at200k = generateEnergyFromElapsed(200_000, 720);
-      const ratio = at200k / at100k;
+      const atRef = generateEnergyFromElapsed(10_000, 720);
+      const at2x = generateEnergyFromElapsed(20_000, 720);
+      const ratio = at2x / atRef;
       expect(ratio).toBeCloseTo(
         (1 + SPEC_WEIGHT * Math.pow(2, SPEC_EXPONENT)) / (1 + SPEC_WEIGHT),
         9,
@@ -227,15 +234,15 @@ describe("Economy v2 energy formula audit (independent expected)", () => {
     });
   });
 
-  describe("continuity near 100 000 ₽", () => {
-    it("no jump across 99 999 / 100 000 / 100 001", () => {
-      const a = generateEnergyFromElapsed(99_999, 720);
-      const b = generateEnergyFromElapsed(100_000, 720);
-      const c = generateEnergyFromElapsed(100_001, 720);
+  describe("continuity near 10 000 ₽", () => {
+    it("no jump across 9 999 / 10 000 / 10 001", () => {
+      const a = generateEnergyFromElapsed(9_999, 720);
+      const b = generateEnergyFromElapsed(10_000, 720);
+      const c = generateEnergyFromElapsed(10_001, 720);
 
-      expect(a).toBeCloseTo(expectedGenerated(99_999, 720), 9);
+      expect(a).toBeCloseTo(expectedGenerated(9_999, 720), 9);
       expect(b).toBeCloseTo(1, 9);
-      expect(c).toBeCloseTo(expectedGenerated(100_001, 720), 9);
+      expect(c).toBeCloseTo(expectedGenerated(10_001, 720), 9);
 
       expect(a).toBeLessThan(b);
       expect(b).toBeLessThan(c);
@@ -247,19 +254,19 @@ describe("Economy v2 energy formula audit (independent expected)", () => {
   describe("settleEconomyV2Roots / root-cap edge cases", () => {
     const now = 1_700_000_000_000;
 
-    it("bank 0, K=100000, elapsed=720 → 1 ready; bank still 0", () => {
+    it("bank 0, K=10000, elapsed=720 → 1 ready; bank still 0", () => {
       const result = settleEconomyV2Roots({
         energySeconds: 0,
         energyAnchorAt: now - 720_000,
         rootReadyMask: 0n,
         rootGenerationProgress: 0,
-        capital: 100_000,
+        capital: 10_000,
         nowMs: now,
       });
       expect(countReadySections(result.rootReadyMask)).toBe(1);
       expect(result.energySeconds).toBe(0);
       expect(result.generatedEnergy).toBeCloseTo(
-        expectedGenerated(100_000, 720),
+        expectedGenerated(10_000, 720),
         9,
       );
     });
@@ -270,7 +277,7 @@ describe("Economy v2 energy formula audit (independent expected)", () => {
         energyAnchorAt: now - 504_000,
         rootReadyMask: 0n,
         rootGenerationProgress: 0,
-        capital: 100_000,
+        capital: 10_000,
         nowMs: now,
       });
       expect(result.generatedEnergy).toBeCloseTo(0.7, 9);
@@ -284,7 +291,7 @@ describe("Economy v2 energy formula audit (independent expected)", () => {
         energyAnchorAt: now - 720_000,
         rootReadyMask: 0n,
         rootGenerationProgress: 0,
-        capital: 100_000,
+        capital: 10_000,
         nowMs: now,
       });
       expect(result.generatedEnergy).toBeCloseTo(1, 9);
@@ -301,7 +308,7 @@ describe("Economy v2 energy formula audit (independent expected)", () => {
         rootReadyMask: 0n,
         rootGenerationProgress: 0,
         excessSeconds: 0,
-        capital: 100_000,
+        capital: 10_000,
         nowMs: now,
       });
       expect(result.energySeconds).toBe(60);
@@ -318,7 +325,7 @@ describe("Economy v2 energy formula audit (independent expected)", () => {
         energyAnchorAt: now - 720_000,
         rootReadyMask: 0n,
         rootGenerationProgress: 0,
-        capital: 100_000,
+        capital: 10_000,
         nowMs: now,
       });
       expect(result.energySeconds).toBe(0);

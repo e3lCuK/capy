@@ -21,7 +21,7 @@ const base = {
   generationProgress: 0,
   generationFrozenAt: null as number | null,
   dayKey: "2026-07-25",
-  capital: 100_000,
+  capital: 10_000,
   tutorialActive: false,
   generationRrCursor: 0,
   visitBonusSeconds: 0,
@@ -232,7 +232,7 @@ describe("settleEconomyV3Roots round-robin sequence", () => {
         v3_generation_progress: after.progress,
         tutorial_done: true,
       },
-      { capital: 100_000, nowMs: NOW },
+      { capital: 10_000, nowMs: NOW },
     );
     expect(snap.generation.rrCursor).toBe(1);
     expect(snap.generation.nextRoot).toBe("sun");

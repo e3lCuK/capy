@@ -36,7 +36,7 @@ export type EconomyV2ActivityCompletionResult =
   };
 
 /** Reference capital where 1 game-second accumulates in exactly 12 minutes. */
-export const V2_REFERENCE_CAPITAL = 100_000;
+export const V2_REFERENCE_CAPITAL = 10_000;
 export const V2_CAPITAL_EXPONENT = 0.15;
 /**
  * Weight in T(K)=3600/(1+W·(K/REF)^0.15).
@@ -83,8 +83,8 @@ export function capitalRatioPower(capital: number): number | null {
 
 /**
  * Real seconds for +1 game-second / energy unit:
- *   T(K) = 3600 / (1 + 4·(K/100000)^0.15)
- * K=0 → 3600 (60 min); K=100000 → 720 (12 min); larger K → faster, dampened.
+ *   T(K) = 3600 / (1 + 4·(K/10000)^0.15)
+ * K=0 → 3600 (60 min); K=10000 → 720 (12 min); K=100000 → ~541 s (~9 min).
  * Non-finite / negative capital → Infinity (no accrual).
  */
 export function secondsPerGameSecondForCapital(capital: number): number {

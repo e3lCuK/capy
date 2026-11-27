@@ -69,12 +69,30 @@ describe("economy-v3-achievements", () => {
     ).toBe("warehouse_full");
   });
 
-  it("applies one apple / gear / juice", () => {
-    expect(applyAchievementReward("apple", { apples: 2, juice: 1, gearCount: 0 }))
-      .toEqual({ apples: 3, juice: 1, gearCount: 0 });
-    expect(applyAchievementReward("gear", { apples: 2, juice: 1, gearCount: 0 }))
+  it("grants gear or juice and never apples", () => {
+    const stock = { apples: 2, juice: 1, gearCount: 0 };
+    expect(applyAchievementReward("none", stock)).toEqual(stock);
+    expect(applyAchievementReward("gear", stock))
       .toEqual({ apples: 2, juice: 1, gearCount: 1 });
-    expect(applyAchievementReward("juice", { apples: 2, juice: 1, gearCount: 0 }))
+    expect(applyAchievementReward("juice", stock))
       .toEqual({ apples: 2, juice: 2, gearCount: 0 });
+    expect(ACHIEVEMENT_BY_ID.get("tutorial_1")?.rewardKind).toBe("none");
+    expect(
+      achievementClaimBlock(
+        ACHIEVEMENT_BY_ID.get("tutorial_1"),
+        {
+          tutorial_done: 1,
+          total_login_days: 0,
+          total_water_drops: 0,
+          total_sun_catches: 0,
+          total_leaf_picks: 0,
+          tree_stage: 1,
+          warehouse_stage: 1,
+          factory_stage: 1,
+        },
+        [],
+        { capacity: 10, apples: 10, juice: 0 },
+      ),
+    ).toBe(null);
   });
 });

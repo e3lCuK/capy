@@ -59,6 +59,10 @@ export type EconomyV2PlayerProgressApplyPatch = {
   playerLevel: number;
 };
 
+export type EconomyV2ApplesApplyPatch = {
+  totalApples: number;
+};
+
 export type EconomyV2DebugBridge = {
   getSnapshot: () => EconomyV2DebugSnapshot;
   onEnergyApplied: (patch: EconomyV2EnergyApplyPatch) => void;
@@ -71,6 +75,11 @@ export type EconomyV2DebugBridge = {
    * Must NOT full-reload — remount resets prevLevelRef to the new level.
    */
   onPlayerProgressApplied: (patch: EconomyV2PlayerProgressApplyPatch) => void;
+  /**
+   * Soft-apply debug +apples into warehouse stock.
+   * Must NOT full-reload — F5 drops the open field and in-progress UI.
+   */
+  onApplesApplied?: (patch: EconomyV2ApplesApplyPatch) => void;
 };
 
 const EMPTY_SNAPSHOT: EconomyV2DebugSnapshot = Object.freeze({

@@ -163,7 +163,7 @@ describe("Economy v2 debug excess panel", () => {
     expect(panel).toContain('label: "+5ч"');
     expect(panel).toContain("seconds: 25");
     expect(panel).toContain('{ action: "reset" }');
-    expect(panel).toContain('label: "Сбросить избыток и сессию"');
+    expect(panel).toContain('label: "Сбросить избыток"');
     expect(panel).not.toContain('label: "Ledger +25 (не длительность)"');
     expect(panel).not.toContain("Advanced ledger");
   });

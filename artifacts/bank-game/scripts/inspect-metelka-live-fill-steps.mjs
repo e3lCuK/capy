@@ -147,7 +147,7 @@ async function main() {
         body: JSON.stringify({ capital: 100000 }),
       });
       out.push({ init: init.status });
-      await fetch("/api/game/tutorial/complete", {
+      await fetch("/api/game/tutorial/v3/complete", {
         method: "POST",
         credentials: "include",
       });

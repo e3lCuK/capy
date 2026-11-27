@@ -27,7 +27,7 @@ vi.mock("@workspace/db", () => ({
 
 import { finishEconomyV3CareActivity } from "./economy-v3-care-finish";
 import { claimEconomyV3CareCycle } from "./economy-v3-care-claim-cycle";
-import { V3_TUTORIAL_COMPLETE_CLEAR_SQL } from "./economy-v3-tutorial";
+import { V3_FARM_TUTORIAL_FINISH_CLEAR_SQL } from "./economy-v3-tutorial";
 
 const NOW = 1_700_000_000_000;
 
@@ -181,6 +181,60 @@ describe("tutorial does not persist real economy awards", () => {
     expect(state.tree_growth_mm).toBe(12);
   });
 
+  it("tutorial fertilizer finish keeps one ruble for the reward coin", async () => {
+    const state = baseCareState({
+      tutorial_done: false,
+      v3_care_activity_kind: "fertilizer",
+    });
+    let pendingUpdates = 0;
+    clientQueryMock.mockImplementation(async (text: string, params?: unknown[]) => {
+      if (text === "BEGIN" || text === "COMMIT" || text === "ROLLBACK") {
+        return { rows: [] };
+      }
+      if (String(text).includes("FROM accounts") && String(text).includes("FOR UPDATE")) {
+        return {
+          rows: [
+            {
+              balance: 100000,
+              earned: 0,
+              active_balance: "100000",
+              active_earned: "0",
+            },
+          ],
+        };
+      }
+      if (String(text).includes("FOR UPDATE")) {
+        return { rows: [{ ...state }] };
+      }
+      if (String(text).includes("UPDATE game_state")) {
+        if (String(text).includes("pending_base_reward")) {
+          pendingUpdates += 1;
+          state.pending_base_reward = Number(params?.[1]);
+          state.pending_bonus_reward = Number(params?.[2]);
+        }
+        if (String(text).includes("v3_care_activity_skill")) {
+          state.v3_care_activity_status = "completed";
+        }
+        return { rows: [] };
+      }
+      return { rows: [] };
+    });
+
+    const result = await finishEconomyV3CareActivity(
+      "42",
+      "fertilizer",
+      0.2,
+      NOW + 1,
+    );
+    expect(result.income).toMatchObject({ base: 1, bonus: 0, total: 1 });
+    expect(result.pendingBaseReward).toBe(1);
+    expect(pendingUpdates).toBe(1);
+    expect(result.gearsAwarded).toBe(1);
+    expect(result.gearProgressAwarded).toBe(1);
+    expect(result.warehouse.gearCount).toBe(1);
+    expect(result.warehouse.gearProgress).toBe(0);
+  });
+
   it("1b. post-tutorial finish still writes pending (coin mechanics intact)", async () => {
     const state = baseCareState({ tutorial_done: true });
     let pendingUpdates = 0;
@@ -314,26 +368,23 @@ describe("tutorial does not persist real economy awards", () => {
     expect(xpUpdates).toBe(1);
   });
 
-  it("tutorial/complete SQL clears pending rewards but keeps +1 мм / +1 apple / XP / catches", () => {
-    expect(V3_TUTORIAL_COMPLETE_CLEAR_SQL).toMatch(/pending_base_reward\s*=\s*0/);
-    expect(V3_TUTORIAL_COMPLETE_CLEAR_SQL).toMatch(/pending_bonus_reward\s*=\s*0/);
-    expect(V3_TUTORIAL_COMPLETE_CLEAR_SQL).toMatch(/v2_excess_seconds\s*=\s*0/);
-    expect(V3_TUTORIAL_COMPLETE_CLEAR_SQL).toMatch(
-      /v2_excess_elapsed_ms\s*=\s*0/,
-    );
-    expect(V3_TUTORIAL_COMPLETE_CLEAR_SQL).toMatch(
-      /v2_excess_base_income\s*=\s*0/,
-    );
-    expect(V3_TUTORIAL_COMPLETE_CLEAR_SQL).toMatch(
-      /tree_growth_mm\s*=\s*GREATEST\(COALESCE\(tree_growth_mm,\s*0\),\s*\$4\)/,
-    );
-    expect(V3_TUTORIAL_COMPLETE_CLEAR_SQL).toMatch(
-      /total_apples\s*=\s*GREATEST\(COALESCE\(total_apples,\s*0\),\s*1\)/,
-    );
-    expect(V3_TUTORIAL_COMPLETE_CLEAR_SQL).not.toMatch(/player_xp\s*=\s*0/);
-    // Tutorial catches count toward achievements — must not wipe.
-    expect(V3_TUTORIAL_COMPLETE_CLEAR_SQL).not.toMatch(/total_water_drops\s*=\s*0/);
-    expect(V3_TUTORIAL_COMPLETE_CLEAR_SQL).not.toMatch(/total_sun_catches\s*=\s*0/);
-    expect(V3_TUTORIAL_COMPLETE_CLEAR_SQL).not.toMatch(/total_leaf_picks\s*=\s*0/);
+  it("farm tutorial finish zeros energy and keeps capital, stock, XP, and catches", () => {
+    expect(V3_FARM_TUTORIAL_FINISH_CLEAR_SQL).toContain("tutorial_done = TRUE");
+    expect(V3_FARM_TUTORIAL_FINISH_CLEAR_SQL).toMatch(/v3_root_water_seconds\s*=\s*0/);
+    expect(V3_FARM_TUTORIAL_FINISH_CLEAR_SQL).toMatch(/v2_excess_seconds\s*=\s*0/);
+    expect(V3_FARM_TUTORIAL_FINISH_CLEAR_SQL).toMatch(/v2_energy_seconds\s*=\s*0/);
+    expect(V3_FARM_TUTORIAL_FINISH_CLEAR_SQL).not.toMatch(/vault_balance/);
+    expect(V3_FARM_TUTORIAL_FINISH_CLEAR_SQL).not.toMatch(/active_balance/);
+    expect(V3_FARM_TUTORIAL_FINISH_CLEAR_SQL).not.toMatch(/income_history/);
+    expect(V3_FARM_TUTORIAL_FINISH_CLEAR_SQL).not.toMatch(/total_apples/);
+    expect(V3_FARM_TUTORIAL_FINISH_CLEAR_SQL).not.toMatch(/player_xp/);
+    expect(V3_FARM_TUTORIAL_FINISH_CLEAR_SQL).not.toMatch(/tree_growth_mm/);
+    expect(V3_FARM_TUTORIAL_FINISH_CLEAR_SQL).not.toMatch(/total_water_drops\s*=\s*0/);
+    expect(V3_FARM_TUTORIAL_FINISH_CLEAR_SQL).not.toMatch(/total_sun_catches\s*=\s*0/);
+    expect(V3_FARM_TUTORIAL_FINISH_CLEAR_SQL).not.toMatch(/total_leaf_picks\s*=\s*0/);
+    expect(V3_FARM_TUTORIAL_FINISH_CLEAR_SQL).not.toMatch(/warehouse_/);
+    expect(V3_FARM_TUTORIAL_FINISH_CLEAR_SQL).not.toMatch(/storage_capital/);
+    expect(V3_FARM_TUTORIAL_FINISH_CLEAR_SQL).not.toMatch(/juice_capital/);
+    expect(V3_FARM_TUTORIAL_FINISH_CLEAR_SQL).not.toMatch(/cleaner_capital/);
   });
 });

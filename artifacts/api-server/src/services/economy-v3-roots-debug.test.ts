@@ -158,7 +158,7 @@ describe("debugMutateEconomyV3Roots", () => {
     expect(queryMock.mock.calls.at(-1)?.[0]).toBe("COMMIT");
   });
 
-  it("set roots clamps to effective capacity", async () => {
+  it("set roots clamps to day-1 capacity even when the stored cap is 25", async () => {
     mockTxn(
       baseLockedRow({
         v3_daily_cap_seconds: 25,
@@ -174,18 +174,18 @@ describe("debugMutateEconomyV3Roots", () => {
       NOW,
     );
     expect(result.v3Roots.roots.water.seconds).toBe(0);
-    expect(result.v3Roots.roots.sun.seconds).toBe(26);
+    expect(result.v3Roots.roots.sun.seconds).toBe(21);
     expect(result.v3Roots.roots.fertilizer.seconds).toBe(7);
-    expect(result.capacitySeconds).toBe(26);
+    expect(result.capacitySeconds).toBe(21);
     expect(result.clamp?.roots?.sun).toEqual({
       requestedSeconds: 40,
-      appliedSeconds: 26,
-      capacitySeconds: 26,
+      appliedSeconds: 21,
+      capacitySeconds: 21,
       clamped: true,
     });
 
     const updateParams = queryMock.mock.calls[3][1] as unknown[];
-    expect(updateParams.slice(1, 4)).toEqual([0, 26, 7]);
+    expect(updateParams.slice(1, 4)).toEqual([0, 21, 7]);
     const updateSql = String(queryMock.mock.calls[3][0]);
     expect(updateSql).toContain("v3_root_water_seconds");
     expect(updateSql).not.toContain("v2_energy_seconds");
@@ -284,6 +284,13 @@ describe("debugMutateEconomyV3Roots", () => {
     expect(result.v3Roots.generation.anchorAt).toBe(new Date(NOW).toISOString());
     expect(result.excess?.excessSeconds).toBe(0);
     expect(result.excess?.excessElapsedMs).toBe(0);
+    expect(result.v3Roots.roots.sun.origin?.backedSeconds).toBe(22);
+    expect(result.v3Roots.roots.sun.origin?.portions).toEqual([
+      { seconds: 22, sourceK: 10_000 },
+    ]);
+    expect(result.v3Roots.roots.water.origin?.freeSeconds).toBe(22);
+    expect(result.v3Roots.roots.water.origin?.backedSeconds).toBe(0);
+    expect(result.v3Roots.roots.fertilizer.origin?.freeSeconds).toBe(22);
     // TIMESTAMP WITHOUT TZ: fill must bind Date, not toISOString (UTC+3 → +3h).
     const fillBind = queryMock.mock.calls[3]?.[1] as unknown[] | undefined;
     expect(fillBind?.[7]).toBeInstanceOf(Date);

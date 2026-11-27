@@ -413,8 +413,10 @@ describe("v3 Care shovel DOM geometry contract", () => {
     expect(cssSrc).toMatch(
       /\.game-area--v3-roots \.session-actions-care-shovel-slot\s*\{[\s\S]*?width:\s*auto/,
     );
-    const status = cssSrc.match(/\.v3-activity-preview-status\s*\{([^}]+)\}/);
-    expect(status?.[1]).toMatch(/position:\s*absolute/);
-    expect(status?.[1]).toMatch(/pointer-events:\s*none/);
+    const status = cssSrc.match(
+      /\.v3-activity-preview-status\s*\{[\s\S]*?position:\s*absolute[\s\S]*?pointer-events:\s*none[\s\S]*?\}/,
+    );
+    expect(status?.[0]).toMatch(/position:\s*absolute/);
+    expect(status?.[0]).toMatch(/pointer-events:\s*none/);
   });
 });

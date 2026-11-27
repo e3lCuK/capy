@@ -135,7 +135,9 @@ describe("v3 Care final reward animation queue", () => {
     expect(pageSrc).toContain(
       "await acknowledgeV3CareCycleOnce({ skipUiExit: true })",
     );
-    expect(pageSrc).toContain("handleGoToRewards(scoresForQueue)");
+    expect(pageSrc).toContain(
+      "handleGoToRewards({ ...scoresForQueue, visualApples: appleSprites })",
+    );
     // Rewards must not be gated on acknowledge success.
     expect(pageSrc).not.toContain("if (!acked)");
     expect(pageSrc).toContain("Existing project sequence:");
@@ -146,7 +148,9 @@ describe("v3 Care final reward animation queue", () => {
     const ackIdx = claimFn.indexOf(
       "await acknowledgeV3CareCycleOnce({ skipUiExit: true })",
     );
-    const rewardsIdx = claimFn.indexOf("handleGoToRewards(scoresForQueue)");
+    const rewardsIdx = claimFn.indexOf(
+      "handleGoToRewards({ ...scoresForQueue, visualApples: appleSprites })",
+    );
     expect(ackIdx).toBeGreaterThan(-1);
     expect(rewardsIdx).toBeGreaterThan(ackIdx);
   });
@@ -155,12 +159,19 @@ describe("v3 Care final reward animation queue", () => {
     const claimFn = pageSrc.match(
       /async function claimV3CareCycleOnce\([\s\S]*?\n  async function handleV3CareShovelClick/,
     )?.[0] ?? "";
-    expect(claimFn).toContain("handleGoToRewards(scoresForQueue)");
+    expect(claimFn).toContain(
+      "handleGoToRewards({ ...scoresForQueue, visualApples: appleSprites })",
+    );
     expect(claimFn).toContain("pendingXpRef.current = {");
-    // Tutorial branch uses dedicated demo beat — not the regular spectacle queue.
+    // Tutorial claim returns before the live spectacle queue.
     expect(claimFn).toContain("if (!tutorialDone)");
-    expect(claimFn).toContain("Tutorial Care claim");
-    expect(claimFn).toContain("handleTutorialCareRewards(scoresForQueue");
+    expect(claimFn).toContain("Tutorial claim must not replay the live reward queue");
+    expect(claimFn).not.toContain("handleTutorialCareRewards");
+    expect(
+      claimFn.indexOf(
+        "handleGoToRewards({ ...scoresForQueue, visualApples: appleSprites })",
+      ),
+    ).toBeGreaterThan(claimFn.indexOf("if (!tutorialDone)"));
     expect(claimFn).not.toMatch(/setShowXpPopup\(true\)[\s\S]*?await acknowledgeV3CareCycleOnce\(\)/);
 
     expect(pageSrc).toContain("setShowXpPopup(true)");

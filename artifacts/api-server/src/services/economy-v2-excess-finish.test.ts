@@ -770,14 +770,16 @@ describe("finishEconomyV2ExcessSession (per-click rewards, no result card)", () 
     expect(r.xpGained).toBe(6);
   });
 
-  it("not finishable while time remains and webs left", async () => {
-    state.game = activeSession();
-    await expect(
-      finishEconomyV2ExcessSession(USER, NOW + 100),
-    ).rejects.toMatchObject({
-      code: "excess_session_not_finishable",
-      status: 409,
-    });
+  it("close while time remains is settled by the version-2 finish", async () => {
+    const src = await import("node:fs").then((fs) =>
+      fs.readFileSync(new URL("./economy-v2-excess-finish.ts", import.meta.url), "utf8"),
+    );
+    const body = src.slice(
+      src.indexOf("async function finishV2Session"),
+      src.indexOf("async function finishLegacySession"),
+    );
+    expect(body).toContain('?? "time_expired"');
+    expect(body).not.toContain("Session is still in progress");
   });
 
   it("idempotent when already idle", async () => {

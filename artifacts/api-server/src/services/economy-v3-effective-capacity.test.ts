@@ -235,6 +235,45 @@ describe("economy-v3 effective capacity — visit day bonus SoT", () => {
     });
   });
 
+  it("capacity follows min(25, 20 + visit bonus), not the persisted base", () => {
+    expect(
+      computeV3EffectivePresetSeconds({
+        basePresetSeconds: 25,
+        visitBonusSeconds: 0,
+      }),
+    ).toBe(20);
+    expect(
+      computeV3EffectivePresetSeconds({
+        basePresetSeconds: 5,
+        visitBonusSeconds: 3,
+      }),
+    ).toBe(23);
+    expect(
+      computeV3EffectivePresetSeconds({
+        basePresetSeconds: 25,
+        visitBonusSeconds: 5,
+      }),
+    ).toBe(25);
+    expect(
+      computeV3EffectivePresetSeconds({
+        basePresetSeconds: 25,
+        visitBonusSeconds: 9,
+      }),
+    ).toBe(25);
+    const over = normalizeV3StorageToEffectiveCapacity({
+      rootWaterSeconds: 28,
+      rootSunSeconds: 26,
+      rootFertilizerSeconds: 0,
+      reserveWaterSeconds: 0,
+      reserveSunSeconds: 0,
+      reserveFertilizerSeconds: 0,
+      effectivePresetSeconds: 25,
+    });
+    expect(over.rootWaterSeconds).toBe(25);
+    expect(over.rootSunSeconds).toBe(25);
+    expect(over.overflowSeconds).toBe(4);
+  });
+
   it("13. day 5+ caps bonus at 5; explicit visitBonusSeconds override works", () => {
     expect(
       buildV3EffectiveCapacityBreakdown({

@@ -1,10 +1,7 @@
 export interface FertilizerPreset {
   id: string;
   durationSec: number;
-  /**
-   * Legacy match-3 row budget (kept for compatibility with older UI).
-   * Rising-granule catcher uses `totalDrops` instead.
-   */
+  /** Match-3 groups for Skill 100% at this duration. 14 at 25 s. */
   maxRows: number;
   /** Number of fertilizer granules spawned during the run. */
   totalDrops: number;
@@ -13,12 +10,12 @@ export interface FertilizerPreset {
 
 const MIN_DURATION_SEC = 5;
 const MAX_DURATION_SEC = 25;
-const ROWS_AT_15_SEC = 12;
 const GRANULES_PER_SEC = 2;
 
-/** Linear scale: 12 rows at 15 s, proportional for other durations. */
+/** Skill bar: 14 groups at 25 s. Granule count stays on totalDrops. */
 function maxRowsForDuration(durationSec: number): number {
-  return Math.round((ROWS_AT_15_SEC * durationSec) / 15);
+  const t = Math.max(0, Math.floor(durationSec));
+  return Math.max(1, Math.round((14 * t) / 25));
 }
 
 function buildFertilizerPreset(durationSec: number): FertilizerPreset {

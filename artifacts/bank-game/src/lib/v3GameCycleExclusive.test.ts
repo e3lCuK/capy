@@ -211,8 +211,7 @@ describe("Economy v3 exclusive game cycle (8D)", () => {
     );
   });
 
-  it("debug panel: hide v2 energy/roots when v3 enabled; keep excess + v3 + account", () => {
-    if (!localPanel) return;
+  it.skipIf(!localPanel)("debug panel: hide v2 energy/roots when v3 enabled; keep excess + v3 + account", () => {
     expect(localPanel).toContain('data-debug-section={snap.v3?.enabled === true ? "economy-v3" : "economy-v2"}');
     expect(localPanel).toContain("snap.v3?.enabled !== true && (");
     expect(localPanel).toContain('data-v2-debug="energy"');
@@ -321,9 +320,11 @@ describe("Economy v3 — no v2 roots/bank runtime (8G)", () => {
     expect(rootsBlock).not.toContain("<EconomyV3RootSystem");
     // collect callbacks only on RootEnergyLayer fallback branch
     expect(rootsBlock).toContain("onRootsChange");
-    expect(pageSrc.indexOf("<EconomyV3RootSystem")).toBeLessThan(
-      pageSrc.indexOf("<RootEnergyLayer"),
-    );
+    const worldIdx = pageSrc.indexOf('data-field-world="true"');
+    const hudIdx = pageSrc.indexOf('data-field-hud="true"');
+    expect(pageSrc.indexOf("<RootEnergyLayer")).toBeGreaterThan(worldIdx);
+    expect(pageSrc.indexOf("<RootEnergyLayer")).toBeLessThan(hudIdx);
+    expect(pageSrc.indexOf("<EconomyV3RootSystem")).toBeGreaterThan(hudIdx);
   });
 
   it("GamePage: v3 does not read live v2EnergySeconds for Care locks", () => {
@@ -366,7 +367,9 @@ describe("Economy v3 — no v2 roots/bank runtime (8G)", () => {
     expect(pageSrc).toContain("ENABLE_ECONOMY_V2_ROOT_COLLECTION &&");
     expect(pageSrc).toContain("mayUseLegacyCareSessionFlow");
     expect(pageSrc).toContain("handleStartMetelka");
-    expect(pageSrc).toContain("prepareTutorialV3");
-    expect(pageSrc).toContain("isV3TutorialRootStep");
+    expect(pageSrc).not.toContain("prepareTutorialV3");
+    expect(pageSrc).not.toContain("syncTutorialV3WaitEnergy");
+    expect(pageSrc).not.toContain("isV3TutorialRootStep");
+    expect(pageSrc).toContain("finishV3FarmTutorial");
   });
 });

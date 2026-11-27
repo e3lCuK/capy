@@ -87,6 +87,11 @@ export const ECONOMY_V3_ROOT_MIGRATION_SQL: readonly string[] = [
   `ALTER TABLE game_state ADD COLUMN IF NOT EXISTS v3_energy_ledger JSONB NOT NULL DEFAULT '{}'::jsonb`,
   /** Origin snapshot of energy spent into the current Care activity (start). */
   `ALTER TABLE game_state ADD COLUMN IF NOT EXISTS v3_care_activity_energy_snapshot JSONB NULL`,
+  /**
+   * Exact reward of the current completed Care activity. Cleared on
+   * acknowledge. Null on older sessions — do not invent a reward for those.
+   */
+  `ALTER TABLE game_state ADD COLUMN IF NOT EXISTS v3_care_activity_result JSONB NULL`,
   /** Per-activity origin snapshots for the current Care cycle (preview / audit). */
   `ALTER TABLE game_state ADD COLUMN IF NOT EXISTS v3_care_cycle_energy_snapshots JSONB NOT NULL DEFAULT '{}'::jsonb`,
   /**
@@ -146,9 +151,29 @@ export const ECONOMY_V3_WAREHOUSE_BACKFILL_SQL: readonly string[] = [
  * Stage is derived from lifetime juice; no independent factory_stage column.
  */
 export const ECONOMY_V3_FACTORY_MIGRATION_SQL: readonly string[] = [
-  `ALTER TABLE game_state ADD COLUMN IF NOT EXISTS factory_loaded_apples INTEGER NOT NULL DEFAULT 0`,
+  `ALTER TABLE game_state ADD COLUMN IF NOT EXISTS factory_loaded_apples NUMERIC(12,4) NOT NULL DEFAULT 0`,
   `ALTER TABLE game_state ADD COLUMN IF NOT EXISTS factory_juice_progress NUMERIC NOT NULL DEFAULT 0`,
   `ALTER TABLE game_state ADD COLUMN IF NOT EXISTS factory_lifetime_juice INTEGER NOT NULL DEFAULT 0`,
+  `ALTER TABLE game_state ADD COLUMN IF NOT EXISTS factory_water_consumed_charge NUMERIC(12,4) NOT NULL DEFAULT 0`,
+  `ALTER TABLE game_state ADD COLUMN IF NOT EXISTS factory_water_session_stage INTEGER`,
+  `DO $$
+   BEGIN
+     IF EXISTS (
+       SELECT 1 FROM information_schema.columns
+       WHERE table_name = 'game_state'
+         AND column_name = 'factory_loaded_apples'
+         AND data_type = 'integer'
+     ) THEN
+       ALTER TABLE game_state
+         ALTER COLUMN factory_loaded_apples TYPE NUMERIC(12,4)
+         USING factory_loaded_apples::numeric;
+     END IF;
+   END $$`,
+];
+
+/** Which farm object a history row came from. Null on rows written before this. */
+export const INCOME_HISTORY_SOURCE_MIGRATION_SQL: readonly string[] = [
+  `ALTER TABLE income_history ADD COLUMN IF NOT EXISTS source TEXT NULL`,
 ];
 
 export type EconomyV3MigrationClient = {
@@ -171,6 +196,9 @@ export async function applyEconomyV3RootMigrations(
     await client.query(sql);
   }
   for (const sql of ECONOMY_V3_FACTORY_MIGRATION_SQL) {
+    await client.query(sql);
+  }
+  for (const sql of INCOME_HISTORY_SOURCE_MIGRATION_SQL) {
     await client.query(sql);
   }
 }

@@ -5,8 +5,9 @@ import { describe, expect, it } from "vitest";
 const root = resolve(__dirname, "..");
 const pageSrc = readFileSync(resolve(root, "pages/GamePage.tsx"), "utf8");
 const cssSrc = readFileSync(resolve(root, "bank.css"), "utf8");
+const widgetSrc = readFileSync(resolve(root, "components/LevelWidget.tsx"), "utf8");
 
-describe("field level host (buttons top-left, level top-center)", () => {
+describe("field level host (capital top-left, buttons left and vertically centered)", () => {
   it("LevelWidget is mounted on the play field", () => {
     expect(pageSrc).toContain('data-field-level-host="true"');
     expect(pageSrc).toContain("<LevelWidget");
@@ -18,7 +19,8 @@ describe("field level host (buttons top-left, level top-center)", () => {
     const levelIdx = pageSrc.indexOf("<LevelWidget");
     const gameAreaIdx = pageSrc.indexOf("PLAY FIELD");
     expect(fieldIdx).toBeGreaterThan(gameAreaIdx);
-    expect(levelIdx).toBeGreaterThan(fieldIdx);
+    expect(levelIdx).toBeGreaterThan(gameAreaIdx);
+    expect(fieldIdx).toBeGreaterThan(levelIdx);
   });
 
   it("XP popup sits under the level HUD, before the vault", () => {
@@ -29,9 +31,13 @@ describe("field level host (buttons top-left, level top-center)", () => {
     const stackIdx = pageSrc.indexOf("data-field-level-badge-stack");
     const xpIdx = pageSrc.indexOf("data-field-level-xp-popup");
     const vaultIdx = pageSrc.indexOf("<VaultWidget");
-    expect(stackIdx).toBeGreaterThan(hostIdx);
+    const worldIdx = pageSrc.indexOf('data-field-world="true"');
+    const hudIdx = pageSrc.indexOf('data-field-hud="true"');
     expect(xpIdx).toBeGreaterThan(stackIdx);
-    expect(vaultIdx).toBeGreaterThan(xpIdx);
+    expect(hostIdx).toBeGreaterThan(xpIdx);
+    expect(vaultIdx).toBeGreaterThan(worldIdx);
+    expect(vaultIdx).toBeLessThan(hudIdx);
+    expect(hostIdx).toBeGreaterThan(hudIdx);
     expect(pageSrc).toContain('data-vault-field-host="true"');
     expect(cssSrc).toContain(".field-level-badge-stack");
     expect(cssSrc).toMatch(
@@ -41,36 +47,95 @@ describe("field level host (buttons top-left, level top-center)", () => {
       /\.field-level-badge-stack\s*\{[^}]*transform:\s*translateX\(-50%\)/s,
     );
     expect(cssSrc).toMatch(
-      /\.field-level-xp-popup\s*\{[^}]*top:\s*calc\(100%\s*\+\s*1px\)/s,
+      /\.lvl-xp-popup-slot\s*\{[^}]*top:\s*calc\(100%\s*\+\s*1px\)/s,
     );
-    // Cream pill like apple / income; exit goes up (y: -4), not down.
+    expect(cssSrc).toMatch(
+      /\.lvl-xp-popup-slot\s*\{[^}]*left:\s*0/s,
+    );
+    expect(cssSrc).toMatch(
+      /\.lvl-xp-popup-slot\s*\{[^}]*transform:\s*translateX\(-50%\)/s,
+    );
+    expect(cssSrc).not.toMatch(
+      /\.field-level-xp-popup\s*\{[^}]*clamp\(28px,\s*8\.2cqi,\s*36px\)/s,
+    );
+    expect(widgetSrc).toContain("data-xp-popup-slot");
+    expect(widgetSrc).toContain("getBoundingClientRect");
+    expect(widgetSrc).toContain('querySelector("[data-field-level-xp-popup]")');
+    const xpMotion = pageSrc.slice(
+      pageSrc.indexOf("data-field-level-xp-popup"),
+      pageSrc.indexOf("data-xp-popup-star"),
+    );
+    expect(xpMotion).toContain("{...REWARD_CREDIT_FLOAT}");
+    expect(xpMotion).not.toContain('x: "-50%"');
+    // Cream pill like apple / income; the float rises, it does not drop.
     expect(cssSrc).toMatch(
       /\.field-level-xp-popup\s*\{[^}]*background:\s*rgba\(255,\s*248,\s*236/s,
     );
+    expect(cssSrc).toMatch(
+      /\.field-level-xp-popup\s*\{[^}]*min-height:\s*20px/s,
+    );
     expect(pageSrc).toContain("exit={{ opacity: 0, y: -4");
     expect(pageSrc).not.toContain("y: 18");
-    // Star icon stays in the XP flash (same family as apple / income icons).
     expect(pageSrc).toContain('data-xp-popup-star="true"');
-    expect(pageSrc).toContain("<Star");
+    expect(pageSrc).toContain("credit-xp-icon.png");
+    expect(pageSrc).toContain("REWARD_CREDIT_FLOAT");
   });
 
-  it("CSS pins buttons top-left and the level HUD top-center with HUD inset/scale", () => {
+  it("CSS pins the capital chip top-left and the buttons on the left middle", () => {
     expect(cssSrc).toContain(".field-level-host");
     expect(cssSrc).toContain("--hud-inset");
     expect(cssSrc).toContain("--hud-gear-size");
     expect(cssSrc).toContain("--hud-scale");
+    expect(cssSrc).toContain("--hud-row-h");
+    expect(cssSrc).toContain("translateY(calc((var(--hud-row-h) - 100%) / 2))");
+    expect(pageSrc).not.toContain('data-field-hud-center="true"');
+    expect(pageSrc).toContain('data-field-capital-total="true"');
+    expect(pageSrc).toContain("formatFarmCapitalAmount(farmCapital.total)");
+    expect(pageSrc).toContain("capital-total-banner.png");
+    expect(pageSrc).not.toContain("field-capital-total-icon");
+    expect(pageSrc).toContain("credit-coin-icon.png");
     expect(cssSrc).toMatch(
-      /\.field-level-host\s*\{[^}]*top:\s*max\(var\(--hud-inset/s,
+      /\.field-capital-total\s*\{[^}]*top:\s*max\(var\(--hud-inset/s,
+    );
+    expect(cssSrc).toMatch(
+      /\.field-capital-total\s*\{[^}]*left:\s*max\(var\(--hud-inset/s,
+    );
+    expect(cssSrc).toMatch(
+      /\.field-level-badge-stack\s*\{[^}]*left:\s*50%/s,
+    );
+    expect(cssSrc).toMatch(
+      /\.field-level-host\s*\{[^}]*flex-direction:\s*column/s,
+    );
+    expect(cssSrc).toMatch(
+      /\.field-level-host\s*\{[^}]*align-items:\s*flex-start/s,
+    );
+    expect(cssSrc).toMatch(
+      /\.field-level-host\s*\{[^}]*width:\s*var\(--hud-gear-size/s,
+    );
+    expect(cssSrc).toMatch(
+      /\.field-level-host\s*\{[^}]*top:\s*50%/s,
     );
     expect(cssSrc).toMatch(
       /\.field-level-host\s*\{[^}]*left:\s*max\(var\(--hud-inset/s,
     );
     expect(cssSrc).toMatch(
-      /\.field-level-badge-stack\s*\{[^}]*top:\s*max\(var\(--hud-inset/s,
+      /\.field-level-host\s*\{[^}]*transform:\s*translateY\(-50%\)/s,
     );
-    expect(cssSrc).toMatch(/\.field-level-badge-stack\s*\{[^}]*left:\s*50%/s);
     expect(cssSrc).toMatch(
-      /\.field-level-badge-stack\s*\{[^}]*z-index:\s*90/,
+      /\.field-capital-total\s*\{[^}]*z-index:\s*90/,
+    );
+    expect(cssSrc).not.toMatch(/@media \(max-width: 880px\)/);
+    const narrowAt = cssSrc.indexOf("@media (max-width: 900px)");
+    const centeredAt = cssSrc.indexOf(".field-level-badge-stack {\n  position: absolute;");
+    expect(narrowAt).toBeGreaterThan(centeredAt);
+    expect(cssSrc).toMatch(
+      /@media \(max-width: 900px\)[\s\S]*?\.field-hud\s*\{[^}]*display:\s*flex/s,
+    );
+    expect(cssSrc).toMatch(
+      /@media \(max-width: 900px\)[\s\S]*?\.field-level-badge-stack\s*\{[^}]*transform:\s*translateX\(-50%\)/s,
+    );
+    expect(cssSrc).toMatch(
+      /@media \(max-width: 900px\)[\s\S]*?\.lvl-xp-track\s*\{[^}]*height:\s*var\(--hud-xp-h\)/s,
     );
     expect(cssSrc).toMatch(
       /\.game-gear-btn\s*\{[\s\S]*?width:\s*var\(--hud-gear-size/,
@@ -81,6 +146,22 @@ describe("field level host (buttons top-left, level top-center)", () => {
     expect(cssSrc).toContain(".lvl-xp-track");
     expect(cssSrc).toContain(".lvl-xp-fill");
     expect(cssSrc).toContain(".lvl-badge-num");
+    expect(cssSrc).toMatch(
+      /\.lvl-badge-hex\s*\{[\s\S]*?width:\s*calc\(var\(--hud-row-h\) \* 167 \/ 192\)/,
+    );
+    expect(cssSrc).toMatch(
+      /@media \(max-width: 900px\) and \(max-height: 500px\) \{\s*\.game-area \{\s*--hud-gear-size:\s*calc\(clamp\(32px, 9\.2cqi, 44px\) \* 0\.82\);/,
+    );
+    expect(cssSrc).toMatch(
+      /@media \(max-width: 900px\) and \(max-height: 500px\)[\s\S]*?\.lvl-xp-track\s*\{[^}]*width:\s*min\(\s*400px/,
+    );
+    expect(cssSrc).toMatch(
+      /@media \(max-width: 900px\) and \(max-height: 500px\)[\s\S]*?\[data-debug-panel-toggle="true"\]::before\s*\{[^}]*width:\s*44px;/,
+    );
+    const widgetSrc = readFileSync(resolve(root, "components/LevelWidget.tsx"), "utf8");
+    expect(widgetSrc).toContain("lvl-badge-hex");
+    expect(widgetSrc).toContain("level-badge-hex.png");
+    expect(widgetSrc).not.toContain("strokeLinejoin=\"round\"");
   });
 
   it("settings gear floats on the field (no topbar)", () => {
@@ -88,37 +169,49 @@ describe("field level host (buttons top-left, level top-center)", () => {
     expect(pageSrc).not.toContain("data-topbar-settings");
   });
 
-  it("tree stages, rating, vault, income history, and achievements sit top-left", () => {
-    expect(pageSrc).toContain('data-tree-stages-btn="true"');
-    expect(pageSrc).toContain("field-level-stages-btn");
+  it("history, rating, and achievements sit in the left column; the guide is bottom-left", () => {
+    expect(pageSrc).toContain('data-field-guide-btn="true"');
+    expect(pageSrc).toContain("field-level-guide-btn");
+    expect(pageSrc).toContain('aria-label="Справочник"');
+    expect(pageSrc).toContain("hud-book.png");
+    expect(pageSrc).not.toContain('data-tree-stages-btn="true"');
+    expect(pageSrc).not.toContain('data-field-vault-btn="true"');
+    expect(pageSrc).not.toContain('data-field-flask-help-btn="true"');
     expect(pageSrc).toContain('data-field-rating-btn="true"');
     expect(pageSrc).toContain("field-level-rating-btn");
     expect(pageSrc).not.toContain('data-field-shop-btn="true"');
     expect(pageSrc).not.toContain("field-level-shop-btn");
-    expect(pageSrc).toContain('data-field-vault-btn="true"');
-    expect(pageSrc).toContain("field-level-vault-btn");
     expect(pageSrc).toContain('data-field-history-btn="true"');
     expect(pageSrc).toContain("field-level-history-btn");
     expect(pageSrc).toContain('aria-label="История начислений"');
     expect(pageSrc).toContain("setShowDepositInfo(true)");
-    expect(pageSrc).toContain("<ScrollText");
+    expect(pageSrc).toContain("hud-scroll.png");
     expect(pageSrc).toContain('data-field-achievements-btn="true"');
     expect(pageSrc).toContain("field-level-achievements-btn");
     expect(pageSrc).toContain('aria-label="Достижения"');
-    expect(pageSrc).toContain("<Medal");
+    expect(pageSrc).toContain("hud-medal.png");
     const hostIdx = pageSrc.indexOf('data-field-level-host="true"');
-    const stagesIdx = pageSrc.indexOf('data-tree-stages-btn="true"');
+    const guideIdx = pageSrc.indexOf('data-field-guide-btn="true"');
     const ratingIdx = pageSrc.indexOf('data-field-rating-btn="true"');
-    const vaultHelpIdx = pageSrc.indexOf('data-field-vault-btn="true"');
     const historyIdx = pageSrc.indexOf('data-field-history-btn="true"');
     const achBtnIdx = pageSrc.indexOf('data-field-achievements-btn="true"');
     const vaultIdx = pageSrc.indexOf('data-vault-field-host="true"');
-    expect(stagesIdx).toBeGreaterThan(hostIdx);
-    expect(ratingIdx).toBeGreaterThan(stagesIdx);
-    expect(vaultHelpIdx).toBeGreaterThan(ratingIdx);
-    expect(historyIdx).toBeGreaterThan(vaultHelpIdx);
-    expect(achBtnIdx).toBeGreaterThan(historyIdx);
-    expect(vaultIdx).toBeGreaterThan(achBtnIdx);
+    const worldIdx = pageSrc.indexOf('data-field-world="true"');
+    const hudIdx = pageSrc.indexOf('data-field-hud="true"');
+    expect(guideIdx).toBeGreaterThan(-1);
+    expect(guideIdx).toBeLessThan(hostIdx);
+    expect(historyIdx).toBeGreaterThan(hostIdx);
+    expect(ratingIdx).toBeGreaterThan(historyIdx);
+    expect(achBtnIdx).toBeGreaterThan(ratingIdx);
+    expect(vaultIdx).toBeGreaterThan(worldIdx);
+    expect(vaultIdx).toBeLessThan(hudIdx);
+    expect(achBtnIdx).toBeGreaterThan(hudIdx);
+    expect(cssSrc).toMatch(
+      /\.field-level-guide-btn\s*\{[^}]*left:\s*max\(var\(--hud-inset/s,
+    );
+    expect(cssSrc).toMatch(
+      /\.field-level-guide-btn\s*\{[^}]*bottom:\s*max\(var\(--hud-inset/s,
+    );
     expect(cssSrc).toContain(".field-level-achievements-btn");
     expect(cssSrc).toMatch(
       /\.field-level-host \.field-level-history-btn[\s\S]*?pointer-events:\s*auto/,
@@ -126,7 +219,19 @@ describe("field level host (buttons top-left, level top-center)", () => {
     expect(cssSrc).toMatch(
       /\.field-level-host \.field-level-achievements-btn[\s\S]*?pointer-events:\s*auto/,
     );
-    expect(cssSrc).toContain(".field-level-history-notif");
+    expect(pageSrc).toContain("historyNotif ? <HudNoticeOutline />");
+    expect(cssSrc).toContain(".hud-notice-outline");
+    expect(cssSrc).not.toContain(".field-level-history-notif");
+    const ratingBtn = pageSrc.slice(
+      pageSrc.indexOf('data-field-rating-btn="true"'),
+      pageSrc.indexOf('data-field-achievements-btn="true"'),
+    );
+    expect(ratingBtn).not.toContain("HudNoticeOutline");
+    const guideBtn = pageSrc.slice(
+      pageSrc.indexOf('data-field-guide-btn="true"'),
+      pageSrc.indexOf('data-field-level-host="true"'),
+    );
+    expect(guideBtn).not.toContain("HudNoticeOutline");
     expect(cssSrc).toMatch(/\.game-gear-btn\s*\{[\s\S]*?border:\s*none/);
   });
 });

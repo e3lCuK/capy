@@ -264,8 +264,6 @@ type Props = {
   timeLabel: string;
   ariaLabel: string;
   testId?: string;
-  /** Opens flask income help (upper bulb hit target). */
-  onHelpClick?: () => void;
 };
 
 export default function V3WaitTimerHourglass({
@@ -273,7 +271,6 @@ export default function V3WaitTimerHourglass({
   timeLabel,
   ariaLabel,
   testId = "v3-root-wait-timer-capsule",
-  onHelpClick,
 }: Props) {
   const rootRef = useRef<HTMLDivElement>(null);
   const rawId = useId();
@@ -400,6 +397,7 @@ export default function V3WaitTimerHourglass({
       >
         <span
           className="v3-root-wait-timer-capsule__time"
+          data-timer-label={timeLabel}
           data-timer-hours={
             timeLabel.includes("д") || timeLabel.split(":").length >= 3
               ? "true"
@@ -409,19 +407,6 @@ export default function V3WaitTimerHourglass({
           {timeLabel}
         </span>
       </div>
-      {onHelpClick ? (
-        <button
-          type="button"
-          className="v3-root-wait-timer-help-hit"
-          data-flask-help-hit="true"
-          aria-label="Что означает колба дохода"
-          onClick={(e) => {
-            e.preventDefault();
-            e.stopPropagation();
-            onHelpClick();
-          }}
-        />
-      ) : null}
     </div>
   );
 }

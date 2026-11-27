@@ -127,16 +127,12 @@ export function resolveV3ActivityCard(
   v3Roots: EconomyV3RootsState,
 ): V3ActivityCardView {
   const reserve = v3Roots.reserves[kind];
-  const availability = v3Roots.careAvailability[kind];
   const reserveSeconds = Math.max(
     0,
     Math.floor(Number(reserve?.seconds) || 0),
   );
   const dailyCapSeconds = resolveV3ActivityFillCapSeconds(v3Roots, kind);
-  const playable =
-    typeof availability?.playable === "boolean"
-      ? availability.playable
-      : reserveSeconds >= V3_ACTIVITY_PLAYABLE_MIN_SECONDS;
+  const playable = reserveSeconds >= V3_ACTIVITY_PLAYABLE_MIN_SECONDS;
 
   const completed =
     kind === "sun" &&

@@ -15,12 +15,13 @@ describe("apple production client mirror", () => {
     expect(treeStageToVisualIndex(5)).toBe(4);
   });
 
-  it("25s + 90% is the stage cap; Skill 0 is zero; 5s ≠ 25s", () => {
+  it("25s + 90% uses the warehouse scale; Skill 0 is zero; 5s ≠ 25s", () => {
     expect(computeAppleProgress({ T: 25, skill: 0.9, stage: 3 }).awardedPercent).toBe(
-      300,
+      150,
     );
-    expect(computeAppleProgress({ T: 25, skill: 1, stage: 3 }).awardedPercent).toBe(
-      300,
+    expect(computeAppleProgress({ T: 25, skill: 1, stage: 3 }).awardedPercent).toBeCloseTo(
+      100 * (1 / 0.9) * 1.5,
+      8,
     );
     expect(computeAppleProgress({ T: 25, skill: 0, stage: 3 }).awardedPercent).toBe(
       0,
@@ -37,9 +38,9 @@ describe("apple production client mirror", () => {
       stage: 2,
       currentProgress: 40,
     });
-    expect(award.wholeApples).toBe(2);
-    expect(award.nextProgress).toBeCloseTo(40, 8);
-    expect(displayAppleProgressPercent(award.nextProgress)).toBe(40);
+    expect(award.wholeApples).toBe(1);
+    expect(award.nextProgress).toBeCloseTo(65, 8);
+    expect(displayAppleProgressPercent(award.nextProgress)).toBe(65);
   });
 
   it("claim leftover uses formula when server omits or zeros appleProgress", () => {
@@ -129,10 +130,14 @@ describe("tree Apple Progress UI", () => {
     const progressIdx = pageSrc.indexOf("data-v3-sky-apple-progress");
     const closeIdx = pageSrc.indexOf('data-v3-sky-hud-close="true"');
     const treeIdx = pageSrc.indexOf('className={`tree-wrapper');
+    const worldIdx = pageSrc.indexOf('data-field-world="true"');
+    const hudIdx = pageSrc.indexOf('data-field-hud="true"');
     expect(actionsIdx).toBeGreaterThan(-1);
     expect(progressIdx).toBeGreaterThan(actionsIdx);
     expect(closeIdx).toBeGreaterThan(progressIdx);
-    expect(treeIdx).toBeGreaterThan(progressIdx);
+    expect(treeIdx).toBeGreaterThan(worldIdx);
+    expect(treeIdx).toBeLessThan(hudIdx);
+    expect(progressIdx).toBeGreaterThan(hudIdx);
     expect(pageSrc).not.toContain("data-tree-apple-progress");
     expect(pageSrc).toContain('hidden={viewMode !== "care"}');
     expect(pageSrc).toContain('hidden={viewMode !== "warehouse"}');

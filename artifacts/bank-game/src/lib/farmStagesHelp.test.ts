@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import FarmStagesHelpModal from "@/components/v2/FarmStagesHelpModal";
+import FieldGuideModal from "@/components/v2/FieldGuideModal";
 
 const root = resolve(__dirname, "..");
 const pageSrc = readFileSync(resolve(root, "pages/GamePage.tsx"), "utf8");
@@ -14,27 +15,33 @@ const modalSrc = readFileSync(
 const cssSrc = readFileSync(resolve(root, "bank.css"), "utf8");
 
 describe("farm stages help (tree + warehouse + factory)", () => {
-  it("the field stages button opens a three-tab modal", () => {
-    expect(pageSrc).toContain("FarmStagesHelpModal");
-    expect(pageSrc).toContain('data-tree-stages-btn="true"');
-    expect(pageSrc).toContain('aria-label="Стадии развития"');
+  it("the field guide opens growth stages inside a three-tab chapter", () => {
+    const guideSrc = readFileSync(
+      resolve(root, "components/v2/FieldGuideModal.tsx"),
+      "utf8",
+    );
+    expect(pageSrc).toContain("FieldGuideModal");
+    expect(pageSrc).toContain('data-field-guide-btn="true"');
+    expect(pageSrc).toContain('aria-label="Справочник"');
     expect(pageSrc).toMatch(
-      /data-tree-stages-btn="true"[\s\S]{0,280}<Layers3 size=\{14\}/,
+      /data-field-guide-btn="true"[\s\S]{0,400}hudBookArtUrl/,
     );
-    expect(pageSrc).not.toMatch(
-      /data-tree-stages-btn="true"[\s\S]{0,280}<TreePine/,
-    );
+    expect(guideSrc).toContain("FarmStagesHelpModal");
+    expect(guideSrc).toContain('label: "Строительство"');
+    expect(pageSrc).not.toContain('data-tree-stages-btn="true"');
     expect(pageSrc).toContain("warehouseCapacity={warehouse.capacity}");
     expect(pageSrc).toContain("factoryLifetimeJuice={factory.lifetimeJuice}");
     expect(pageSrc).toContain("farmStagesHelpInitialTab(viewMode)");
-    expect(modalSrc).toContain('label: "Дерево"');
+    expect(modalSrc).toContain('label: "Яблоня"');
     expect(modalSrc).toContain('label: "Склад"');
     expect(modalSrc).toContain('label: "Завод"');
     expect(modalSrc).toContain("describeCurrentWarehouseStage");
     expect(modalSrc).toContain("describeCurrentFactoryStage");
-    expect(modalSrc).toContain("WarehouseStageArt");
-    expect(modalSrc).toContain("FactoryStageArt");
-    expect(modalSrc).toContain("<TreeSVG stage={i}");
+    expect(modalSrc).toContain("apple-tree-stage1-bare.png");
+    expect(modalSrc).toContain("warehouse-field.png");
+    expect(modalSrc).toContain("factory-field.png");
+    expect(modalSrc).toContain("field-guide-stage-icon");
+    expect(modalSrc).toContain("STAGE_ICON_PX");
     expect(modalSrc).toContain("data-warehouse-stage-now");
     expect(modalSrc).toContain("data-factory-stage-now");
     expect(modalSrc).toContain("farm-stages-help-panel--inactive");
@@ -52,6 +59,30 @@ describe("farm stages help (tree + warehouse + factory)", () => {
     expect(cssSrc).toMatch(
       /\.farm-stages-help-panel--inactive\s*\{[^}]*visibility:\s*hidden/s,
     );
+  });
+
+  it("handbook shows flasks, vault, and growth as chapters", () => {
+    const html = renderToStaticMarkup(
+      createElement(FieldGuideModal, {
+        treeGrowthMm: 40,
+        warehouseCapacity: 45,
+        factoryLifetimeJuice: 80,
+        flaskTab: "gold",
+        growthTab: "factory",
+        onClose: () => {},
+      }),
+    );
+    expect(html).toContain("Справочник");
+    expect(html).toContain("Экономика");
+    expect(html).toContain("Строительство");
+    expect(html).not.toContain('id="field-guide-tab-vault"');
+    expect(html).toContain("Производство");
+    expect(html).toContain("С капиталом");
+    expect(html).toContain("Избыток");
+    expect(html).toContain("Яблоня");
+    expect(html).toContain("Завод");
+    expect(html).not.toContain("Хранение");
+    expect(html).toContain('data-field-guide-section="flasks"');
   });
 
   it("warehouse tab lists capacity bands", () => {
@@ -74,9 +105,12 @@ describe("farm stages help (tree + warehouse + factory)", () => {
     expect(html).not.toContain("×2");
     expect(html).toContain('data-warehouse-stage-now="true"');
     expect(html).toContain('data-warehouse-stage="3"');
+    expect(html).toContain("warehouse-field.png");
+    expect(html).toContain("width:28px");
+    expect(html).toContain("width:40px");
   });
 
-  it("factory tab lists lifetime juice bands and the five stage SVGs", () => {
+  it("factory tab lists lifetime juice bands and a stage icon on each row", () => {
     const html = renderToStaticMarkup(
       createElement(FarmStagesHelpModal, {
         treeGrowthMm: 40,
@@ -93,6 +127,8 @@ describe("farm stages help (tree + warehouse + factory)", () => {
     expect(html).toContain("от 300");
     expect(html).not.toContain("×1.5");
     expect(html).not.toContain("×2");
+    expect(html).toContain("factory-field.png");
+    expect(html).toContain("apple-tree-stage1-bare.png");
     expect(html).toContain('data-factory-stage-now="true"');
     expect(html).toContain('data-factory-stage="3"');
     expect(html).toContain('data-factory-stage="1"');

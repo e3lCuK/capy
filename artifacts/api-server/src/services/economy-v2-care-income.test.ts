@@ -13,6 +13,7 @@ import {
   V2_BONUS_APR_VARIABLE,
   V2_SECONDS_PER_YEAR,
 } from "./economy-v2-care-income";
+import { secondsPerGameSecondForCapital } from "./economy-v2";
 
 const NOW = 1_700_000_000_000;
 const YEAR = V2_SECONDS_PER_YEAR;
@@ -57,8 +58,12 @@ describe("computeBonusRate", () => {
 });
 
 describe("t60SecondsForCapital / Freshness", () => {
-  it("at K=100000, t60 = 60×720 = 43200", () => {
-    expect(t60SecondsForCapital(100_000)).toBeCloseTo(43_200, 9);
+  it("at the 10 000 ₽ reference, t60 = 60×720 = 43200", () => {
+    expect(t60SecondsForCapital(10_000)).toBeCloseTo(43_200, 9);
+    const tAt100k = secondsPerGameSecondForCapital(100_000);
+    expect(t60SecondsForCapital(100_000)).toBeCloseTo(60 * tAt100k, 6);
+    expect(tAt100k).toBeGreaterThan(500);
+    expect(tAt100k).toBeLessThan(600);
   });
 
   it("at K=0, t60 = 60×3600 = 216000", () => {
@@ -78,12 +83,13 @@ describe("t60SecondsForCapital / Freshness", () => {
   });
 
   it("grace 3 cycles then decay 0.01 per extra", () => {
-    // t60=43200 at 100k; 5 full cycles → floor(5)-3 = 2 extra → -0.02
+    // t60 = 60×T(K). At the 10 000 ₽ reference, t60 = 43200.
+    // 5 full cycles → floor(5)-3 = 2 extra → -0.02
     const elapsed = 5 * 43_200;
     const f = computeFreshnessForReward({
       oldFreshness: 1,
       elapsedFinancialSeconds: elapsed,
-      capital: 100_000,
+      capital: 10_000,
     });
     expect(f.extraCycles).toBe(2);
     expect(f.freshnessForReward).toBeCloseTo(0.98, 12);
@@ -91,11 +97,11 @@ describe("t60SecondsForCapital / Freshness", () => {
   });
 
   it("floors at 0.50", () => {
-    const elapsed = 100 * 43_200; // many cycles
+    const elapsed = 100 * 43_200; // many cycles at the 12-minute reference
     const f = computeFreshnessForReward({
       oldFreshness: 0.52,
       elapsedFinancialSeconds: elapsed,
-      capital: 100_000,
+      capital: 10_000,
     });
     expect(f.freshnessForReward).toBe(0.5);
     expect(f.newFreshness).toBeCloseTo(0.55, 12);
@@ -245,11 +251,17 @@ describe("computeIncomeForOneGame / buildIncomeByPresetTable", () => {
       presetSeconds: 25,
       skill: 1,
     });
-    // At K=100k: 5 game-sec → 5×720 = 3600 financial sec → base≈1.37
-    expect(five.elapsedFinancialSeconds).toBe(5 * 720);
+    const tAt100k = secondsPerGameSecondForCapital(100_000);
+    expect(five.elapsedFinancialSeconds).toBeCloseTo(5 * tAt100k, 6);
     expect(five.total).toBeGreaterThan(0);
     expect(twentyFive.total).toBeGreaterThan(five.total);
-    expect(twentyFive.elapsedFinancialSeconds).toBe(25 * 720);
+    expect(twentyFive.elapsedFinancialSeconds).toBeCloseTo(25 * tAt100k, 6);
+    const atRef = computeIncomeForOneGame({
+      capital: 10_000,
+      presetSeconds: 5,
+      skill: 1,
+    });
+    expect(atRef.elapsedFinancialSeconds).toBe(5 * 720);
   });
 
   it("catalog has all 21 presets 5…25 from server formulas", () => {

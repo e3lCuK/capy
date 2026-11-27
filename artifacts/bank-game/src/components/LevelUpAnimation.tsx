@@ -1,11 +1,33 @@
 import { useEffect, useRef } from "react";
 import { motion } from "framer-motion";
-import TreeSVG from "@/components/TreeSVG";
+import levelIsland1Url from "@/assets/level-island-1.png";
+import levelIsland2Url from "@/assets/level-island-2.png";
+import levelIsland3Url from "@/assets/level-island-3.png";
+import levelIsland4Url from "@/assets/level-island-4.png";
+import levelIsland5Url from "@/assets/level-island-5.png";
+import levelIsland6Url from "@/assets/level-island-6.png";
+import levelIsland7Url from "@/assets/level-island-7.png";
+import levelIsland8Url from "@/assets/level-island-8.png";
+import levelIsland9Url from "@/assets/level-island-9.png";
+import levelIsland10Url from "@/assets/level-island-10.png";
 
 interface Props {
   newLevel: number;
   onComplete: () => void;
 }
+
+const LEVEL_ISLAND_ART: Record<number, string> = {
+  1: levelIsland1Url,
+  2: levelIsland2Url,
+  3: levelIsland3Url,
+  4: levelIsland4Url,
+  5: levelIsland5Url,
+  6: levelIsland6Url,
+  7: levelIsland7Url,
+  8: levelIsland8Url,
+  9: levelIsland9Url,
+  10: levelIsland10Url,
+};
 
 const PARTICLES = Array.from({ length: 12 }, (_, i) => ({
   id: i,
@@ -17,6 +39,7 @@ const PARTICLES = Array.from({ length: 12 }, (_, i) => ({
 export default function LevelUpAnimation({ newLevel, onComplete }: Props) {
   const onCompleteRef = useRef(onComplete);
   onCompleteRef.current = onComplete;
+  const islandArtUrl = LEVEL_ISLAND_ART[newLevel] ?? null;
   useEffect(() => {
     const t = setTimeout(() => onCompleteRef.current(), 1600);
     return () => clearTimeout(t);
@@ -52,17 +75,16 @@ export default function LevelUpAnimation({ newLevel, onComplete }: Props) {
         animate={{ scale: [0.4, 1.18, 1], opacity: [0, 1, 1] }}
         transition={{ duration: 0.55, times: [0, 0.6, 1], ease: "easeOut" }}
       >
-        <motion.div
-          className="levelup-glow"
-          animate={{ opacity: [0.6, 0.2, 0.6] }}
-          transition={{ duration: 0.8, repeat: 1, ease: "easeInOut" }}
-        />
-        <span className="levelup-icon" aria-hidden="true">
-          {/* Stage 0 «Росток» — same flat+outline art as the field tree. */}
-          <TreeSVG stage={0} size={52} />
-        </span>
+        {islandArtUrl ? (
+          <img
+            className="levelup-island"
+            src={islandArtUrl}
+            alt=""
+            draggable={false}
+          />
+        ) : null}
         <span className="levelup-title">Новое достижение!</span>
-        <span className="levelup-number">УРОВЕНЬ {newLevel}</span>
+        <span className="levelup-number">Уровень {newLevel}</span>
       </motion.div>
     </motion.div>
   );

@@ -51,9 +51,9 @@ const overlaySrc = readFileSync(
   "utf8",
 );
 const localPanelPath = join(here, "../local/debug-panel.tsx");
-const localPanel = existsSync(localPanelPath)
-  ? readFileSync(localPanelPath, "utf8")
-  : "";
+const localPanelPresent = existsSync(localPanelPath);
+const localPanel = localPanelPresent ? readFileSync(localPanelPath, "utf8") : "";
+const itPanel = it.skipIf(!localPanelPresent);
 
 describe("isoGrid — 2:1 isometric cell space", () => {
   it("uses classic 2:1 diamonds sized for ~8–12 cells across the farm slot", () => {
@@ -224,7 +224,7 @@ describe("isoGrid debug overlay wiring", () => {
     expect(WORLD_HEIGHT).toBe(1080);
   });
 
-  it("debug panel has a Сетка toggle", () => {
+  itPanel("debug panel has a Сетка toggle", () => {
     expect(localPanel).toContain("Сетка");
     expect(localPanel).toContain("setIsoGridVisible");
     expect(localPanel).toContain('data-debug-iso-grid="true"');

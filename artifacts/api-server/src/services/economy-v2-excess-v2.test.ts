@@ -568,6 +568,8 @@ describe("economy-v2-excess version=2", () => {
   });
 
   it("2. start snapshots v2_excess_base_income", async () => {
+    // 12 ledger seconds over 12-minute cycles stay exact at the reference capital.
+    state.account = { ...state.account, active_balance: 10_000 };
     state.game = idleGame({ v2_excess_base_income: 10.55 });
     const r = await startEconomyV2ExcessSession(USER, NOW);
     expect(r.session.baseIncome).toBeCloseTo(10.55, 8);
@@ -806,6 +808,71 @@ describe("economy-v2-excess version=2", () => {
     expect(r.moneyGained).toBe(0);
     expect(r.xpGained).toBe(0);
     expect(state.game.player_xp).toBe(10);
+  });
+
+  it("11c-tutorial. lesson close before the timer still prepares 1₽", async () => {
+    state.game = activeV2({
+      tutorial_done: false,
+      v2_excess_session_preset_seconds: 25,
+      v2_excess_session_source_seconds: 0,
+      v2_excess_session_source_elapsed_ms: 0,
+      v2_excess_session_capital: 0,
+      v2_excess_session_base_income: 0,
+      v2_excess_session_cleared_web_ids: [],
+    });
+    const beforeBal = Number(state.account.active_balance);
+    const r = await finishEconomyV2ExcessSession(USER, NOW + 100);
+    expect(r.finishReason).toBe("time_expired");
+    expect(r.excess.session.active).toBe(false);
+    expect(r.moneyGained).toBe(0);
+    expect(r.metelkaPendingReward?.active).toBe(true);
+    expect(r.metelkaPendingReward?.baseAmount).toBe(1);
+    expect(r.metelkaPendingReward?.bonusAmount).toBe(0);
+    expect(r.metelkaPendingReward?.totalAmount).toBe(1);
+    expect(Number(state.account.active_balance)).toBe(beforeBal);
+    expect(state.incomeHistory).toEqual([]);
+  });
+
+  it("11c-live. closing early uses the timer settlement and pays once", async () => {
+    state.game = activeV2({
+      tutorial_done: true,
+      player_xp: 10,
+      v2_excess_session_preset_seconds: 25,
+      v2_excess_session_source_seconds: 5,
+      v2_excess_seconds: 5,
+      v2_excess_session_cleared_web_ids: ["web-0"],
+    });
+    const beforeBal = Number(state.account.active_balance);
+    const elapsedMs = 3_600_000;
+    const rate = 0.014;
+    const gross = 100_000 * (elapsedMs / (365 * 24 * 3600 * 1000)) * rate;
+    const skill = 1 / 12;
+    const expectedBonus = roundMoneyToKopecks(
+      gross * (0.5 + 0.5 * skill),
+    );
+    const partialXp = computeExcessCleaningXp({
+      presetSeconds: 25,
+      skill,
+    }).awardedXp;
+    const first = await finishEconomyV2ExcessSession(USER, NOW + 100);
+    expect(first.finishReason).toBe("time_expired");
+    expect(first.excess.session.active).toBe(false);
+    expect(first.moneyGained).toBe(0);
+    expect(first.xpGained).toBe(0);
+    expect(first.metelkaPendingReward?.baseAmount).toBe(10);
+    expect(first.metelkaPendingReward?.bonusAmount).toBe(expectedBonus);
+    expect(first.metelkaPendingReward?.xpAmount).toBe(partialXp);
+    expect(first.metelkaPendingReward?.xpAmount).toBeLessThan(
+      computeExcessCleaningXp({ presetSeconds: 25, skill: 1 }).awardedXp,
+    );
+    expect(Number(state.game.v2_excess_seconds)).toBe(0);
+    expect(Number(state.account.active_balance)).toBe(beforeBal);
+    const second = await finishEconomyV2ExcessSession(USER, NOW + 200);
+    expect(second.excess.session.active).toBe(false);
+    expect(second.moneyGained).toBe(0);
+    expect(Number(state.game.v2_excess_seconds)).toBe(0);
+    expect(Number(state.account.active_balance)).toBe(beforeBal);
+    expect(state.incomeHistory).toEqual([]);
   });
 
   it("11c. finish replaces prior unclaimed pending (no hang at timer 0)", async () => {

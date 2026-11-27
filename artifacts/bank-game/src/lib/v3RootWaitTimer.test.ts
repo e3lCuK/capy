@@ -175,7 +175,7 @@ describe("v3 root wait timer — full cycle semantics", () => {
         nextWholeSecondAt: new Date(now + 720_000).toISOString(),
         cycleDurationSeconds: 720,
       }),
-      capital: 100_000,
+      capital: 10_000,
       nowMs: now,
       tutorialDone: true,
     });
@@ -214,7 +214,7 @@ describe("v3 root wait timer — full cycle semantics", () => {
         nextWholeSecondAt: new Date(t0 + 720_000).toISOString(),
         cycleDurationSeconds: 720,
       }),
-      capital: 100_000,
+      capital: 10_000,
       nowMs: t0,
       tutorialDone: true,
     });
@@ -231,7 +231,7 @@ describe("v3 root wait timer — full cycle semantics", () => {
           nextWholeSecondAt: new Date(t0 + 720_000).toISOString(),
           cycleDurationSeconds: 720,
         }),
-        capital: 100_000,
+        capital: 10_000,
         tutorialDone: true,
         nowMs: t0 + 70_000,
       }),
@@ -247,7 +247,7 @@ describe("v3 root wait timer — full cycle semantics", () => {
         cycleDurationSeconds: 720,
         progress: 20 / 720,
       }),
-      capital: 100_000,
+      capital: 10_000,
       nowMs: t0,
       tutorialDone: true,
     });
@@ -258,7 +258,7 @@ describe("v3 root wait timer — full cycle semantics", () => {
         cycleDurationSeconds: 720,
         progress: 22 / 720,
       }),
-      capital: 100_000,
+      capital: 10_000,
       nowMs: t0 + 1000,
       tutorialDone: true,
     });
@@ -299,7 +299,7 @@ describe("v3 root wait timer — full cycle semantics", () => {
         nextWholeSecondAt: new Date(t0 + 717_000).toISOString(),
         cycleDurationSeconds: 720,
       }),
-      capital: 100_000,
+      capital: 10_000,
       nowMs: t0,
       tutorialDone: true,
     });
@@ -310,7 +310,7 @@ describe("v3 root wait timer — full cycle semantics", () => {
         nextWholeSecondAt: new Date(t0 + 5000 + 720_000).toISOString(),
         cycleDurationSeconds: 720,
       }),
-      capital: 100_000,
+      capital: 10_000,
       nowMs: t0 + 5000,
       tutorialDone: true,
     });
@@ -333,7 +333,7 @@ describe("v3 root wait timer — full cycle semantics", () => {
         nextWholeSecondAt: new Date(t0 + 594_000).toISOString(),
         cycleDurationSeconds: 720,
       }),
-      capital: 100_000,
+      capital: 10_000,
       nowMs: t0,
       tutorialDone: true,
     });
@@ -343,7 +343,7 @@ describe("v3 root wait timer — full cycle semantics", () => {
         nextWholeSecondAt: new Date(t0 + 720_000).toISOString(),
         cycleDurationSeconds: 720,
       }),
-      capital: 100_000,
+      capital: 10_000,
       nowMs: t0,
       tutorialDone: true,
     });
@@ -369,7 +369,7 @@ describe("v3 root wait timer — full cycle semantics", () => {
         nextWholeSecondAt: new Date(t0 + 600_000).toISOString(),
         cycleDurationSeconds: 720,
       }),
-      capital: 100_000,
+      capital: 10_000,
       nowMs: t0,
       tutorialDone: true,
     });
@@ -380,7 +380,7 @@ describe("v3 root wait timer — full cycle semantics", () => {
         nextWholeSecondAt: new Date(t0 + 720_000).toISOString(),
         cycleDurationSeconds: 720,
       }),
-      capital: 100_000,
+      capital: 10_000,
       nowMs: t0,
       tutorialDone: true,
     });
@@ -416,7 +416,7 @@ describe("v3 root wait timer — full cycle semantics", () => {
         nextWholeSecondAt: new Date(t0 + 480_000).toISOString(),
         cycleDurationSeconds: 720,
       }),
-      capital: 100_000,
+      capital: 10_000,
       nowMs: t0,
       tutorialDone: true,
     });
@@ -427,7 +427,7 @@ describe("v3 root wait timer — full cycle semantics", () => {
         nextWholeSecondAt: new Date(t0 + 5000 + 720_000).toISOString(),
         cycleDurationSeconds: 720,
       }),
-      capital: 100_000,
+      capital: 10_000,
       nowMs: t0 + 5000,
       tutorialDone: true,
     });
@@ -450,7 +450,7 @@ describe("v3 root wait timer — full cycle semantics", () => {
         nextWholeSecondAt: new Date(t0 + 2000).toISOString(),
         cycleDurationSeconds: 720,
       }),
-      capital: 100_000,
+      capital: 10_000,
       nowMs: t0,
       tutorialDone: true,
     });
@@ -461,7 +461,7 @@ describe("v3 root wait timer — full cycle semantics", () => {
         nextWholeSecondAt: new Date(t0 + 3000 + 720_000).toISOString(),
         cycleDurationSeconds: 720,
       }),
-      capital: 100_000,
+      capital: 10_000,
       nowMs: t0 + 3000,
       tutorialDone: true,
     });
@@ -483,7 +483,7 @@ describe("v3 root wait timer — full cycle semantics", () => {
         nextWholeSecondAt: new Date(now + 3_600_000).toISOString(),
         cycleDurationSeconds: 3600,
       }),
-      capital: 100_000,
+      capital: 10_000,
       nowMs: now,
       tutorialDone: true,
     });
@@ -496,7 +496,7 @@ describe("v3 root wait timer — full cycle semantics", () => {
 
   it("object capital uses T(K), not the server tree cycle", () => {
     const now = Date.parse("2026-07-25T10:00:00.000Z");
-    const objectT = 3600 / (1 + 4 * (25_000 / 100_000) ** 0.15);
+    const objectT = 3600 / (1 + 4 * (25_000 / 10_000) ** 0.15);
     const snap = captureV3RootWaitTimer({
       v3Roots: sampleV3({
         accumulating: true,
@@ -651,7 +651,7 @@ describe("v3 root wait timer — full cycle semantics", () => {
         nextWholeSecondAt: new Date(t0 + 3_600_000).toISOString(),
         cycleDurationSeconds: 3600,
       }),
-      capital: 100_000,
+      capital: 10_000,
       nowMs: t0,
       tutorialDone: true,
     });
@@ -680,7 +680,7 @@ describe("v3 root wait timer — full cycle semantics", () => {
         cycleDurationSeconds: 720,
         progress: 60 / 720,
       }),
-      capital: 100_000,
+      capital: 10_000,
       nowMs: t0 + 60_000,
       tutorialDone: true,
     });
@@ -726,7 +726,7 @@ describe("v3 root wait timer — full cycle semantics", () => {
         nextWholeSecondAt: new Date(t0 + 60_000 + 720_000).toISOString(),
         cycleDurationSeconds: 720,
       }),
-      capital: 100_000,
+      capital: 10_000,
       nowMs: t0 + 60_000,
       tutorialDone: true,
     });
@@ -747,7 +747,7 @@ describe("v3 root wait timer — full cycle semantics", () => {
         nextWholeSecondAt: new Date(t0 + 720_000).toISOString(),
         cycleDurationSeconds: 720,
       }),
-      capital: 100_000,
+      capital: 10_000,
       nowMs: t0,
       tutorialDone: true,
     });
@@ -774,7 +774,7 @@ describe("v3 root wait timer — full cycle semantics", () => {
     });
     const snap = captureV3RootWaitTimer({
       v3Roots: frozen,
-      capital: 100_000,
+      capital: 10_000,
       nowMs: now,
       tutorialDone: true,
     });
@@ -850,6 +850,7 @@ describe("v3 root wait timer — full cycle semantics", () => {
   it("Metelka cleaning freezes timer (grey, non-ticking) instead of hiding it", () => {
     expect(compSrc).toContain("frozen = false");
     expect(compSrc).toContain("v3-root-wait-timer--frozen");
+    expect(compSrc).toContain("if (!financialMode || !financialMinting || holdFrozen) return");
     expect(compSrc).toContain("setInterval(() => setGreyTickMs(Date.now()), 250)");
     expect(compSrc).toContain("projectGreyFlaskElapsedMs");
     expect(compSrc).toContain("adoptGreyFlaskElapsedOrigin");
@@ -955,7 +956,7 @@ describe("v3 root wait timer — full cycle semantics", () => {
     expect(pageSrc).toContain("metelkaReserveSeconds={metelkaReserveSeconds}");
     expect(pageSrc).toContain("excessElapsedMs={excessLiveElapsedMs}");
     expect(pageSrc).toContain("dvorishcheGreyFlaskMinting");
-    expect(pageSrc).toContain("flaskGrey && tutorialDone");
+    expect(pageSrc).toContain("flaskGrey && financialMintingLive");
     expect(compSrc).toContain("greyOriginElapsedMs");
     expect(pageSrc).toContain("financialMinting=");
     expect(pageSrc).not.toContain("financialMode={financialFlask}");
@@ -993,7 +994,7 @@ describe("v3 root wait timer — full cycle semantics", () => {
   it("server exposes nextWholeSecondAt + cycleDurationSeconds (v2 section parity)", () => {
     expect(apiRootsSrc).toContain("nextWholeSecondAt");
     expect(apiRootsSrc).toContain("cycleDurationSeconds");
-    expect(apiRootsSrc).toContain("T(K)=3600/(1+4·(K/100k)^0.15)");
+    expect(apiRootsSrc).toContain("T(K)=3600/(1+4·(K/10000)^0.15)");
     expect(libSrc).toContain("nextWholeSecondAt");
   });
 });

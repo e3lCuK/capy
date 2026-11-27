@@ -19,6 +19,8 @@ export type V3FactoryStage = 1 | 2 | 3 | 4 | 5;
 export type FactoryPublicState = {
   loadedApples: number;
   maxLoad: number;
+  cellCapacity: number;
+  cells: [number, number, number];
   juiceProgress: number;
   lifetimeJuice: number;
   stage: V3FactoryStage;
@@ -80,6 +82,45 @@ export function factoryMaxLoad(stage: V3FactoryStage): number {
   return stage * V3_FACTORY_APPLES_PER_CYCLE;
 }
 
+export function parseFactoryCharge(raw: unknown): number {
+  const n = typeof raw === "number" ? raw : Number(raw);
+  if (!Number.isFinite(n) || n <= 0) return 0;
+  return Math.round(n * 10000) / 10000;
+}
+
+export function factoryCellFills(
+  chargeRaw: unknown,
+  stageRaw: unknown,
+): [number, number, number] {
+  const stage = clampFactoryStage(stageRaw);
+  const cap = stage;
+  let rest = parseFactoryCharge(chargeRaw);
+  const cells: [number, number, number] = [0, 0, 0];
+  for (let i = 0; i < 3; i += 1) {
+    const filled = Math.min(cap, Math.max(0, rest));
+    cells[i] = Math.round(filled * 10000) / 10000;
+    rest = Math.max(0, rest - cap);
+  }
+  return cells;
+}
+
+/** Whole seconds a charge can feed. A full factory covers exactly 25. */
+export function factoryCoveredSeconds(
+  chargeRaw: unknown,
+  stageRaw: unknown,
+): number {
+  const capacity = factoryMaxLoad(clampFactoryStage(stageRaw));
+  const charge = parseFactoryCharge(chargeRaw);
+  if (!(charge > 0) || !(capacity > 0)) return 0;
+  return Math.floor((charge * 25) / capacity + 1e-9);
+}
+
+export function formatFactoryCharge(raw: unknown): string {
+  const n = parseFactoryCharge(raw);
+  if (Number.isInteger(n)) return String(n);
+  return n.toFixed(4).replace(/0+$/, "").replace(/\.$/, "");
+}
+
 export function factoryStageRangeLabel(stage: V3FactoryStage): string {
   const info = V3_FACTORY_STAGE_TABLE[stage - 1] ?? V3_FACTORY_STAGE_TABLE[0];
   const next = V3_FACTORY_STAGE_TABLE[stage];
@@ -132,6 +173,8 @@ export function emptyFactoryPublicState(): FactoryPublicState {
   return {
     loadedApples: 0,
     maxLoad: 3,
+    cellCapacity: 1,
+    cells: [0, 0, 0],
     juiceProgress: 0,
     lifetimeJuice: 0,
     stage: 1,
@@ -148,9 +191,14 @@ export function parseFactoryPublic(
     raw.stage != null
       ? clampFactoryStage(raw.stage)
       : resolveFactoryStageFromLifetime(lifetimeJuice);
+  const loadedApples = parseFactoryCharge(raw.loadedApples);
+  const cellCapacity = Math.max(1, parseInt0(raw.cellCapacity, stage));
+  const cells = factoryCellFills(loadedApples, stage);
   return {
-    loadedApples: parseInt0(raw.loadedApples),
+    loadedApples,
     maxLoad: parseInt0(raw.maxLoad, factoryMaxLoad(stage)),
+    cellCapacity,
+    cells,
     juiceProgress: clampJuiceProgressRemainder(raw.juiceProgress),
     lifetimeJuice,
     stage,
@@ -171,19 +219,16 @@ export function applyFactoryToState<
   };
 }
 
-/** Largest multiple of 3 that fits warehouse stock and the stage cap. */
-export function resolveFactoryProductionApples(input: {
-  warehouseApples: unknown;
-  lifetimeJuice?: unknown;
-  stage?: unknown;
-}): number {
-  const apples = parseInt0(input.warehouseApples);
-  const stage =
-    input.stage != null
-      ? clampFactoryStage(input.stage)
-      : resolveFactoryStageFromLifetime(input.lifetimeJuice);
-  const capped = Math.min(apples, factoryMaxLoad(stage));
-  return Math.floor(capped / V3_FACTORY_APPLES_PER_CYCLE) * V3_FACTORY_APPLES_PER_CYCLE;
+export function canFillFactory(input: {
+  factory: FactoryPublicState;
+  warehouseApples: number;
+  locked?: boolean;
+  busy?: boolean;
+}): boolean {
+  if (input.busy === true || input.locked === true) return false;
+  if (Math.floor(input.warehouseApples) < 1) return false;
+  const room = Math.floor(input.factory.maxLoad - input.factory.loadedApples + 1e-9);
+  return room >= 1;
 }
 
 export function canLoadFactoryApples(input: {
@@ -192,9 +237,7 @@ export function canLoadFactoryApples(input: {
   locked?: boolean;
   busy?: boolean;
 }): boolean {
-  if (input.busy === true || input.locked === true) return false;
-  if (input.warehouseApples < V3_FACTORY_LOAD_BATCH) return false;
-  return input.factory.loadedApples + V3_FACTORY_LOAD_BATCH <= input.factory.maxLoad;
+  return canFillFactory(input);
 }
 
 export function canUnloadFactoryApples(input: {
@@ -213,10 +256,10 @@ export function formatFactoryError(err: unknown): string {
   const status = Number(anyErr?.status) || 0;
   const code = String(anyErr?.code ?? "");
   if (code === "insufficient_apples") {
-    return "На складе меньше 3 яблок.";
+    return "На складе нет яблок.";
   }
-  if (code === "stage_load_limit") {
-    return "Завод уже загружен на лимит стадии.";
+  if (code === "factory_full" || code === "stage_load_limit") {
+    return "Завод уже заполнен.";
   }
   if (code === "warehouse_full") {
     return "На складе нет места, чтобы вернуть яблоки.";
@@ -227,8 +270,8 @@ export function formatFactoryError(err: unknown): string {
   if (code === "activity_in_progress") {
     return "Сначала завершите полив.";
   }
-  if (code === "factory_apples_required") {
-    return "Нужно минимум 3 яблока на складе.";
+  if (code === "factory_apples_required" || code === "factory_charge_short") {
+    return "Сырья не хватает на 5 секунд.";
   }
   if (status === 404) {
     return "Сервер завода не обновился. Перезапустите api-server.";

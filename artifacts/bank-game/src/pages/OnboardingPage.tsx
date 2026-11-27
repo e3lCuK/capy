@@ -1,6 +1,6 @@
 import { useState, useRef } from "react";
 import { motion } from "framer-motion";
-import RostokTreeIcon from "@/components/RostokTreeIcon";
+import vaultFieldArtUrl from "@/assets/vault-field.png";
 import { DEFAULT_CAPITAL, formatCapital } from "@/lib/engine";
 
 interface Props {
@@ -37,12 +37,17 @@ export default function OnboardingPage({ onComplete }: Props) {
   }
 
   return (
-    <div className="onboarding-page">
-      <div className="onboarding-center">
+    <div className="kapitsa-stage onboarding-page kapitsa-field-bg">
+      <div className="onboarding-center kapitsa-card">
         <div className="onboarding-header">
-          <span className="onboarding-icon" aria-hidden="true">
-            <RostokTreeIcon size={64} />
-          </span>
+          <img
+            className="onboarding-icon"
+            src={vaultFieldArtUrl}
+            width={88}
+            height={88}
+            alt=""
+            draggable={false}
+          />
           <div>
             <h1 className="onboarding-title">Открыть демо-счёт</h1>
             <p className="onboarding-tagline">Растите капитал играючи</p>

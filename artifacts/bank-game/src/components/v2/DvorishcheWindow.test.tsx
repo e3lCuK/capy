@@ -1,0 +1,92 @@
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { describe, expect, it } from "vitest";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import DvorishcheWindow from "@/components/v2/DvorishcheWindow";
+
+const pageSrc = readFileSync(resolve(__dirname, "../../pages/GamePage.tsx"), "utf8");
+const cssSrc = readFileSync(resolve(__dirname, "../../bank.css"), "utf8");
+
+function render(overrides: Record<string, unknown> = {}) {
+  return renderToStaticMarkup(
+    createElement(DvorishcheWindow, {
+      onClose: () => {},
+      reserveSeconds: 0,
+      accumulatedSeconds: 5,
+      transferEnabled: false,
+      onCollectCell: () => true,
+      onActivate: () => {},
+      onShovel: () => {},
+      onResultContinue: () => {},
+      ...overrides,
+    }),
+  );
+}
+
+describe("DvorishcheWindow", () => {
+  it("shows the yard card without an object-progress row", () => {
+    const html = render();
+    expect(html).toContain('data-dvorishche-object-window="true"');
+    expect(html).toContain("warehouse-window");
+    expect(html).toContain("Дворище");
+    expect(html).not.toContain("Дворище I");
+    expect(html).not.toContain("Дворище II");
+    expect(html).toContain("dvorishche-field.png");
+    expect(html).not.toContain("Вложено");
+    expect(html).not.toContain("farm-capital-coins.png");
+    expect(html).toContain("Накопление энергии");
+    expect(html).toContain('data-energy-tone="gray"');
+    expect(html).toContain("energy-lightning-gray.png");
+    expect(html).not.toContain("warehouse-lightning.png");
+    expect(html).toContain('data-dvorishche-energy-cell="4"');
+    expect(html).not.toContain('data-dvorishche-energy-cell="5"');
+    expect(html).toContain("Накоплено");
+    expect(html).toContain("5 / 25 с");
+    expect(html).toContain("Убраться");
+    expect(html).toContain("warehouse-window-activate--ready");
+    expect(html).toContain("dvorishche-activate-broom.png");
+    expect(html).not.toContain("Прогресс до следующего");
+    expect(html).not.toContain("Вода");
+    expect(html).not.toContain("Полив");
+    expect(html).not.toContain(">Уход<");
+  });
+
+  it("keeps Убраться gray until excess accumulation reaches 5 seconds", () => {
+    const below = render({ accumulatedSeconds: 4, activateDisabled: false });
+    expect(below).not.toContain("warehouse-window-activate--ready");
+    expect(below).toContain("disabled");
+    const ready = render({ accumulatedSeconds: 5, activateDisabled: false });
+    expect(ready).toContain("warehouse-window-activate--ready");
+    expect(ready).not.toContain("disabled");
+    expect(cssSrc).toContain(
+      ".dvorishche-window .warehouse-window-activate:not(.warehouse-window-activate--ready)::before {\n  filter: grayscale(1) brightness(0.75);",
+    );
+    expect(cssSrc).not.toContain(
+      ".dvorishche-window .warehouse-window-activate--ready::before",
+    );
+    expect(cssSrc).toContain(
+      ".dvorishche-window .warehouse-window-activate--ready {\n  animation: none;\n  filter: none;\n}",
+    );
+    const claim = render({
+      accumulatedSeconds: 5,
+      activateDisabled: true,
+      shovelPending: true,
+    });
+    expect(claim).toContain("disabled");
+    expect(claim).not.toContain("warehouse-window-activate--ready");
+  });
+
+  it("keeps the existing yard handlers", () => {
+    expect(pageSrc).toContain("<DvorishcheWindow");
+    expect(pageSrc).not.toContain("investedLabel={formatFarmCapitalAmount(farmCapital.total)}");
+    expect(pageSrc).toContain("onCollectCell={(seconds) =>");
+    expect(pageSrc).toContain("transferDvorishcheExcessToMetelka(seconds)");
+    expect(pageSrc).toContain("void handleStartMetelka()");
+    expect(pageSrc).toContain("confirmMetelkaShovel()");
+    expect(pageSrc).toContain("void handleAcknowledgeExcessResult()");
+    expect(pageSrc).toContain('enterFieldMode("dvorishche")');
+    expect(cssSrc).toContain('data-dvorishche-window="true"');
+    expect(cssSrc).toContain(".dvorishche-window {\n  min-height: 0;");
+  });
+});

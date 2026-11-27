@@ -10,6 +10,7 @@ import {
   parseFactoryInt,
   planFactoryAppleLoad,
   planFactoryAppleUnload,
+  planFactoryFill,
   type FactoryPublicState,
 } from "./economy-v3-juice-production";
 import {
@@ -42,10 +43,67 @@ function throwMoveError(
   decided: Extract<ReturnType<typeof planFactoryAppleLoad>, { ok: false }>,
 ): never {
   const status =
-    decided.code === "invalid_count" || decided.code === "not_multiple_of_three"
+    decided.code === "invalid_count"
       ? 400
       : 409;
   throw new EconomyV3FactoryError(status, decided.code, decided.message);
+}
+
+export async function fillFactoryApples(
+  userId: string | number,
+): Promise<FactoryAppleMoveResponse> {
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const locked = await client.query(
+      `SELECT ${FACTORY_LOAD_SELECT}
+       FROM game_state
+       WHERE user_id = $1
+       FOR UPDATE`,
+      [String(userId)],
+    );
+    if (locked.rows.length === 0) {
+      throw new EconomyV3FactoryError(404, "not_found", "Game state not found");
+    }
+    const row = locked.rows[0] as Record<string, unknown>;
+    const decided = planFactoryFill({
+      loadedApples: row.factory_loaded_apples,
+      lifetimeJuice: row.factory_lifetime_juice,
+      warehouseApples: row.total_apples,
+      warehouseJuice: row.warehouse_juice,
+      sessionLocked: isFactoryWaterSessionLocked({
+        activityKind: row.v3_care_activity_kind,
+        activityStatus: row.v3_care_activity_status,
+      }),
+    });
+    if (!decided.ok) throwMoveError(decided);
+    const updated = await client.query(
+      `UPDATE game_state
+       SET factory_loaded_apples = $2,
+           total_apples = $3,
+           updated_at = NOW()
+       WHERE user_id = $1
+       RETURNING ${FACTORY_LOAD_SELECT}`,
+      [String(userId), decided.loadedApples, decided.warehouseApples],
+    );
+    if (updated.rows.length === 0) {
+      throw new EconomyV3FactoryError(404, "not_found", "Game state not found");
+    }
+    await client.query("COMMIT");
+    const next = updated.rows[0] as Record<string, unknown>;
+    return {
+      moved: true,
+      direction: "load",
+      count: decided.moved,
+      factory: factoryPublicFromRow(next),
+      warehouse: warehousePublicFromRow(next),
+    };
+  } catch (err) {
+    await client.query("ROLLBACK").catch(() => {});
+    throw err;
+  } finally {
+    client.release();
+  }
 }
 
 export async function loadFactoryApples(
@@ -111,6 +169,7 @@ async function moveFactoryApples(
             warehouseApples: row.total_apples,
             warehouseJuice: row.warehouse_juice,
             warehouseCapacity: row.warehouse_capacity,
+            warehouseGearCount: row.warehouse_gear_count,
             sessionLocked,
           });
     if (!decided.ok) throwMoveError(decided);

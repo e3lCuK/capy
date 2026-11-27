@@ -4,6 +4,8 @@
  */
 
 import logsUrl from "@/assets/field-logs.png";
+
+export const FIELD_LOG_BOOT_URL = logsUrl;
 import IsoAnchorMarker from "@/components/IsoAnchorMarker";
 import { fieldLogArtStyle } from "@/lib/fieldLogArt";
 import {
@@ -40,7 +42,8 @@ export default function FieldLogs() {
           >
             <img
               className="field-log-art"
-              src={logsUrl}
+              data-field-boot-art=""
+              src={FIELD_LOG_BOOT_URL}
               alt=""
               draggable={false}
               aria-hidden="true"

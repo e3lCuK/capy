@@ -1,5 +1,5 @@
 /**
- * Decorative rocks. Clustered with the grove, rarer than pines.
+ * Decorative rocks from the explicit small and medium seat lists.
  * Does not move farm objects, stubs, paths, lanterns, logs,
  * stumps, or pines.
  */
@@ -20,7 +20,7 @@ import { WORLD_HEIGHT, WORLD_WIDTH } from "@/lib/fieldWorld";
 import { cellCenter, worldPointToCss } from "@/lib/isoGrid";
 import { useMemo } from "react";
 
-const ROCK_URL: Record<FieldRockStage, string> = {
+export const FIELD_ROCK_BOOT_URLS: Record<FieldRockStage, string> = {
   small: smallUrl,
   medium: mediumUrl,
   large: largeUrl,
@@ -52,7 +52,8 @@ export default function FieldRocks() {
         const img = (
           <img
             className="field-rock-art"
-            src={ROCK_URL[seat.stage]}
+            data-field-boot-art=""
+            src={FIELD_ROCK_BOOT_URLS[seat.stage]}
             alt=""
             draggable={false}
             aria-hidden="true"

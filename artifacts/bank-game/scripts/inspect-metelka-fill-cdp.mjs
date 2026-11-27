@@ -215,7 +215,7 @@ async function main() {
       }
 
       try {
-        await fetch("/api/game/tutorial/complete", { method: "POST", credentials: "include" });
+        await fetch("/api/game/tutorial/v3/complete", { method: "POST", credentials: "include" });
         steps.push({ tutorialComplete: true });
       } catch (e) {
         steps.push({ tutorialComplete: String(e) });

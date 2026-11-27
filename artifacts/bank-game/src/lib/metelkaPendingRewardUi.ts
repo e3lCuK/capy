@@ -5,6 +5,7 @@
 
 import { formatRub } from "@/lib/engine";
 import type { EconomyV3RootsState } from "@/lib/api";
+import { TREE_REWARD_AUTO_COLLECT_MS } from "@/lib/appleCollectDrag";
 
 export type MetelkaPendingRewardUi = {
   active: boolean;
@@ -17,8 +18,8 @@ export type MetelkaPendingRewardUi = {
   claimedAt: number | null;
 };
 
-/** Auto-claim Metelka coin quickly — it sits on the yard house, easy to miss. */
-export const METELKA_COIN_AUTO_CLAIM_MS = 800;
+/** Same 60s as the apple, gear, and juice rewards. The yard coin stays clickable until then. */
+export const METELKA_COIN_AUTO_CLAIM_MS = TREE_REWARD_AUTO_COLLECT_MS;
 
 const XP_SHOWN_PREFIX = "metelka-xp-shown:";
 const SHOVEL_CONFIRMED_PREFIX = "metelka-shovel-ok:";
@@ -132,6 +133,11 @@ export function shouldRenderMetelkaAsShovel(
 }
 
 /** @internal test helper */
+export function clearMetelkaPendingClientFlags(): void {
+  xpShownMemory.clear();
+  shovelConfirmedMemory.clear();
+}
+
 export function clearMetelkaXpAnimationShownForTests(): void {
   xpShownMemory.clear();
   shovelConfirmedMemory.clear();

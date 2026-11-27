@@ -317,7 +317,7 @@ describe("careSessionActionsUi — Care shovel vs activities vs Metelka", () => 
       new URL("../pages/GamePage.tsx", import.meta.url),
       "utf8",
     );
-    expect(page).toContain("never split shovel→trio");
+    expect(page).toContain("never split to trio.");
     expect(page).toContain("v3PostCareMute");
     const goToRewards =
       page.match(
@@ -344,9 +344,9 @@ describe("careSessionActionsUi — Care shovel vs activities vs Metelka", () => 
         /function handleGoToProductionRewards\(\) \{[\s\S]*?growthTimeoutsRef\.current\.push\(coinTimer\)/,
       )?.[0] ?? "";
     expect(production).toContain("if (coinSlots <= 0)");
-    expect(production).toContain("setActiveAnim(productionKind)");
+    expect(production).not.toContain("setActiveAnim(productionKind)");
     expect(production).toContain(
-      'setRewardCoinHost(productionKind === "fertilizer" ? "warehouse" : "tree")',
+      'setRewardCoinHost(\n      productionKind === "fertilizer"\n        ? "warehouse"\n        : productionKind === "water"\n          ? "factory"\n          : "tree",\n    )',
     );
     expect(production).toContain("setShowWarehouseGearToken(true)");
     expect(page).toContain("handleWarehouseGearCollect");

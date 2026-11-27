@@ -27,7 +27,7 @@ export function mmUntilNextTreeStage(mm: number): {
 } {
   const n = Number.isFinite(mm) && mm > 0 ? mm : 0;
   const stage = resolveTreeStageFromGrowthMm(n);
-  if (stage >= 5) return { nextStage: null, remainingMm: 0 };
+  if (stage === 5) return { nextStage: null, remainingMm: 0 };
   const nextStart = TREE_STAGE_MM_STARTS[stage];
   return {
     nextStage: (stage + 1) as V3TreeStage,
@@ -38,6 +38,7 @@ export function mmUntilNextTreeStage(mm: number): {
 export function treeStageBandProgressPercent(mm: number): number {
   const n = Number.isFinite(mm) && mm > 0 ? mm : 0;
   const stage = resolveTreeStageFromGrowthMm(n);
+  if (stage === 5) return 100;
   const start = TREE_STAGE_MM_STARTS[stage - 1];
   const next = TREE_STAGE_MM_STARTS[stage];
   if (next == null) return 100;
@@ -65,7 +66,7 @@ export function describeCurrentTreeGrowth(mm: number): {
     headline: `Сейчас стадия ${stageName} · ${formatTreeGrowth(n)}`,
     nextLine:
       nextStage == null
-        ? "Дерево на максимальной стадии."
+        ? "Яблоня на максимальной стадии."
         : `До стадии ${nextName} ещё ${formatTreeGrowth(remainingMm)}`,
     progressPct: treeStageBandProgressPercent(n),
   };

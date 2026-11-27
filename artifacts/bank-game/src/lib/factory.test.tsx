@@ -56,12 +56,35 @@ describe("Factory on play field", () => {
       createElement(Factory, { onClick: () => {}, stage: 3 }),
     );
     expect(stageHtml).toContain('data-factory-stage="3"');
-    expect(pageSrc).toContain('data-field-anim="water"');
-    expect(pageSrc).toContain("field-object-anim-layer--factory");
-    expect(pageSrc).not.toMatch(
-      /className="tree-anim-layer"[\s\S]*?water-drop/,
+    expect(pageSrc).not.toContain('data-field-anim="water"');
+    expect(pageSrc).not.toContain("water-drop");
+    expect(pageSrc).not.toContain('data-field-anim="juice"');
+    expect(pageSrc).not.toContain("factory-juice-collect-art");
+    expect(cssSrc).toContain(
+      "[data-v3-sky-factory-juice-gain] {\n  color: #e01018;",
     );
-    expect(cssSrc).toContain("waterDropOntoFactory");
+    expect(cssSrc).toMatch(/\.factory-coin-slot\s*\{[^}]*bottom:\s*2px/s);
+    const factoryCoinStart = pageSrc.indexOf("key={`factory-coin-${i}`}");
+    const factoryCoin = pageSrc.slice(
+      factoryCoinStart,
+      pageSrc.indexOf("</motion.div>", factoryCoinStart),
+    );
+    expect(factoryCoin).toContain("warehouse-reward-drop");
+    expect(factoryCoin).toContain("WAREHOUSE_REWARD_DROP_Y");
+    expect(factoryCoin).toContain("WAREHOUSE_REWARD_DROP_S");
+    expect(factoryCoin).not.toContain('type: "spring"');
+    expect(pageSrc).toContain('data-field-factory-juice-gain="true"');
+    expect(pageSrc).toContain("reward-credit-plain--juice");
+    expect(cssSrc).toContain(
+      '[data-income-popup-host="factory"] {\n  translate: -50% calc(-100% - 28px);',
+    );
+    expect(pageSrc).toContain("data-income-popup-host={");
+    expect(pageSrc).toContain(': rewardCoinHost');
+    expect(pageSrc).toContain("factory-juice-collect.png");
+    expect(pageSrc).toContain("factoryJuiceCreditArtUrl");
+    expect(pageSrc).toContain("measureFactoryJuiceCreditAnchor");
+    expect(cssSrc).toContain(".reward-credit-plain--juice");
+    expect(cssSrc).not.toContain(".factory-juice-collect-art");
     const withOverlay = renderToStaticMarkup(
       createElement(Factory, {
         onClick: () => {},

@@ -3,6 +3,8 @@
  */
 
 import stubLotUrl from "@/assets/stub-lot-field.png";
+
+export const FIELD_STUB_BOOT_URL = stubLotUrl;
 import IsoAnchorMarker from "@/components/IsoAnchorMarker";
 import { FIELD_STUB_SEATS } from "@/lib/fieldStubs";
 import { stubLotFieldArtImageStyle } from "@/lib/stubLotFieldArt";
@@ -28,8 +30,9 @@ export default function FieldStubLots() {
           >
             <img
               className="field-stub-art"
+              data-field-boot-art=""
               data-grid-platform="true"
-              src={stubLotUrl}
+              src={FIELD_STUB_BOOT_URL}
               alt=""
               draggable={false}
               style={stubLotFieldArtImageStyle()}

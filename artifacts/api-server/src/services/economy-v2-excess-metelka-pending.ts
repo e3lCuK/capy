@@ -240,16 +240,17 @@ export function computeMetelkaFinishPendingAward(input: {
   const earnedBonus = roundMoneyToKopecks(paidIncome);
 
   if (input.tutorialActive) {
+    const tutorialRuble = roundMoneyToKopecks(1);
     return {
       skill,
       clearedCount,
       totalCount,
       fullBase,
       fullBonus,
-      earnedBase: 0,
+      earnedBase: tutorialRuble,
       earnedBonus: 0,
-      earnedXp: 0,
-      totalMoney: 0,
+      earnedXp: xp.awardedXp,
+      totalMoney: tutorialRuble,
       claimToken: createMetelkaPendingClaimToken(),
       paymentFactor,
     };

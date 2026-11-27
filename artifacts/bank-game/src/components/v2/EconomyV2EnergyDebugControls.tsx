@@ -77,7 +77,7 @@ const EXCESS_PRESET_ACTIONS: {
 
 /** Reset only — ledger/finance are driven by addPresetSeconds. */
 const EXCESS_ACTIONS: { label: string; key: string; body: ExcessAction }[] = [
-  { label: "Сбросить избыток и сессию", key: "x0", body: { action: "reset" } },
+  { label: "Сбросить избыток", key: "x0", body: { action: "reset" } },
 ];
 
 export function formatExcessElapsedMsDisplay(ms: number): string {

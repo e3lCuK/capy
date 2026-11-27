@@ -63,7 +63,13 @@ import {
   readV3MetelkaCompletedForCycle,
   readV3MetelkaRequired,
 } from "./economy-v3-metelka-cycle";
-import { topUpTutorialReservesPure } from "./economy-v3-tutorial-pure";
+import {
+  stripRetiredTutorialWaterGrant,
+  topUpTutorialReservesPure,
+} from "./economy-v3-tutorial-pure";
+import { missedTutorialSunXp } from "./economy-v3-activity-rewards";
+import { missedTutorialFactoryJuiceReward } from "./economy-v3-juice-production";
+import { calcPlayerLevel } from "./economy-v2-care-xp";
 
 export type EconomyV3DbClient = EconomyV2DbClient;
 
@@ -135,6 +141,8 @@ const V3_SETTLE_SELECT = `
   v2_excess_session_payment_factor,
   v2_excess_session_paid_income,
   v2_excess_session_income_applied,
+  player_xp,
+  player_level,
   ${V3_CARE_SESSION_AND_CYCLE_SELECT_COLUMNS.trim()}
 `;
 
@@ -305,13 +313,24 @@ export async function settleEconomyV3RootsInTransaction(
     energyLedger: lockedRow.v3_energy_ledger,
   });
 
-  // Tutorial Care buttons: floor stale 5 s reserves to 10 с; keep extra.
+  // Reserves stay at what was collected. A finished sun catch still drops a
+  // leftover ≤ 10s. The retired intro grant on water is removed below.
   if (rowTutorialActive) {
+    const sunCareFinished =
+      lockedRow.v3_care_cycle_sun_completed === true ||
+      lockedRow.v3_care_cycle_sun_completed === "true" ||
+      lockedRow.v3_care_cycle_sun_completed === "t";
+    const reserveSunBefore = Math.max(
+      0,
+      Math.floor(Number(settled.reserveSunSeconds) || 0),
+    );
     const topped = topUpTutorialReservesPure({
       reserveWaterSeconds: settled.reserveWaterSeconds,
       reserveSunSeconds: settled.reserveSunSeconds,
       reserveFertilizerSeconds: settled.reserveFertilizerSeconds,
       effectivePresetSeconds,
+      rootSunSeconds: settled.rootSunSeconds,
+      sunCareFinished,
     });
     if (topped.changed) {
       let ledger = settled.energyLedger;
@@ -343,6 +362,106 @@ export async function settleEconomyV3RootsInTransaction(
       lockedRow.v3_reserve_water_seconds = topped.reserveWaterSeconds;
       lockedRow.v3_reserve_sun_seconds = topped.reserveSunSeconds;
       lockedRow.v3_reserve_fertilizer_seconds = topped.reserveFertilizerSeconds;
+      if (sunCareFinished && topped.reserveSunSeconds === 0 && reserveSunBefore > 0) {
+        settled.rootSunSeconds = 0;
+        lockedRow.v3_root_sun_seconds = 0;
+      }
+    }
+    const claimedRaw = lockedRow.v3_care_cycle_claimed_xp;
+    const sunXp = missedTutorialSunXp({
+      sunCompleted: sunCareFinished,
+      alreadyRecorded: claimedRaw != null && claimedRaw !== "",
+      presetSeconds: Math.max(
+        0,
+        Math.floor(Number(lockedRow.v3_care_cycle_sun_preset_seconds) || 0),
+      ),
+      skill01: Number(lockedRow.v3_care_cycle_sun_skill),
+    });
+    if (sunXp > 0) {
+      const currentXp =
+        parseInt(String(lockedRow.player_xp ?? "0"), 10) || 0;
+      const nextXp = currentXp + sunXp;
+      const nextLevel = calcPlayerLevel(nextXp);
+      await client.query(
+        `UPDATE game_state
+         SET player_xp = $2,
+             player_level = $3,
+             v3_care_cycle_claimed_xp = $4,
+             updated_at = NOW()
+         WHERE user_id = $1`,
+        [String(userId), nextXp, nextLevel, sunXp],
+      );
+      lockedRow.player_xp = nextXp;
+      lockedRow.player_level = nextLevel;
+      lockedRow.v3_care_cycle_claimed_xp = sunXp;
+    }
+    const waterCareFinished =
+      lockedRow.v3_care_cycle_water_completed === true ||
+      lockedRow.v3_care_cycle_water_completed === "true" ||
+      lockedRow.v3_care_cycle_water_completed === "t";
+    const strippedWater = stripRetiredTutorialWaterGrant(
+      settled.rootWaterSeconds,
+      settled.reserveWaterSeconds,
+      waterCareFinished,
+    );
+    if (strippedWater !== settled.rootWaterSeconds) {
+      settled.energyLedger = alignEnergyOriginLocation(
+        settled.energyLedger,
+        "water",
+        "root",
+        strippedWater,
+        0,
+      );
+      settled.rootWaterSeconds = strippedWater;
+      lockedRow.v3_root_water_seconds = strippedWater;
+    }
+    const stock = await client.query(
+      `SELECT pending_base_reward,
+              pending_bonus_reward,
+              pending_income_object,
+              total_apples,
+              warehouse_capacity,
+              warehouse_juice,
+              warehouse_gear_count,
+              factory_lifetime_juice
+       FROM game_state
+       WHERE user_id = $1`,
+      [String(userId)],
+    );
+    const stockRow = stock.rows[0];
+    const juiceBackfill =
+      stockRow == null
+        ? null
+        : missedTutorialFactoryJuiceReward({
+            waterCompleted: waterCareFinished,
+            pendingBase: stockRow.pending_base_reward,
+            pendingBonus: stockRow.pending_bonus_reward,
+            pendingObject: stockRow.pending_income_object,
+            apples: stockRow.total_apples,
+            juice: stockRow.warehouse_juice,
+            gearCount: stockRow.warehouse_gear_count,
+            capacity: stockRow.warehouse_capacity,
+            lifetimeJuice: stockRow.factory_lifetime_juice,
+          });
+    if (juiceBackfill != null) {
+      await client.query(
+        `UPDATE game_state
+         SET pending_base_reward = $2,
+             pending_bonus_reward = 0,
+             pending_income_object = 'juice',
+             total_apples = $3,
+             warehouse_juice = $4,
+             factory_lifetime_juice = $5,
+             updated_at = NOW()
+         WHERE user_id = $1`,
+        [
+          String(userId),
+          juiceBackfill.pendingBase,
+          juiceBackfill.apples,
+          juiceBackfill.juice,
+          juiceBackfill.lifetimeJuice,
+        ],
+      );
     }
   }
 
@@ -497,118 +616,6 @@ export async function settleEconomyV3RootsInTransaction(
       excess,
     },
   };
-}
-
-/**
- * Tutorial 12:00 elapsed — force main-game generation once (roots fill),
- * keep tutorial_done=false. Idempotent across polls via generation anchor.
- */
-export async function syncTutorialV3WaitEnergyInTransaction(
-  userId: string | number,
-  startedAtMs: number | null | undefined,
-  nowMs: number = Date.now(),
-  options?: { startGoldFlask?: boolean },
-): Promise<{
-  synced: true;
-  wholeSeconds: number;
-  v3Roots: EconomyV3RootsPublicState;
-  goldFlaskStarted: boolean;
-}> {
-  const now = Number.isFinite(nowMs) ? Math.trunc(nowMs) : Date.now();
-  const startGoldFlask = options?.startGoldFlask === true;
-  const client = await pool.connect();
-  try {
-    await client.query("BEGIN");
-    const gameRow = await client.query(
-      `SELECT ${V3_SETTLE_SELECT}
-       FROM game_state
-       WHERE user_id = $1
-       FOR UPDATE`,
-      [String(userId)],
-    );
-    if (gameRow.rows.length === 0) {
-      const err = new Error("Game state not found") as Error & { code: string };
-      err.code = "not_found";
-      throw err;
-    }
-    const locked = gameRow.rows[0] as EconomyV3SettleRow;
-    if (!isEconomyV2TutorialActive(locked.tutorial_done)) {
-      const err = new Error("Tutorial already completed") as Error & {
-        code: string;
-      };
-      err.code = "tutorial_done";
-      throw err;
-    }
-
-    const clientStart = Number(startedAtMs);
-    const existingMs = parseNullableTimestampMs(locked.v3_generation_anchor_at);
-    if (existingMs == null) {
-      if (!Number.isFinite(clientStart) || clientStart <= 0) {
-        const err = new Error("Tutorial wait start required") as Error & {
-          code: string;
-        };
-        err.code = "invalid_started_at";
-        throw err;
-      }
-      const started = Math.trunc(clientStart);
-      locked.v3_generation_anchor_at = new Date(started);
-      locked.v3_generation_progress = 0;
-      await client.query(
-        `UPDATE game_state
-         SET v3_generation_anchor_at = $2,
-             v3_generation_progress = 0,
-             updated_at = NOW()
-         WHERE user_id = $1`,
-        [String(userId), locked.v3_generation_anchor_at],
-      );
-    }
-
-    const farm = await loadFarmCapitalForUser(
-      client as EconomyV3DbClient,
-      userId,
-    );
-    const persisted = await settleEconomyV3RootsInTransaction(
-      client as EconomyV3DbClient,
-      userId,
-      locked,
-      now,
-      farm.capital.tree,
-      {
-        forceGenerate: true,
-        excessCapital: farmCapitalTotal(farm.capital),
-        rootCapitals: farmRootCapitals(farm.capital),
-      },
-    );
-
-    // First roots-full beat: hand off capital-idle to gold flask. Drop ordinary
-    // elapsed accrued during the fill window (paid by tutorial compensation).
-    if (startGoldFlask) {
-      await client.query(
-        `UPDATE game_state
-         SET v2_ordinary_income_elapsed_ms = 0,
-             updated_at = NOW()
-         WHERE user_id = $1`,
-        [String(userId)],
-      );
-    }
-
-    await client.query("COMMIT");
-    return {
-      synced: true,
-      wholeSeconds: persisted.wholeSeconds,
-      v3Roots: persisted.snapshot,
-      goldFlaskStarted: startGoldFlask,
-    };
-  } catch (err) {
-    try {
-      await client.query("ROLLBACK");
-    } catch {
-      /* ignore */
-    }
-    throw err;
-  } finally {
-    client.release();
-  }
 }
 
 /**

@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
 import type { EconomyV2ExcessSessionState } from "@/lib/api";
-import { computeExcessCleaningRemainingSeconds } from "@/lib/excessCleaningCountdown";
-
-const TICK_MS = 250;
+import { computeExcessCleaningRemainingMs } from "@/lib/excessCleaningCountdown";
+import hourglassArtUrl from "@/assets/dvorishche-timer-hourglass.png";
+import webArtUrl from "@/assets/excess-web.png";
 
 type Props = {
   session?: EconomyV2ExcessSessionState | null;
@@ -17,13 +17,13 @@ export default function ExcessCleaningTimer({ session }: Props) {
   const startedAt = session?.startedAt ?? null;
   const presetSeconds = session?.presetSeconds ?? null;
 
-  const [remainingSeconds, setRemainingSeconds] = useState(() =>
-    active ? computeExcessCleaningRemainingSeconds(session) : 0,
+  const [remainingMs, setRemainingMs] = useState(() =>
+    active ? computeExcessCleaningRemainingMs(session) : 0,
   );
 
   useEffect(() => {
     if (!active) {
-      setRemainingSeconds(0);
+      setRemainingMs(0);
       return;
     }
     if (
@@ -32,7 +32,7 @@ export default function ExcessCleaningTimer({ session }: Props) {
       presetSeconds == null ||
       !Number.isFinite(Number(presetSeconds))
     ) {
-      setRemainingSeconds(0);
+      setRemainingMs(0);
       return;
     }
 
@@ -44,20 +44,29 @@ export default function ExcessCleaningTimer({ session }: Props) {
       rate: session?.rate ?? null,
     };
 
+    let frame = 0;
     const tick = () => {
-      setRemainingSeconds(computeExcessCleaningRemainingSeconds(locked));
+      setRemainingMs(computeExcessCleaningRemainingMs(locked));
+      frame = window.requestAnimationFrame(tick);
     };
-    tick();
-    const id = window.setInterval(tick, TICK_MS);
+    frame = window.requestAnimationFrame(tick);
     return () => {
-      window.clearInterval(id);
+      window.cancelAnimationFrame(frame);
     };
   }, [active, startedAt, presetSeconds, session?.sourceSeconds, session?.rate]);
 
   if (!active) return null;
 
+  const remainingSeconds = Math.max(0, Math.ceil(remainingMs / 1000));
+  const clearedWebs = Math.max(
+    0,
+    Math.floor(Number(session?.clearedWebCount) || 0),
+  );
   const urgent = remainingSeconds > 0 && remainingSeconds <= 3;
   const atZero = remainingSeconds === 0;
+  const totalMs = Math.max(0, Number(presetSeconds) || 0) * 1000;
+  const ratio =
+    totalMs > 0 ? Math.min(1, Math.max(0, remainingMs / totalMs)) : 0;
 
   return (
     <div
@@ -77,7 +86,36 @@ export default function ExcessCleaningTimer({ session }: Props) {
         aria-live="polite"
         aria-label={`До завершения уборки: ${remainingSeconds} секунд`}
       >
-        <span data-excess-cleaning-seconds="true">{remainingSeconds}</span>
+        <img
+          className="excess-cleaning-timer-flask"
+          src={hourglassArtUrl}
+          alt=""
+          draggable={false}
+          data-excess-cleaning-flask="true"
+        />
+        <span
+          className="excess-cleaning-timer-seconds"
+          data-excess-cleaning-seconds="true"
+        >
+          {remainingSeconds}с
+        </span>
+        <span
+          className="excess-cleaning-timer-bar"
+          data-excess-cleaning-bar={ratio.toFixed(2)}
+          aria-hidden="true"
+        >
+          <span
+            className="excess-cleaning-timer-bar-fill"
+            style={{ width: `${ratio * 100}%` }}
+          />
+        </span>
+        <span
+          className="excess-cleaning-timer-score"
+          data-excess-cleaning-score="true"
+        >
+          <img src={webArtUrl} alt="" draggable={false} />
+          <span data-excess-cleaning-caught="true">{clearedWebs}</span>
+        </span>
       </div>
     </div>
   );

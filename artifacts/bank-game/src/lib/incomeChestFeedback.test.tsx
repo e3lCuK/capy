@@ -120,7 +120,9 @@ describe("incomeChestFeedback helpers", () => {
     expect(css).toContain("field-income-popup--stone");
     expect(page).toContain('data-field-income-popup="true"');
     expect(page).toContain("playCoinIncomeFeedback");
-    expect(page).toContain('playCoinIncomeFeedback(moneyGained, "stone")');
+    expect(page).toContain(
+      'playCoinIncomeFeedback(moneyGained, "gold", "dvorishche")',
+    );
     // Ported out of roots wipe-layer (clip-path was hiding tutorial +₽).
     expect(page).toContain("field-income-popup--ported");
     expect(css).toContain("field-income-popup--ported");

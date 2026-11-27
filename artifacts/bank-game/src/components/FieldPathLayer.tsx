@@ -4,6 +4,8 @@
  */
 
 import pathTileUrl from "@/assets/path-tile.png";
+
+export const FIELD_PATH_BOOT_URL = pathTileUrl;
 import {
   cellKey,
   generateFieldPathNetwork,
@@ -77,7 +79,8 @@ export default function FieldPathLayer() {
             <span className="field-path-face" style={face}>
               <img
                 className="field-path-art"
-                src={pathTileUrl}
+                data-field-boot-art=""
+                src={FIELD_PATH_BOOT_URL}
                 alt=""
                 draggable={false}
                 aria-hidden="true"

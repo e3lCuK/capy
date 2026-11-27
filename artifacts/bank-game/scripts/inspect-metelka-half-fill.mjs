@@ -120,7 +120,7 @@ try {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ capital: 100000 }),
       });
-      await fetch("/api/game/tutorial/complete", {
+      await fetch("/api/game/tutorial/v3/complete", {
         method: "POST",
         credentials: "include",
       });

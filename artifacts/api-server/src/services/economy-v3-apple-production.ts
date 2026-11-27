@@ -1,12 +1,11 @@
 /**
  * Economy v3 apple production + persisted tree stage.
  *
- *   P% = min(100 × Stage, (T / 25) × (Skill / 0.9) × Stage × 100)
+ *   P% = 100 × (min(T, 25) / 25) × (Skill / 0.9) × M(stage)
  *
- * - T ∈ [5, 25], Skill ∈ [0, 1], Stage ∈ {1, 2, 3, 4, 5}
- * - Skill 0 → 0 progress (no pity apple)
- * - 25s + Skill ≥ 90% → exactly Stage whole apples (cap at stage max)
- * - Every 100% → 1 apple; leftover 0–99 carries as apple_progress
+ * M(stage) matches the warehouse: I ×1, II ×1.25, III ×1.5, IV ×1.75, V ×2.
+ * There is no per-activity cap. Skill 0 → 0. Every 100% → 1 apple;
+ * the leftover 0–99 carries as apple_progress.
  *
  * tree_growth_mm is the live SoT for development. tree_stage is the cached
  * I–V band from mm thresholds (written on each sun claim).
@@ -21,6 +20,8 @@ export const V3_APPLE_T_MAX = 25;
 export const V3_APPLE_SKILL_REF = 0.9;
 export const V3_APPLE_T_REF = 25;
 export const V3_APPLE_PROGRESS_UNIT = 100;
+/** Same scale as warehouse gear production. */
+export const V3_APPLE_STAGE_MULTIPLIER = [1, 1.25, 1.5, 1.75, 2] as const;
 
 /** Old mm → visual 0–4 thresholds, shifted to persisted Stage 1–5. */
 export const V3_LEGACY_MM_STAGE_THRESHOLDS = [50, 200, 500, 850] as const;
@@ -37,11 +38,9 @@ export type AppleProgressBreakdown = {
   T: number;
   skill: number;
   stage: V3TreeStage;
-  /** Raw uncapped percent before stage-max cap. */
-  rawPercent: number;
-  /** Awarded percent this session, capped at 100 × Stage. */
+  multiplier: number;
+  /** Awarded percent this session. Not capped at 100 × stage. */
   awardedPercent: number;
-  stageMaxPercent: number;
 };
 
 export type AppliedAppleProgress = {
@@ -104,6 +103,10 @@ export function resolvePersistedTreeStage(input: {
   return clampTreeStage(input.treeStage);
 }
 
+export function appleStageMultiplier(stage: V3TreeStage): number {
+  return V3_APPLE_STAGE_MULTIPLIER[stage - 1];
+}
+
 export function clampApplePresetSeconds(raw: number): number {
   if (!Number.isFinite(raw)) return V3_APPLE_T_MIN;
   const n = Math.trunc(raw);
@@ -121,31 +124,38 @@ export function clampAppleProgressRemainder(raw: unknown): number {
   return n;
 }
 
+/** Duration used by the apple formula: min(T, 25), never below 0. */
+export function appleFormulaSeconds(raw: number): number {
+  if (!Number.isFinite(raw) || raw <= 0) return 0;
+  return Math.min(V3_APPLE_T_MAX, Math.floor(raw));
+}
+
 /**
- * Session Apple Progress percent. Skill 0 → 0. Capped at 100 × Stage so
- * 25s + Skill ≥ 90% is exactly the stage maximum.
+ * Session Apple Progress percent.
+ * Skill 0 → 0. No stage cap: 100% is one apple, 200% is two.
  */
 export function computeAppleProgress(
   input: ComputeAppleProgressInput,
 ): AppleProgressBreakdown {
-  const T = clampApplePresetSeconds(input.T);
+  const T = appleFormulaSeconds(input.T);
   const skill = coerceV3CareSkill(input.skill);
   const stage = clampTreeStage(input.stage);
-  const stageMaxPercent = V3_APPLE_PROGRESS_UNIT * stage;
-  if (skill <= 0) {
+  const multiplier = appleStageMultiplier(stage);
+  if (skill <= 0 || T <= 0) {
     return {
       T,
       skill: 0,
       stage,
-      rawPercent: 0,
+      multiplier,
       awardedPercent: 0,
-      stageMaxPercent,
     };
   }
-  const rawPercent =
-    (T / V3_APPLE_T_REF) * (skill / V3_APPLE_SKILL_REF) * stage * V3_APPLE_PROGRESS_UNIT;
-  const awardedPercent = Math.min(stageMaxPercent, rawPercent);
-  return { T, skill, stage, rawPercent, awardedPercent, stageMaxPercent };
+  const awardedPercent =
+    V3_APPLE_PROGRESS_UNIT *
+    (T / V3_APPLE_T_REF) *
+    (skill / V3_APPLE_SKILL_REF) *
+    multiplier;
+  return { T, skill, stage, multiplier, awardedPercent };
 }
 
 export function applyAppleProgress(args: {

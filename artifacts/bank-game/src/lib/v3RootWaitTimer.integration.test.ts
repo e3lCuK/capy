@@ -274,7 +274,7 @@ describe("v3 wait timer full chain", () => {
     });
     const snap = captureV3RootWaitTimer({
       v3Roots,
-      capital: 100_000,
+      capital: 10_000,
       nowMs: now,
       tutorialDone: true,
     });
@@ -399,7 +399,7 @@ describe("v3 wait timer full chain", () => {
     });
     const whileFrozen = captureV3RootWaitTimer({
       v3Roots: frozen,
-      capital: 100_000,
+      capital: 10_000,
       nowMs: now,
       tutorialDone: true,
     });
@@ -423,7 +423,7 @@ describe("v3 wait timer full chain", () => {
     });
     const after = captureV3RootWaitTimer({
       v3Roots: thawed,
-      capital: 100_000,
+      capital: 10_000,
       nowMs: now,
       tutorialDone: true,
     });
@@ -541,7 +541,7 @@ describe("v3 wait timer full chain", () => {
           generatingExcess: false,
         },
       }),
-      capital: 100_000,
+      capital: 10_000,
       nowMs: t0,
       tutorialDone: true,
     });
@@ -654,7 +654,7 @@ describe("v3 wait timer full chain", () => {
           generatingExcess: false,
         },
       }),
-      capital: 100_000,
+      capital: 10_000,
       nowMs: t0 + 70_000,
       tutorialDone: true,
     });
@@ -672,7 +672,9 @@ describe("v3 wait timer full chain", () => {
     );
     expect(cssSrc).toContain("--v3-stack-gap: 3px");
     expect(cssSrc).toContain("v3-underground-stack");
-    expect(tutorialSql).toContain("v3_generation_anchor_at = $3");
+    expect(tutorialSql).toContain("v3_generation_anchor_at = $2");
+    expect(tutorialSql).toContain("v3_energy_ledger = $3::jsonb");
+    expect(tutorialSql).not.toContain("v3_generation_anchor_at = $3");
     expect(compSrc).toContain("useMemo");
   });
 });

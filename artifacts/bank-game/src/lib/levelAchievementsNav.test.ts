@@ -20,7 +20,7 @@ describe("achievements live on a field button, not in the level modal", () => {
     expect(pageSrc).toContain("<AchievementsModal");
     expect(pageSrc).toContain("setShowAchievements");
     expect(pageSrc).toContain('data-field-achievements-btn="true"');
-    expect(pageSrc).toContain("<Medal");
+    expect(pageSrc).toContain("hud-medal.png");
     expect(pageSrc).not.toContain("xp-level-achievements");
     expect(pageSrc).not.toContain("xp-level-achievements-title");
     expect(achSrc).toContain("export function AchievementsPanel");
@@ -36,16 +36,82 @@ describe("achievements live on a field button, not in the level modal", () => {
     expect(pageSrc).not.toContain("pendingAchievements={hasPendingAchievements}");
     expect(lvlSrc).not.toContain("pendingAchievements");
     expect(lvlSrc).not.toContain("lvl-badge-ach-dot");
-    expect(cssSrc).toContain(".field-level-achievements-btn .ach-fire-dot");
+    expect(pageSrc).not.toContain("ach-fire-dot");
+    const achBtn = pageSrc.slice(
+      pageSrc.indexOf('data-field-achievements-btn="true"'),
+      pageSrc.indexOf('data-field-achievements-btn="true"') + 700,
+    );
+    expect(achBtn).toContain("hasPendingAchievements ? <HudNoticeOutline />");
+    expect(cssSrc).toContain(".hud-notice-outline");
+    expect(cssSrc).not.toContain(".ach-fire-dot");
     expect(cssSrc).toMatch(
-      /\.ach-fire-dot\s*\{[\s\S]*?border:\s*1\.05px\s+solid\s+#2f5c0e/,
+      /\.settings-action-btn \.hud-notice-outline svg,\s*\.game-gear-btn \.hud-notice-outline svg\s*\{[^}]*width:\s*116%/s,
     );
     expect(cssSrc).toMatch(
-      /\.ach-fire-dot\s*\{[\s\S]*?rgba\(134,\s*239,\s*172/,
+      /\.hud-notice-outline svg\s*\{[^}]*animation:\s*tut-warehouse-line-pulse var\(--tutorial-line-duration\) ease-in-out infinite/,
     );
+    expect(cssSrc).toMatch(
+      /\.hud-notice-outline svg\s*\{[^}]*transform:\s*none/,
+    );
+    expect(cssSrc).toMatch(
+      /\.hud-notice-outline polygon\s*\{[^}]*stroke:\s*#ef2020/,
+    );
+    expect(cssSrc).toMatch(
+      /\.hud-notice-outline polygon\s*\{[^}]*stroke-width:\s*var\(--tutorial-line-width\)/,
+    );
+    expect(cssSrc).toContain(
+      ".game-gear-btn:has(.tutorial-zoom-frame, .tutorial-vault-line, .tutorial-inset-frame) .hud-notice-outline",
+    );
+    expect(cssSrc).not.toContain(".settings-bell-dot");
+    const settingsSrc = readFileSync(resolve(root, "components/SettingsWidget.tsx"), "utf8");
+    expect(settingsSrc).toContain("dailyAvailable ? <HudNoticeOutline />");
+    expect(settingsSrc).not.toContain("settings-bell-dot");
+    expect(cssSrc).toContain(".settings-action-btn > svg");
+    expect(cssSrc).toMatch(
+      /\.settings-action-btn \.hud-notice-outline svg,\s*\.game-gear-btn \.hud-notice-outline svg\s*\{[^}]*width:\s*116%/s,
+    );
+    expect(cssSrc).toContain(".nav-notif-dot");
+    expect(cssSrc).toContain(".history-notif-dot");
+  });
+
+  it("level modal uses the shared phone window width", () => {
+    expect(cssSrc).toMatch(
+      /\.ach-map-modal,\s*\.lvl-modal \{\s*flex: 1 1 auto;\s*width: auto;\s*max-width: none;\s*margin-left: max\(12px, env\(safe-area-inset-left, 0px\)\);/,
+    );
+    expect(cssSrc).toMatch(/--game-card-w:\s*min\(336px, 72vw\)/);
+    expect(cssSrc).toMatch(/\.lvl-modal \{[\s\S]*?width: var\(--game-card-w\)/);
+    expect(cssSrc).toMatch(/\.lvl-modal-bar \{\s*width: 100%;/);
+  });
+
+  it("keeps landscape phone windows at their own width and caps the height", () => {
     expect(cssSrc).not.toMatch(
-      /\.ach-fire-dot\s*\{[\s\S]*?background:\s*#92B34D/,
+      /@media \(max-width: 520px\), \(max-width: 900px\) and \(max-height: 500px\)/,
     );
+    const portrait = cssSrc.indexOf("@media (max-width: 520px)");
+    const landscape = cssSrc.indexOf(
+      "@media (max-width: 900px) and (max-height: 500px)",
+    );
+    expect(portrait).toBeGreaterThan(-1);
+    expect(landscape).toBeGreaterThan(portrait);
+    const portraitBlock = cssSrc.slice(portrait, landscape);
+    expect(portraitBlock).toContain(".lb-modal");
+    expect(portraitBlock).toContain(".streak-widget-modal");
+    expect(portraitBlock).toContain("max-width: none");
+    const landscapeBlock = cssSrc.slice(landscape);
+    expect(landscapeBlock).toContain(".field-guide-modal");
+    expect(landscapeBlock).toContain(".inc-modal");
+    expect(landscapeBlock).toContain(".lb-modal");
+    expect(landscapeBlock).toContain(".ach-map-modal");
+    expect(landscapeBlock).toContain(".lvl-modal");
+    expect(landscapeBlock).toContain(".streak-widget-modal");
+    expect(landscapeBlock).toContain("max-height: calc(");
+    expect(landscapeBlock).toContain("100dvh");
+    expect(landscapeBlock).not.toContain("max-width: none");
+    expect(landscapeBlock).not.toContain("width: auto");
+    expect(landscapeBlock).toContain("--game-card-w: 257px");
+    expect(landscapeBlock).toContain("zoom: 0.612");
+    expect(landscapeBlock.replace("zoom: 0.612", "")).not.toContain("zoom:");
+    expect(landscapeBlock).not.toContain("transform: scale");
   });
 
   it("level HUD is a horizontal number + XP bar, not a diamond", () => {
@@ -54,7 +120,7 @@ describe("achievements live on a field button, not in the level modal", () => {
     expect(lvlSrc).toContain("lvl-xp-fill");
     expect(lvlSrc).toContain("data-level-xp-bar");
     expect(lvlSrc).not.toContain("const SW = 1.05");
-    expect(lvlSrc).not.toContain("<svg");
+    expect(lvlSrc).toContain("lvl-badge-hex");
     expect(lvlSrc).not.toContain("УРОВЕНЬ");
     expect(cssSrc).toContain('rgba(255, 248, 236, 0.92)');
     expect(cssSrc).toMatch(/\.lvl-badge-num\s*\{[\s\S]*?#2f5c0e/);
@@ -65,11 +131,11 @@ describe("achievements live on a field button, not in the level modal", () => {
     expect(catalogSrc).toContain('id: "tutorial_1"');
     expect(catalogSrc).toContain("Пройти обучение");
     expect(catalogSrc).toContain('countKey: "tutorial_done"');
-    expect(catalogSrc).toMatch(/tutorial_1[\s\S]*?rewardKind:\s*"apple"/);
+    expect(catalogSrc).toMatch(/tutorial_1[\s\S]*?rewardKind:\s*"none"/);
     expect(achSrc).toContain('export { ACHIEVEMENTS } from "@/lib/achievements"');
     expect(pageSrc).toContain("checkPendingAchievements()");
     expect(pageSrc).toMatch(
-      /handleTutorialDismiss[\s\S]*?checkPendingAchievements\(\)/,
+      /finishV3FarmTutorial[\s\S]*?checkPendingAchievements\(\)/,
     );
     expect(pageSrc).toMatch(
       /useEffect\(\(\) => \{\s*if \(!tutorialDone\) return;\s*checkPendingAchievements\(\);/,

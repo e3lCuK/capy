@@ -25,6 +25,7 @@ import {
   type EconomyV3RootsRow,
 } from "./economy-v3-roots";
 import type { EconomyV3DbClient } from "./economy-v3-roots-settle";
+import { tutorialSunRewardRecordedBeforeClaim } from "./economy-v3-tutorial-pure";
 import {
   clampTreeStage,
   computeSessionAppleAward,
@@ -235,6 +236,56 @@ export async function claimEconomyV3CareCycle(
     let responseTreeGrowth = snapshot.treeGrowth;
     const tutorialActive = isEconomyV2TutorialActive(locked.tutorial_done);
 
+    if (
+      decided.applyAwards &&
+      tutorialSunRewardRecordedBeforeClaim({
+        claimedAt: locked.v3_care_cycle_claimed_at,
+        claimedXp: locked.v3_care_cycle_claimed_xp,
+      })
+    ) {
+      const settledAt = new Date(now);
+      await client.query(
+        `UPDATE game_state
+         SET v3_care_cycle_claimed_at = $2,
+             v3_care_cycle_claimed_tree_growth = 0,
+             v3_care_cycle_claimed_base_income = 0,
+             v3_care_cycle_claimed_bonus_income = 0,
+             v3_care_cycle_claimed_total_income = 0,
+             updated_at = NOW()
+         WHERE user_id = $1
+           AND v3_care_cycle_claimed_at IS NULL`,
+        [String(userId), settledAt],
+      );
+      locked.v3_care_cycle_claimed_at = settledAt;
+      locked.v3_care_cycle_claimed_tree_growth = 0;
+      locked.v3_care_cycle_claimed_base_income = 0;
+      locked.v3_care_cycle_claimed_bonus_income = 0;
+      locked.v3_care_cycle_claimed_total_income = 0;
+      await client.query("COMMIT");
+      return {
+        claimed: true,
+        alreadyClaimed: true,
+        xp: 0,
+        treeGrowth: 0,
+        income: { base: 0, bonus: 0, total: 0 },
+        playerXp,
+        playerLevel,
+        pendingBaseReward: pendingBase,
+        pendingBonusReward: pendingBonus,
+        totalApples,
+        apples: 0,
+        appleProgress,
+        treeStage,
+        treeGrowthMm,
+        treeGrowthRemainder,
+        warehouse: warehousePublicFromRow(locked),
+        v3Roots: buildEconomyV3RootsPublicState(locked, {
+          capital,
+          nowMs: now,
+        }),
+      };
+    }
+
     if (decided.applyAwards) {
       const claimedAtMs = Math.trunc(Number(snapshot.claimedAt));
       const claimedAtDate = new Date(claimedAtMs);
@@ -294,6 +345,7 @@ export async function claimEconomyV3CareCycle(
           capacity: parseWarehouseCapacity(locked.warehouse_capacity),
           apples: totalApples,
           juice: parseWarehouseInt(locked.warehouse_juice),
+          gearCount: parseWarehouseInt(locked.warehouse_gear_count),
           addApples: appleAward.wholeApples,
         });
         applesAwarded = stored.stored;

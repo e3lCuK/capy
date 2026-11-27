@@ -1,4 +1,6 @@
 import worldGroundUrl from "@/assets/world-ground.png";
+
+export const WORLD_GROUND_BOOT_URL = worldGroundUrl;
 import { WORLD_HEIGHT, WORLD_WIDTH } from "@/lib/fieldWorld";
 
 /** Grass band height (viewBox Y). Layout token — not a visible horizon. */
@@ -39,7 +41,8 @@ export default function GameAreaBg() {
       >
         <img
           className="world-ground-art"
-          src={worldGroundUrl}
+          data-field-boot-art=""
+          src={WORLD_GROUND_BOOT_URL}
           alt=""
           width={WORLD_WIDTH}
           height={WORLD_HEIGHT}

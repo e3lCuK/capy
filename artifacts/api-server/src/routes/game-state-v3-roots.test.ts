@@ -334,6 +334,20 @@ function mockHappyPathQueries() {
           v2_care_fertilizer_score: null,
         },
       ],
+    })
+    .mockResolvedValueOnce({
+      rows: [
+        {
+          player_xp: 0,
+          player_level: 1,
+          pending_base_reward: "0",
+          pending_bonus_reward: "0",
+          pending_income_object: null,
+          total_apples: 0,
+          warehouse_juice: "0",
+          factory_lifetime_juice: "0",
+        },
+      ],
     });
 }
 

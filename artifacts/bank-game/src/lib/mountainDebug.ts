@@ -1,6 +1,5 @@
 /**
- * Temporary mountain-render diagnostic toggle.
- * Local debug panel «Диагностика горы»; overlays subscribe.
+ * Mountain overlay flag. The debug panel no longer exposes this toggle.
  */
 
 let visible = false;

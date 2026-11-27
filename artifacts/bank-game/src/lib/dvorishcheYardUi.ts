@@ -6,6 +6,10 @@
 import type { FieldMode } from "@/lib/fieldMode";
 
 export const DVORISHCHE_YARD_UI_STORAGE_KEY = "rostok.v3.dvorishcheYardUi";
+/** Tutorial speech 5: yard cells filled by the rocket. null means the rocket is still unused. */
+export const TUTORIAL_YARD_CELL_SECONDS_KEY = "rostok.v3.tutorialYardCells";
+/** Set when the yard coin is claimed, so a refresh still opens the final speech. */
+export const TUTORIAL_YARD_REWARD_CLAIMED_KEY = "rostok.v3.tutorialYardRewardClaimed";
 
 export type DvorishcheYardUiState = {
   reserveSeconds: number;
@@ -90,7 +94,66 @@ export function loadDvorishcheYardUi(): DvorishcheYardUiState {
   };
 }
 
+export function loadTutorialYardCellSeconds(): number | null {
+  if (typeof sessionStorage === "undefined") return null;
+  try {
+    const raw = sessionStorage.getItem(TUTORIAL_YARD_CELL_SECONDS_KEY);
+    if (raw == null || raw === "") return null;
+    const n = Number(raw);
+    if (!Number.isFinite(n) || n < 0) return null;
+    return Math.min(25, Math.floor(n));
+  } catch {
+    return null;
+  }
+}
+
+export function saveTutorialYardCellSeconds(seconds: number): void {
+  if (typeof sessionStorage === "undefined") return;
+  try {
+    sessionStorage.setItem(
+      TUTORIAL_YARD_CELL_SECONDS_KEY,
+      String(Math.max(0, Math.min(25, Math.floor(seconds)))),
+    );
+  } catch {
+    /* ignore */
+  }
+}
+
+export function markTutorialYardRewardClaimed(): void {
+  if (typeof sessionStorage === "undefined") return;
+  try {
+    sessionStorage.setItem(TUTORIAL_YARD_REWARD_CLAIMED_KEY, "1");
+  } catch {
+    /* ignore */
+  }
+}
+
+export function loadTutorialYardRewardClaimed(): boolean {
+  if (typeof sessionStorage === "undefined") return false;
+  try {
+    return sessionStorage.getItem(TUTORIAL_YARD_REWARD_CLAIMED_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+export function clearTutorialYardRewardClaimed(): void {
+  if (typeof sessionStorage === "undefined") return;
+  try {
+    sessionStorage.removeItem(TUTORIAL_YARD_REWARD_CLAIMED_KEY);
+  } catch {
+    /* ignore */
+  }
+}
+
 export function clearDvorishcheYardUi(): void {
   memoryUi = null;
   removeStorage();
+  clearTutorialYardRewardClaimed();
+  if (typeof sessionStorage === "undefined") return;
+  try {
+    sessionStorage.removeItem(TUTORIAL_YARD_CELL_SECONDS_KEY);
+  } catch {
+    /* ignore */
+  }
 }

@@ -151,15 +151,15 @@ describe("capitalMultiplier / generateEnergyFromElapsed", () => {
     expect(capitalMultiplier(0)).toBeCloseTo(0.2, 10);
   });
 
-  it("100 000 ₽ + 720 s → +1 energy", () => {
+  it("10 000 ₽ + 720 s → +1 energy", () => {
     expect(generateEnergyFromElapsed(REF, T)).toBeCloseTo(1, 10);
   });
 
-  it("100 000 ₽ + 3600 s → +5 energy", () => {
+  it("10 000 ₽ + 3600 s → +5 energy", () => {
     expect(generateEnergyFromElapsed(REF, 60 * 60)).toBeCloseTo(5, 10);
   });
 
-  it("100 000 ₽ + 43 200 s → +60 energy", () => {
+  it("10 000 ₽ + 43 200 s → +60 energy", () => {
     expect(generateEnergyFromElapsed(REF, 12 * 60 * 60)).toBeCloseTo(60, 10);
   });
 
@@ -168,10 +168,10 @@ describe("capitalMultiplier / generateEnergyFromElapsed", () => {
   });
 
   it("capital below reference is slower", () => {
-    const low = generateEnergyFromElapsed(50_000, T);
+    const low = generateEnergyFromElapsed(REF / 2, T);
     const ref = generateEnergyFromElapsed(REF, T);
     expect(low).toBeLessThan(ref);
-    // T(50k)/T(100k) = 5 / (1+4·0.5^0.15); energy over 720 = 720/T
+    // Half of the reference capital. Energy over 720s = 720 / T(REF/2).
     const expected =
       T /
       (3600 / (1 + 4 * Math.pow(0.5, 0.15)));
@@ -179,7 +179,7 @@ describe("capitalMultiplier / generateEnergyFromElapsed", () => {
   });
 
   it("capital above reference is faster", () => {
-    const high = generateEnergyFromElapsed(200_000, T);
+    const high = generateEnergyFromElapsed(REF * 2, T);
     const ref = generateEnergyFromElapsed(REF, T);
     expect(high).toBeGreaterThan(ref);
     const expected =
@@ -350,7 +350,7 @@ describe("calculateEconomyV2ActivityCompletion", () => {
 describe("settleEconomyV2Roots (via energy settle migration)", () => {
   const now = 1_700_000_000_000;
 
-  it("100 000 ₽ + 12 minutes = 1 ready section; bank unchanged", () => {
+  it("10 000 ₽ + 12 minutes = 1 ready section; bank unchanged", () => {
     const result = settleEconomyV2Roots({
       energySeconds: 0,
       energyAnchorAt: now - T * 1000,
@@ -365,7 +365,7 @@ describe("settleEconomyV2Roots (via energy settle migration)", () => {
     expect(result.energyAnchorAt).toBe(now);
   });
 
-  it("100 000 ₽ + 60 minutes = 5 ready sections", () => {
+  it("10 000 ₽ + 60 minutes = 5 ready sections", () => {
     const result = settleEconomyV2Roots({
       energySeconds: 0,
       energyAnchorAt: now - 60 * 60 * 1000,
@@ -377,7 +377,7 @@ describe("settleEconomyV2Roots (via energy settle migration)", () => {
     expect(countReadySections(result.rootReadyMask)).toBe(5);
   });
 
-  it("100 000 ₽ + 12 hours = 60 ready (roots cap)", () => {
+  it("10 000 ₽ + 12 hours = 60 ready (roots cap)", () => {
     const result = settleEconomyV2Roots({
       energySeconds: 0,
       energyAnchorAt: now - 12 * 60 * 60 * 1000,
@@ -410,7 +410,7 @@ describe("settleEconomyV2Roots (via energy settle migration)", () => {
       energyAnchorAt: now - T * 1000,
       rootReadyMask: 0n,
       rootGenerationProgress: 0,
-      capital: 50_000,
+      capital: REF / 2,
       nowMs: now,
     });
     const ref = settleEconomyV2Roots({

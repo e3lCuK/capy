@@ -6,9 +6,9 @@
 import { useState } from "react";
 import { motion } from "framer-motion";
 import { X } from "lucide-react";
-import { WarehouseStageArt } from "@/components/AppleBasket";
-import { FactoryStageArt } from "@/components/Factory";
-import TreeSVG from "@/components/TreeSVG";
+import treeArtUrl from "@/assets/apple-tree-stage1-bare.png";
+import warehouseArtUrl from "@/assets/warehouse-field.png";
+import factoryArtUrl from "@/assets/factory-field.png";
 import { TREE_STAGE_NAMES } from "@/lib/engine";
 import {
   describeCurrentTreeGrowth,
@@ -33,15 +33,40 @@ type Props = {
   warehouseCapacity: number;
   factoryLifetimeJuice: number;
   initialTab?: FarmStagesHelpTab;
+  /** Chapter inside the field guide, without its own overlay. */
+  embedded?: boolean;
 };
 
 const TABS: Array<{ id: FarmStagesHelpTab; label: string }> = [
-  { id: "tree", label: "Дерево" },
+  { id: "tree", label: "Яблоня" },
   { id: "warehouse", label: "Склад" },
   { id: "factory", label: "Завод" },
 ];
 
 const TREE_STAGE_HELP_ROWS = [0, 1, 2, 3, 4] as const;
+
+/** Five stages, a small step so a later row is only a little larger. */
+const STAGE_ICON_PX = [28, 31, 34, 37, 40] as const;
+
+function stageIconPx(index: number): number {
+  const i = Math.max(0, Math.min(STAGE_ICON_PX.length - 1, index));
+  return STAGE_ICON_PX[i] ?? STAGE_ICON_PX[0];
+}
+
+function StageObjectIcon({ src, index }: { src: string; index: number }) {
+  const size = stageIconPx(index);
+  return (
+    <img
+      className="field-guide-stage-icon"
+      src={src}
+      alt=""
+      draggable={false}
+      width={size}
+      height={size}
+      style={{ width: size, height: size }}
+    />
+  );
+}
 
 function TreeStagesHelpBody({ mm }: { mm: number }) {
   const growthNow = describeCurrentTreeGrowth(mm);
@@ -60,8 +85,8 @@ function TreeStagesHelpBody({ mm }: { mm: number }) {
               key={i}
               className={`tree-stage-row${isCurrent ? " tree-stage-row-current" : ""}${!isCurrent && isDone ? " tree-stage-row-done" : ""}`}
             >
-              <span className="tree-stage-art" aria-hidden="true">
-                <TreeSVG stage={i} size={40} />
+              <span className="tree-stage-art" aria-hidden="true" data-tree-stage={i}>
+                <StageObjectIcon src={treeArtUrl} index={i} />
               </span>
               <div className="tree-stage-info">
                 <p className="tree-stage-name">Стадия {TREE_STAGE_NAMES[i]}</p>
@@ -103,8 +128,12 @@ function WarehouseStagesHelpBody({ capacity }: { capacity: number }) {
               key={row.stage}
               className={`tree-stage-row${isCurrent ? " tree-stage-row-current" : ""}${!isCurrent && isDone ? " tree-stage-row-done" : ""}`}
             >
-              <span className="tree-stage-art" aria-hidden="true">
-                <WarehouseStageArt stage={row.stage} />
+              <span
+                className="tree-stage-art"
+                aria-hidden="true"
+                data-warehouse-stage={row.stage}
+              >
+                <StageObjectIcon src={warehouseArtUrl} index={row.stage - 1} />
               </span>
               <div className="tree-stage-info">
                 <p className="tree-stage-name">Стадия {row.name}</p>
@@ -148,8 +177,12 @@ function FactoryStagesHelpBody({ lifetimeJuice }: { lifetimeJuice: number }) {
               key={row.stage}
               className={`tree-stage-row${isCurrent ? " tree-stage-row-current" : ""}${!isCurrent && isDone ? " tree-stage-row-done" : ""}`}
             >
-              <span className="tree-stage-art" aria-hidden="true">
-                <FactoryStageArt stage={row.stage} />
+              <span
+                className="tree-stage-art"
+                aria-hidden="true"
+                data-factory-stage={row.stage}
+              >
+                <StageObjectIcon src={factoryArtUrl} index={row.stage - 1} />
               </span>
               <div className="tree-stage-info">
                 <p className="tree-stage-name">Стадия {row.name}</p>
@@ -183,49 +216,16 @@ export default function FarmStagesHelpModal({
   warehouseCapacity,
   factoryLifetimeJuice,
   initialTab = "tree",
+  embedded = false,
 }: Props) {
   const [tab, setTab] = useState<FarmStagesHelpTab>(initialTab);
 
-  return (
-    <motion.div
-      className="help-overlay"
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
-      exit={{ opacity: 0 }}
-      transition={{ duration: 0.2 }}
-      onClick={onClose}
-      data-farm-stages-help="true"
-      data-farm-stages-tab={tab}
-    >
-      <motion.div
-        className="help-modal farm-stages-help-modal"
-        initial={{ y: 32, opacity: 0 }}
-        animate={{ y: 0, opacity: 1 }}
-        exit={{ y: 32, opacity: 0 }}
-        transition={{ duration: 0.22 }}
-        onClick={(e) => e.stopPropagation()}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="farm-stages-help-title"
-      >
-        <div className="help-modal-header">
-          <h3 className="help-modal-title" id="farm-stages-help-title">
-            Стадии развития
-          </h3>
-          <button
-            type="button"
-            className="help-modal-close"
-            onClick={onClose}
-            aria-label="Закрыть"
-          >
-            <X size={18} />
-          </button>
-        </div>
-
+  const chapter = (
+    <>
         <div
           className="farm-stages-help-tabs"
           role="tablist"
-          aria-label="Стадии дерева, склада и завода"
+          aria-label="Стадии яблони, склада и завода"
         >
           {TABS.map((t) => (
             <button
@@ -280,6 +280,57 @@ export default function FarmStagesHelpModal({
             <FactoryStagesHelpBody lifetimeJuice={factoryLifetimeJuice} />
           </div>
         </div>
+    </>
+  );
+
+  if (embedded) {
+    return (
+      <div
+        className="field-guide-chapter"
+        data-farm-stages-help="true"
+        data-farm-stages-tab={tab}
+      >
+        {chapter}
+      </div>
+    );
+  }
+
+  return (
+    <motion.div
+      className="help-overlay"
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      exit={{ opacity: 0 }}
+      transition={{ duration: 0.2 }}
+      onClick={onClose}
+      data-farm-stages-help="true"
+      data-farm-stages-tab={tab}
+    >
+      <motion.div
+        className="help-modal farm-stages-help-modal"
+        initial={{ y: 32, opacity: 0 }}
+        animate={{ y: 0, opacity: 1 }}
+        exit={{ y: 32, opacity: 0 }}
+        transition={{ duration: 0.22 }}
+        onClick={(e) => e.stopPropagation()}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="farm-stages-help-title"
+      >
+        <div className="help-modal-header">
+          <h3 className="help-modal-title" id="farm-stages-help-title">
+            Стадии развития
+          </h3>
+          <button
+            type="button"
+            className="help-modal-close"
+            onClick={onClose}
+            aria-label="Закрыть"
+          >
+            <X size={18} />
+          </button>
+        </div>
+        {chapter}
       </motion.div>
     </motion.div>
   );

@@ -11,7 +11,7 @@ const { connectMock, releaseMock, state } = vi.hoisted(() => {
   const releaseMock = vi.fn();
   const state = {
     game: null as Row | null,
-    capital: 100_000 as number | string,
+    capital: 10_000 as number | string,
     updates: [] as Array<{ sql: string; params: unknown[] }>,
     lockQueue: Promise.resolve(),
     unlock: null as null | (() => void),
@@ -334,7 +334,7 @@ describe("startEconomyV2ExcessSession", () => {
   });
 
   it("5–6. start freezes only complete financial cycles + capital", async () => {
-    state.capital = 100_000; // 720s cycle
+    state.capital = 10_000; // 720s cycle at the reference capital
     const cycleMs = 720_000;
     const elapsed = 5 * cycleMs + 45_000;
     state.game = baseGame({
@@ -345,9 +345,9 @@ describe("startEconomyV2ExcessSession", () => {
     const r = await startEconomyV2ExcessSession(USER, NOW);
     expect(r.session.sourceElapsedMs).toBe(5 * cycleMs);
     expect(r.session.sourceSeconds).toBe(5);
-    expect(r.session.capital).toBe(100_000);
+    expect(r.session.capital).toBe(10_000);
     expect(state.game.v2_excess_session_source_elapsed_ms).toBe(5 * cycleMs);
-    expect(state.game.v2_excess_session_capital).toBe(100_000);
+    expect(state.game.v2_excess_session_capital).toBe(10_000);
     // Live ledgers still hold full amount (incl. unpaid tail).
     expect(state.game.v2_excess_elapsed_ms).toBe(elapsed);
     expect(state.game.v2_excess_seconds).toBe(5.5);

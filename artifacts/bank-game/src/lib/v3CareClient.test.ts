@@ -15,11 +15,24 @@ import {
   coerceMinigameSkillScore,
   computeV3ActivityXp,
   resolveV3ProductionActivityXp,
+  careActivityResultHasVisibleReward,
+  parseV3CareActivityResult,
   resolveV3CareRecovery,
   resolveV3CareStartPresetSeconds,
+  resolveV3CareWindowActivate,
+  careCycleRewardQueueKey,
+  resolveCareShovelAutoPressKey,
+  shouldEnqueueCareCycleReward,
+  isTutorialSettledCareCycle,
+  stepCareShovelAutoPress,
+  IDLE_CARE_SHOVEL_AUTO_PRESS,
+  CARE_SHOVEL_AUTO_PRESS_MS,
+  V3_CARE_ACK_THIS_HINT,
+  V3_CARE_NEED_SECONDS_HINT,
   ROOTS_COLLECTION_INCOMPLETE_HINT,
 } from "./v3CareClient";
 import { mayStartLegacyCareFromActivityCard } from "./v3ActivityCards";
+import { resolveV3CareMinigameDurationSec } from "./tutorialFlow";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const pageSrc = readFileSync(join(here, "../pages/GamePage.tsx"), "utf8");
@@ -139,10 +152,15 @@ function baseV3(
 }
 
 describe("computeV3ActivityXp / resolveV3ProductionActivityXp", () => {
-  it("matches server formula (T=10 skill 1 → 40)", () => {
-    expect(computeV3ActivityXp(10, 1)).toBe(40);
-    expect(computeV3ActivityXp(10, 0.5)).toBe(20);
-    expect(computeV3ActivityXp(5, 1)).toBe(20);
+  it("matches server formula round((Skill / 100) × (5 + 95 × T / 25))", () => {
+    expect(computeV3ActivityXp(25, 0)).toBe(0);
+    expect(computeV3ActivityXp(5, 0.5)).toBe(12);
+    expect(computeV3ActivityXp(5, 1)).toBe(24);
+    expect(computeV3ActivityXp(10, 1)).toBe(43);
+    expect(computeV3ActivityXp(15, 1)).toBe(62);
+    expect(computeV3ActivityXp(20, 1)).toBe(81);
+    expect(computeV3ActivityXp(25, 1)).toBe(100);
+    expect(computeV3ActivityXp(10, 0.5)).toBe(22);
     expect(computeV3ActivityXp(5, 0)).toBe(0);
   });
 
@@ -167,7 +185,7 @@ describe("computeV3ActivityXp / resolveV3ProductionActivityXp", () => {
     });
     expect(
       resolveV3ProductionActivityXp({ activity: "fertilizer", v3Roots: snap }),
-    ).toBe(32);
+    ).toBe(34);
     expect(
       resolveV3ProductionActivityXp({ activity: "sun", v3Roots: snap }),
     ).toBe(0);
@@ -175,7 +193,11 @@ describe("computeV3ActivityXp / resolveV3ProductionActivityXp", () => {
     expect(pageSrc).not.toMatch(
       /productionPayoutRef\.current = \{\s*xp:\s*0,/,
     );
-    expect(pageSrc).toContain("live.xp > 0");
+    expect(pageSrc).toContain("fillRewardRefsFromCareResult");
+    expect(pageSrc).toContain("careSession.result");
+    expect(pageSrc).not.toContain(
+      "base: Math.max(0, Number(g.pendingBaseReward)",
+    );
   });
 });
 
@@ -225,6 +247,22 @@ describe("resolveV3CareStartPresetSeconds / canStart", () => {
     expect(resolveV3CareStartPresetSeconds("fertilizer", snap)).toBe(15);
   });
 
+  it("a 30s server preset still starts a 25s activity", () => {
+    const snap = baseV3({
+      reserves: {
+        water: { seconds: 30, capacitySeconds: 30, playable: true },
+        sun: { seconds: 0, capacitySeconds: 30, playable: false },
+        fertilizer: { seconds: 0, capacitySeconds: 30, playable: false },
+      },
+      careAvailability: {
+        water: { reserveSeconds: 30, playable: true, maxPresetSeconds: 30 },
+        sun: { reserveSeconds: 0, playable: false, maxPresetSeconds: 0 },
+        fertilizer: { reserveSeconds: 0, playable: false, maxPresetSeconds: 0 },
+      },
+    });
+    expect(resolveV3CareStartPresetSeconds("water", snap)).toBe(25);
+  });
+
   it("4s not startable; 5s+ playable is startable after root trio", () => {
     const low = baseV3({
       reserves: {
@@ -256,11 +294,40 @@ describe("resolveV3CareStartPresetSeconds / canStart", () => {
     });
     expect(isV3RootCollectionIncomplete(ok)).toBe(false);
     expect(
-      canStartV3CareActivity({ activity: "water", v3Roots: ok, busy: false }),
+      canStartV3CareActivity({
+        activity: "water",
+        v3Roots: ok,
+        busy: false,
+        factoryLoadedApples: 3,
+        factoryStage: 1,
+      }),
     ).toBe(true);
     expect(
       canStartV3CareActivity({ activity: "water", v3Roots: ok, busy: true }),
     ).toBe(false);
+  });
+
+  it("5s reserve starts Care when the playable flag is still false", () => {
+    const snap = baseV3({
+      reserves: {
+        water: { seconds: 0, capacitySeconds: 20, playable: false },
+        sun: { seconds: 0, capacitySeconds: 20, playable: false },
+        fertilizer: { seconds: 5, capacitySeconds: 20, playable: false },
+      },
+      careAvailability: {
+        water: { reserveSeconds: 0, playable: false, maxPresetSeconds: 0 },
+        sun: { reserveSeconds: 0, playable: false, maxPresetSeconds: 0 },
+        fertilizer: { reserveSeconds: 5, playable: false, maxPresetSeconds: 0 },
+      },
+    });
+    expect(resolveV3CareStartPresetSeconds("fertilizer", snap)).toBe(5);
+    expect(
+      canStartV3CareActivity({
+        activity: "fertilizer",
+        v3Roots: snap,
+        busy: false,
+      }),
+    ).toBe(true);
   });
 
   it("mid transfer-trio does not block Care when that reserve is playable", () => {
@@ -285,7 +352,13 @@ describe("resolveV3CareStartPresetSeconds / canStart", () => {
     });
     expect(isV3RootCollectionIncomplete(mid)).toBe(true);
     expect(
-      canStartV3CareActivity({ activity: "water", v3Roots: mid, busy: false }),
+      canStartV3CareActivity({
+        activity: "water",
+        v3Roots: mid,
+        busy: false,
+        factoryLoadedApples: 3,
+        factoryStage: 1,
+      }),
     ).toBe(true);
     expect(formatV3CareError({
       status: 409,
@@ -307,6 +380,8 @@ describe("resolveV3CareStartPresetSeconds / canStart", () => {
         activity: "water",
         v3Roots: staleFull,
         busy: false,
+        factoryLoadedApples: 3,
+        factoryStage: 1,
       }),
     ).toBe(true);
   });
@@ -347,6 +422,8 @@ describe("resolveV3CareStartPresetSeconds / canStart", () => {
         activity: "water",
         v3Roots: done,
         busy: false,
+        factoryLoadedApples: 3,
+        factoryStage: 1,
       }),
     ).toBe(true);
     expect(
@@ -406,7 +483,7 @@ describe("resolveV3CareStartPresetSeconds / canStart", () => {
     ).toBe(false);
   });
 
-  it("post-tutorial factory water needs 3 warehouse apples; tutorial does not", () => {
+  it("factory water needs 5 seconds of charge in tutorial and after it", () => {
     const ok = baseV3();
     expect(
       canStartV3CareActivity({
@@ -414,7 +491,28 @@ describe("resolveV3CareStartPresetSeconds / canStart", () => {
         v3Roots: ok,
         busy: false,
         tutorialDone: true,
-        warehouseApples: 0,
+        factoryLoadedApples: 0,
+        factoryStage: 1,
+      }),
+    ).toBe(false);
+    expect(
+      canStartV3CareActivity({
+        activity: "water",
+        v3Roots: ok,
+        busy: false,
+        tutorialDone: false,
+        factoryLoadedApples: 0,
+        factoryStage: 1,
+      }),
+    ).toBe(false);
+    expect(
+      canStartV3CareActivity({
+        activity: "water",
+        v3Roots: ok,
+        busy: false,
+        tutorialDone: false,
+        factoryLoadedApples: 0.4,
+        factoryStage: 1,
       }),
     ).toBe(false);
     expect(
@@ -423,7 +521,8 @@ describe("resolveV3CareStartPresetSeconds / canStart", () => {
         v3Roots: ok,
         busy: false,
         tutorialDone: true,
-        warehouseApples: 3,
+        factoryLoadedApples: 0.6,
+        factoryStage: 1,
       }),
     ).toBe(true);
     expect(
@@ -432,9 +531,31 @@ describe("resolveV3CareStartPresetSeconds / canStart", () => {
         v3Roots: ok,
         busy: false,
         tutorialDone: false,
-        warehouseApples: 0,
+        factoryLoadedApples: 3,
+        factoryStage: 1,
       }),
     ).toBe(true);
+    const shortEnergy = baseV3({
+      reserves: {
+        water: { seconds: 4, capacitySeconds: 20, playable: false },
+        sun: { seconds: 0, capacitySeconds: 20, playable: false },
+        fertilizer: { seconds: 0, capacitySeconds: 20, playable: false },
+      },
+      careAvailability: {
+        water: { reserveSeconds: 4, playable: false, maxPresetSeconds: 0 },
+        sun: { reserveSeconds: 0, playable: false, maxPresetSeconds: 0 },
+        fertilizer: { reserveSeconds: 0, playable: false, maxPresetSeconds: 0 },
+      },
+    });
+    expect(
+      canStartV3CareActivity({
+        activity: "water",
+        v3Roots: shortEnergy,
+        busy: false,
+        factoryLoadedApples: 3,
+        factoryStage: 1,
+      }),
+    ).toBe(false);
   });
 
   it("pending Metelka coin alone does not block Care", () => {
@@ -470,6 +591,39 @@ describe("resolveV3CareStartPresetSeconds / canStart", () => {
 });
 
 describe("resolveV3CareRecovery (F5)", () => {
+  it("F5 restores a 25s tutorial session instead of the day-1 preset", () => {
+    const snap = baseV3({
+      effectivePresetSeconds: 21,
+      careSession: {
+        active: true,
+        activity: "water",
+        presetSeconds: 25,
+        startedAt: "2026-07-23T12:00:00.000Z",
+        finishedAt: null,
+        status: "active",
+        skill: null,
+      },
+    });
+    const recovery = resolveV3CareRecovery(snap);
+    expect(recovery).toEqual({
+      type: "open-minigame",
+      activity: "water",
+      presetSeconds: 25,
+    });
+    expect(
+      resolveV3CareMinigameDurationSec(
+        recovery.type === "open-minigame" ? recovery.presetSeconds : 0,
+        false,
+      ),
+    ).toBe(25);
+    const effect = pageSrc.slice(
+      pageSrc.indexOf("F5 / reload: restore active minigame"),
+      pageSrc.indexOf("Stage 7: the gear minigame"),
+    );
+    expect(effect).toContain("resolveV3CareRecovery");
+    expect(effect).not.toContain("if (!tutorialDone) return;");
+  });
+
   it("active session → open minigame with server preset (no re-start)", () => {
     const snap = baseV3({
       careSession: {
@@ -506,6 +660,47 @@ describe("resolveV3CareRecovery (F5)", () => {
       activity: "fertilizer",
       skill: 0.7,
     });
+  });
+
+  it("restores a visible snapshot and ignores an empty or broken one", () => {
+    const saved = {
+      version: 1 as const,
+      activity: "water" as const,
+      presetSeconds: 7,
+      skill: 0.5,
+      xp: 24,
+      income: { base: 0.02, bonus: 0.01, total: 0.03 },
+      produced: { apples: 0, juice: 2, gears: 0 },
+      stored: { apples: 0, juice: 1, gears: 0 },
+      discarded: { apples: 0, juice: 1, gears: 0 },
+      progress: { apple: 0, gear: 0, juice: 0.2 },
+      treeGrowthAwarded: 0,
+      treeGrowthRemainder: 0,
+      playerXp: 24,
+      playerLevel: 1,
+    };
+    expect(parseV3CareActivityResult(saved)?.discarded.juice).toBe(1);
+    expect(careActivityResultHasVisibleReward(saved)).toBe(true);
+    expect(
+      careActivityResultHasVisibleReward(
+        parseV3CareActivityResult({ version: 1, activity: "sun" }),
+      ),
+    ).toBe(false);
+    const normalized = normalizeEconomyV3RootsSnapshot({
+      enabled: true,
+      careSession: {
+        active: false,
+        activity: "water",
+        presetSeconds: 7,
+        startedAt: null,
+        finishedAt: null,
+        status: "completed",
+        skill: 0.5,
+        result: saved,
+      },
+    });
+    expect(normalized?.careSession.result?.stored.juice).toBe(1);
+    expect(normalized?.careSession.result?.income.total).toBeCloseTo(0.03);
   });
 });
 
@@ -592,6 +787,34 @@ describe("GamePage v3 Care wiring (7H)", () => {
     );
   });
 
+  it("object window closes on activity start; rewards follow the closed overlay", () => {
+    expect(pageSrc).toContain("const closeObjectWindow =");
+    expect(pageSrc).toContain("if (closeObjectWindow) setSkyHudClosed(true)");
+    expect(pageSrc).toContain(
+      "if (tutorialDoneRef.current) setSkyHudClosed(true)",
+    );
+    const startFn = pageSrc.slice(
+      pageSrc.indexOf("async function handleStartV3CareActivity"),
+      pageSrc.indexOf("async function finishV3CareActivityWithSkill"),
+    );
+    const failedStart = startFn.slice(
+      startFn.lastIndexOf("} catch"),
+      startFn.indexOf("} finally", startFn.lastIndexOf("} catch")),
+    );
+    expect(failedStart).toContain("if (closeObjectWindow) revealSkyHud()");
+    const reveal = pageSrc.slice(
+      pageSrc.indexOf("function revealSkyHud()"),
+      pageSrc.indexOf("function enterFieldMode"),
+    );
+    expect(reveal).toContain("setSkyHudClosed(false)");
+    const finishTail = pageSrc.slice(
+      pageSrc.indexOf("setV3PendingAck(activity);"),
+      pageSrc.indexOf("return true;", pageSrc.indexOf("setV3PendingAck(activity);")),
+    );
+    expect(finishTail).toContain('activity === "water" || activity === "fertilizer"');
+    expect(finishTail).not.toContain("!skyHudClosed");
+  });
+
   it("finish success path leads to acknowledge; finish error does not", () => {
     expect(pageSrc).toContain("finishV3CareActivityWithSkill");
     expect(pageSrc).toContain("acknowledgeV3CareActivityOnce");
@@ -629,5 +852,414 @@ describe("GamePage v3 Care wiring (7H)", () => {
         v3Roots: null,
       }),
     ).toBe(true);
+  });
+
+  it("keeps the «Уход» auto-press timer across roots refresh", () => {
+    expect(pageSrc).toContain("resolveCareShovelAutoPressKey");
+    const effect = pageSrc.slice(
+      pageSrc.indexOf("const careShovelAutoKey"),
+      pageSrc.indexOf("Leftover sessions that already reached"),
+    );
+    expect(effect).toContain("CARE_SHOVEL_AUTO_PRESS_MS");
+    expect(effect).toContain(
+      "[careShovelAutoKey, careClicked, merging, careDiverging]",
+    );
+    expect(effect).toContain("resolveCareShovelAutoPressKey");
+  });
+
+  it("does not open the object window when a completed session is restored", () => {
+    const recovery = pageSrc.slice(
+      pageSrc.indexOf("F5 / reload: restore active minigame"),
+      pageSrc.indexOf("Stage 7: the gear minigame was already started"),
+    );
+    expect(recovery).toContain("await-acknowledge");
+    expect(recovery).not.toContain("setSkyHudClosed(false)");
+    const ack = pageSrc.slice(
+      pageSrc.indexOf("async function acknowledgeV3CareActivityOnce"),
+      pageSrc.indexOf("function beginV3CareTrioConverge"),
+    );
+    expect(ack).not.toContain("setShowApples(false)");
+    expect(ack).not.toContain("setShowWarehouseGearToken(false)");
+    expect(ack).not.toContain("setShowFactoryJuiceToken(false)");
+    expect(ack).not.toContain("stopRewardCredits(");
+  });
+});
+
+describe("care shovel auto-press survives root polls", () => {
+  function pendingFertilizer(progress: number) {
+    return baseV3({
+      generation: {
+        ...baseV3().generation,
+        progress,
+        accumulating: true,
+      },
+      careSession: {
+        active: false,
+        activity: "fertilizer",
+        presetSeconds: 21,
+        startedAt: "2026-11-25T14:10:00.000Z",
+        finishedAt: "2026-11-25T14:16:00.257Z",
+        status: "completed",
+        skill: 0,
+        result: null,
+      },
+    });
+  }
+
+  it("root polls every 5s do not postpone the single press", () => {
+    const first = pendingFertilizer(0);
+    const key = resolveCareShovelAutoPressKey({
+      showLegacyShovel: false,
+      useV3: true,
+      tutorialDone: true,
+      v3Roots: first,
+      metelkaShovel: false,
+    });
+    expect(key).toBe("ack:fertilizer:2026-11-25T14:16:00.257Z");
+
+    let clock = IDLE_CARE_SHOVEL_AUTO_PRESS;
+    const armed = stepCareShovelAutoPress({ clock, key, nowMs: 0 });
+    expect(armed.fire).toBe(false);
+    expect(armed.clock.armedAtMs).toBe(0);
+    clock = armed.clock;
+
+    for (let poll = 1; poll <= 11; poll += 1) {
+      const nextKey = resolveCareShovelAutoPressKey({
+        showLegacyShovel: false,
+        useV3: true,
+        tutorialDone: true,
+        v3Roots: pendingFertilizer(poll / 100),
+        metelkaShovel: false,
+      });
+      expect(nextKey).toBe(key);
+      const step = stepCareShovelAutoPress({
+        clock,
+        key: nextKey,
+        nowMs: poll * 5_000,
+      });
+      expect(step.fire).toBe(false);
+      expect(step.clock.armedAtMs).toBe(0);
+      expect(step.clock.fired).toBe(false);
+      clock = step.clock;
+    }
+
+    const due = stepCareShovelAutoPress({
+      clock,
+      key,
+      nowMs: CARE_SHOVEL_AUTO_PRESS_MS,
+    });
+    expect(due.fire).toBe(true);
+    expect(due.clock.armedAtMs).toBe(0);
+    const later = stepCareShovelAutoPress({
+      clock: due.clock,
+      key,
+      nowMs: CARE_SHOVEL_AUTO_PRESS_MS + 5_000,
+    });
+    expect(later.fire).toBe(false);
+  });
+
+  it("does not arm the lesson sun shovel, and does not reclaim it after the lesson", () => {
+    const ready = baseV3({
+      careCycle: {
+        ...baseV3().careCycle,
+        startedAt: "2026-11-27T15:00:00.000Z",
+        status: "ready",
+        readyToFinish: true,
+        allCompleted: true,
+        activities: {
+          ...baseV3().careCycle.activities,
+          sun: { completed: true, presetSeconds: 10, skill: 1 },
+        },
+      },
+    });
+    expect(
+      resolveCareShovelAutoPressKey({
+        showLegacyShovel: false,
+        useV3: true,
+        tutorialDone: false,
+        v3Roots: ready,
+        metelkaShovel: false,
+      }),
+    ).toBe("");
+    expect(
+      resolveCareShovelAutoPressKey({
+        showLegacyShovel: false,
+        useV3: true,
+        tutorialDone: true,
+        v3Roots: ready,
+        metelkaShovel: false,
+        tutorialSettledCycleStartedAt: "2026-11-27T15:00:00.000Z",
+      }),
+    ).toBe("");
+    expect(
+      resolveCareShovelAutoPressKey({
+        showLegacyShovel: false,
+        useV3: true,
+        tutorialDone: true,
+        v3Roots: ready,
+        metelkaShovel: false,
+      }),
+    ).toContain("sun:ready:");
+    expect(
+      isTutorialSettledCareCycle(
+        "2026-11-27T15:00:00.000Z",
+        "2026-11-27T15:00:00.000Z",
+      ),
+    ).toBe(true);
+    expect(
+      isTutorialSettledCareCycle("2026-11-27T16:00:00.000Z", "2026-11-27T15:00:00.000Z"),
+    ).toBe(false);
+  });
+});
+
+function completedSession(
+  activity: "water" | "sun" | "fertilizer",
+): EconomyV3RootsState["careSession"] {
+  return {
+    active: false,
+    activity,
+    presetSeconds: 21,
+    startedAt: "2026-11-25T14:10:00.000Z",
+    finishedAt: "2026-11-25T14:16:00.000Z",
+    status: "completed",
+    skill: 0,
+    result: null,
+  };
+}
+
+describe("resolveV3CareWindowActivate after debug collect", () => {
+  it("enables apple and warehouse at 21s when no session is pending", () => {
+    const collected = baseV3({
+      reserves: {
+        water: { seconds: 0, capacitySeconds: 25, playable: false },
+        sun: { seconds: 21, capacitySeconds: 25, playable: false },
+        fertilizer: { seconds: 21, capacitySeconds: 25, playable: false },
+      },
+      careAvailability: {
+        water: { reserveSeconds: 0, playable: false, maxPresetSeconds: 0 },
+        sun: { reserveSeconds: 0, playable: false, maxPresetSeconds: 0 },
+        fertilizer: { reserveSeconds: 0, playable: false, maxPresetSeconds: 0 },
+      },
+    });
+    for (const activity of ["sun", "fertilizer"] as const) {
+      expect(
+        canStartV3CareActivity({
+          activity,
+          v3Roots: collected,
+          busy: false,
+          tutorialDone: true,
+        }),
+      ).toBe(true);
+      expect(
+        resolveV3CareWindowActivate({
+          activity,
+          v3Roots: collected,
+          busy: false,
+          tutorialDone: true,
+        }),
+      ).toEqual({ action: "start", disabled: false, hint: null });
+      expect(resolveV3CareStartPresetSeconds(activity, collected)).toBe(21);
+    }
+  });
+
+  it("keeps start disabled below 5s and names the shortage", () => {
+    const short = baseV3({
+      reserves: {
+        water: { seconds: 0, capacitySeconds: 25, playable: false },
+        sun: { seconds: 4, capacitySeconds: 25, playable: false },
+        fertilizer: { seconds: 4, capacitySeconds: 25, playable: false },
+      },
+    });
+    for (const activity of ["sun", "fertilizer"] as const) {
+      expect(
+        resolveV3CareWindowActivate({
+          activity,
+          v3Roots: short,
+          busy: false,
+          tutorialDone: true,
+        }),
+      ).toEqual({
+        action: "start",
+        disabled: true,
+        hint: V3_CARE_NEED_SECONDS_HINT,
+      });
+    }
+  });
+
+  it("turns the finished activity into «Уход» and explains the other window", () => {
+    const pending = baseV3({
+      reserves: {
+        water: { seconds: 0, capacitySeconds: 25, playable: false },
+        sun: { seconds: 21, capacitySeconds: 25, playable: true },
+        fertilizer: { seconds: 21, capacitySeconds: 25, playable: true },
+      },
+      careAvailability: {
+        water: { reserveSeconds: 0, playable: false, maxPresetSeconds: 0 },
+        sun: { reserveSeconds: 21, playable: true, maxPresetSeconds: 21 },
+        fertilizer: { reserveSeconds: 21, playable: true, maxPresetSeconds: 21 },
+      },
+      careSession: completedSession("fertilizer"),
+      careCycle: {
+        ...baseV3().careCycle,
+        status: null,
+        startedAt: null,
+      },
+    });
+    expect(
+      canStartV3CareActivity({
+        activity: "sun",
+        v3Roots: pending,
+        busy: false,
+        tutorialDone: true,
+      }),
+    ).toBe(false);
+    expect(
+      resolveV3CareWindowActivate({
+        activity: "sun",
+        v3Roots: pending,
+        busy: false,
+        tutorialDone: true,
+      }),
+    ).toEqual({
+      action: "start",
+      disabled: true,
+      hint: "Сначала нажмите «Уход» на складе.",
+    });
+    expect(
+      resolveV3CareWindowActivate({
+        activity: "fertilizer",
+        v3Roots: pending,
+        busy: false,
+        tutorialDone: true,
+      }),
+    ).toEqual({
+      action: "acknowledge",
+      disabled: false,
+      hint: V3_CARE_ACK_THIS_HINT,
+    });
+
+    const cleared = baseV3({
+      ...pending,
+      careSession: baseV3().careSession,
+    });
+    expect(
+      resolveV3CareWindowActivate({
+        activity: "sun",
+        v3Roots: cleared,
+        busy: false,
+        tutorialDone: true,
+      }).disabled,
+    ).toBe(false);
+    expect(
+      resolveV3CareWindowActivate({
+        activity: "fertilizer",
+        v3Roots: cleared,
+        busy: false,
+        tutorialDone: true,
+      }),
+    ).toEqual({ action: "start", disabled: false, hint: null });
+  });
+
+  it("maps a completed-session start rejection to the «Уход» hint", () => {
+    expect(
+      formatV3CareError({
+        status: 409,
+        code: "activity_awaiting_acknowledge",
+        message: "Acknowledge the completed Care activity before starting another",
+      }),
+    ).toBe("Сначала нажмите «Уход».");
+  });
+});
+
+describe("claim-cycle already paid does not enqueue a reward", () => {
+  const stored = {
+    claimed: true,
+    alreadyClaimed: true,
+    xp: 100,
+    treeGrowth: 25,
+    apples: 1,
+  };
+
+  it("does not enqueue a stored award or a rejected claim", () => {
+    const seen = new Set<string>();
+    expect(
+      shouldEnqueueCareCycleReward({
+        ...stored,
+        cycleKey: "cycle:2026-11-27T15:00:00.000Z",
+        seenCycleKeys: seen,
+      }),
+    ).toBe(false);
+    expect(
+      shouldEnqueueCareCycleReward({
+        claimed: false,
+        alreadyClaimed: false,
+        cycleKey: "cycle:2026-11-27T15:00:00.000Z",
+        seenCycleKeys: seen,
+      }),
+    ).toBe(false);
+    expect(seen.size).toBe(0);
+  });
+
+  it("enqueues one fresh cycle and ignores a second copy of the same id", () => {
+    const key = careCycleRewardQueueKey({
+      startedAt: "2026-11-27T15:00:00.000Z",
+      finishedAt: "2026-11-27T15:01:00.000Z",
+    });
+    expect(key).toBe("cycle:2026-11-27T15:00:00.000Z");
+    expect(careCycleRewardQueueKey({ startedAt: null, finishedAt: "later" })).toBe(
+      "cycle-finished:later",
+    );
+    const seen = new Set<string>();
+    expect(
+      shouldEnqueueCareCycleReward({
+        claimed: true,
+        alreadyClaimed: false,
+        cycleKey: key,
+        seenCycleKeys: seen,
+      }),
+    ).toBe(true);
+    seen.add(key);
+    expect(
+      shouldEnqueueCareCycleReward({
+        claimed: true,
+        alreadyClaimed: false,
+        cycleKey: key,
+        seenCycleKeys: seen,
+      }),
+    ).toBe(false);
+    const other = careCycleRewardQueueKey({
+      startedAt: "2026-11-27T16:00:00.000Z",
+    });
+    expect(
+      shouldEnqueueCareCycleReward({
+        claimed: true,
+        alreadyClaimed: false,
+        cycleKey: other,
+        seenCycleKeys: seen,
+      }),
+    ).toBe(true);
+  });
+
+  it("claim handler returns before the spectacle when the award is not new", () => {
+    const claimFn =
+      pageSrc.match(
+        /async function claimV3CareCycleOnce\([\s\S]*?\n  async function handleV3CareShovelClick/,
+      )?.[0] ?? "";
+    const gate = claimFn.indexOf("shouldEnqueueCareCycleReward");
+    const queue = claimFn.indexOf(
+      "handleGoToRewards({ ...scoresForQueue, visualApples: appleSprites })",
+    );
+    expect(gate).toBeGreaterThan(-1);
+    expect(queue).toBeGreaterThan(gate);
+    const skip = claimFn.slice(
+      claimFn.indexOf("if (!enqueueReward)"),
+      claimFn.indexOf("if (cycleKey) presentedCareCycleRewardKeysRef"),
+    );
+    expect(skip).toContain("return \"ok\"");
+    expect(skip).not.toContain("handleGoToRewards");
+    expect(skip).not.toContain("setShowXpPopup");
+    expect(skip).not.toContain("playerXP:");
+    const catchIdx = claimFn.lastIndexOf("} catch (err) {");
+    expect(claimFn.slice(catchIdx)).not.toContain("handleGoToRewards");
   });
 });

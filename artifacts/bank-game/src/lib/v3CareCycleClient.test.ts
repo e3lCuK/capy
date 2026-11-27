@@ -9,7 +9,9 @@ import {
   resolveV3CareCycleRecovery,
   resolveV3CareShovelAction,
   applesFromV3CareScores,
+  appleFractionalAwardPoints,
   resolveCareAppleSpriteCount,
+  sunCareSpriteCount,
   sessionScoresFromV3Claim,
   sessionScoresFromV3RewardPreview,
   shouldAcknowledgeV3CareCycle,
@@ -379,6 +381,71 @@ describe("v3 Care cycle — shovel / preview / claim helpers", () => {
     expect(applesFromV3CareScores(null, preview)).toBe(3);
   });
 
+  it("a leftover sun claim prints progress points and a stored apple does not", () => {
+    expect(
+      appleFractionalAwardPoints({
+        progressBefore: 54.44,
+        progressAfter: 76.67,
+        wholeApples: 0,
+      }),
+    ).toBeCloseTo(22.23);
+    expect(
+      appleFractionalAwardPoints({
+        progressBefore: 76.67,
+        progressAfter: 74.44,
+        wholeApples: 1,
+      }),
+    ).toBe(0);
+    expect(
+      appleFractionalAwardPoints({
+        progressBefore: 10,
+        progressAfter: 10,
+        wholeApples: 0,
+      }),
+    ).toBe(0);
+  });
+
+  it("sun sprite follows the live delta and does not invent an apple at skill 0", () => {
+    expect(
+      sunCareSpriteCount({
+        storedApples: 0,
+        progressBefore: 0,
+        progressAfter: 35.47,
+        skill: 0.38,
+      }),
+    ).toBe(1);
+    expect(
+      sunCareSpriteCount({
+        storedApples: 0,
+        progressBefore: 35.47,
+        progressAfter: 35.47,
+        skill: 0,
+      }),
+    ).toBe(0);
+    expect(
+      sunCareSpriteCount({
+        storedApples: 1,
+        progressBefore: 90,
+        progressAfter: 11,
+        skill: 1,
+      }),
+    ).toBe(1);
+    expect(
+      sunCareSpriteCount({
+        storedApples: 0,
+        progressAfter: 35.47,
+        skill: 0.38,
+      }),
+    ).toBe(1);
+    expect(
+      sunCareSpriteCount({
+        storedApples: 0,
+        progressAfter: 35.47,
+        skill: 0,
+      }),
+    ).toBe(0);
+  });
+
   it("leftover-only sun claim still shows one presentation apple", () => {
     expect(
       resolveCareAppleSpriteCount({
@@ -557,7 +624,7 @@ describe("v3 Care cycle — GamePage / api wiring (7I)", () => {
     expect(pageSrc).toContain("api.acknowledgeV3CareCycle()");
     expect(pageSrc).toContain("exitPostCareUiForNextCycle()");
     expect(pageSrc).toContain("skipUiExit");
-    expect(pageSrc).toContain("handleGoToRewards(scoresForQueue)");
+    expect(pageSrc).toContain("handleGoToRewards({ ...scoresForQueue, visualApples: appleSprites })");
   });
 
   it("ready shovel uses handleV3CareShovelClick; rewardPreview from server", () => {
@@ -589,7 +656,7 @@ describe("v3 Care cycle — GamePage / api wiring (7I)", () => {
   });
 
   it("reuses existing handleGoToRewards animation queue after claim", () => {
-    expect(pageSrc).toContain("handleGoToRewards(scoresForQueue)");
+    expect(pageSrc).toContain("handleGoToRewards({ ...scoresForQueue, visualApples: appleSprites })");
     expect(pageSrc).toContain("pendingXpRef.current = {");
     expect(pageSrc).toContain("setShowXpPopup(true)");
     expect(pageSrc).toContain("setShowGrowthAnim(true)");
@@ -652,7 +719,8 @@ describe("v3 Care cycle — GamePage / api wiring (7I)", () => {
   });
 
   it("after sun ack, sun slot is «Уход»; water/fertilizer stay (no trio converge)", () => {
-    expect(pageSrc).toContain("shouldShowV3CareShovel(ack.v3Roots)");
+    expect(pageSrc).not.toContain("shouldShowV3CareShovel(ack.v3Roots)");
+    expect(pageSrc).toContain("shouldShowV3CareShovel");
     expect(pageSrc).toContain("shouldRenderV3SunAsShovel");
     expect(pageSrc).toContain("shouldRenderV3ActivityAsShovel");
     expect(pageSrc).toContain("shouldAutoAckV3CareActivity");
@@ -665,21 +733,33 @@ describe("v3 Care cycle — GamePage / api wiring (7I)", () => {
       )?.[0] ?? "";
     expect(finishFn).not.toContain("handleGoToProductionRewards()");
     expect(finishFn).not.toContain("setGearProgressPulse");
-    expect(finishFn).toContain("gearProgressHoldRef.current = true");
+    expect(finishFn).toContain("gearProgressHoldRef.current = gearMoved");
     const production =
       pageSrc.match(
         /function handleGoToProductionRewards\(\) \{[\s\S]*?growthTimeoutsRef\.current\.push\(coinTimer\)/,
       )?.[0] ?? "";
-    expect(production).toContain('productionKind === "fertilizer" || productionKind === "water"');
-    expect(production).toContain("setActiveAnim(productionKind)");
+    expect(production).toContain('productionKind === "water"');
+    expect(production).not.toContain("setActiveAnim(productionKind)");
+    expect(production).not.toContain(
+      'productionKind === "fertilizer" || productionKind === "water"',
+    );
     expect(production).toContain("setShowWarehouseGearToken(true)");
+    const flashAt = production.indexOf("setXpFlashAmount(payout.xp)");
+    const scoresAt = production.indexOf("setSessionScores");
+    expect(flashAt).toBeGreaterThan(-1);
+    expect(scoresAt).toBeGreaterThan(-1);
+    expect(scoresAt).toBeLessThan(flashAt);
+    expect(pageSrc).toContain(
+      "xpFlashAmount != null && xpFlashAmount > 0",
+    );
+    expect(pageSrc).not.toContain("sessionScores?.xp ?? xpFlashAmount");
     expect(pageSrc).toContain("handleWarehouseGearCollect");
     expect(pageSrc).toContain("playWarehouseGearProgressAward()");
     expect(pageSrc).toContain("playAppleProgressAward");
     expect(pageSrc).toContain("appleProgressUiHoldRef.current = true");
     expect(pageSrc).toContain("formatWarehouseGearAwardLabel");
     expect(production).toContain(
-      'setRewardCoinHost(productionKind === "fertilizer" ? "warehouse" : "tree")',
+      'setRewardCoinHost(\n      productionKind === "fertilizer"\n        ? "warehouse"\n        : productionKind === "water"\n          ? "factory"\n          : "tree",\n    )',
     );
     expect(pageSrc).toContain("function playSunRewardAnim");
     const goToRewards =
@@ -695,14 +775,16 @@ describe("v3 Care cycle — GamePage / api wiring (7I)", () => {
     expect(minigameDone).not.toContain("playSunRewardAnim");
     expect(pageSrc).toContain("function enterV3CareShovelUi");
     expect(pageSrc).toContain("function beginV3CareTrioConverge");
-    expect(pageSrc).toContain("never split shovel→trio");
+    expect(pageSrc).toContain("never split to trio.");
     expect(pageSrc).toContain("v3PostCareMute");
   });
 
-  it("v3 shovel path does not replace tutorial shovel handler", () => {
-    expect(pageSrc).toContain("handleTutorialFinish");
+  it("v3 shovel path does not replace the farm tutorial finish", () => {
+    expect(pageSrc).toContain("finishV3FarmTutorial");
+    expect(pageSrc).not.toContain("handleTutorialFinish");
     expect(pageSrc).toContain("useV3ActivityCards");
     expect(pageSrc).toContain("handleGoToRewards");
+    expect(pageSrc).toContain("void handleV3CareShovelClick()");
   });
 
   it("Care errors use formatV3CareError + careSyncError (no raw HTTP on scene)", () => {

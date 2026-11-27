@@ -30,8 +30,8 @@ export const V3_SEGMENT_SECONDS = 5;
  * Independent of effectivePresetSeconds (backend capacity).
  */
 export const V3_VISUAL_SCALE_SECONDS = V3_SEGMENT_COUNT * V3_SEGMENT_SECONDS;
-/** Absolute max capacity fallback (base 25 + visit bonus 5). Prefer root.capacitySeconds. */
-export const V3_ROOT_CAPACITY_SECONDS = 30;
+/** Absolute max capacity fallback (20 + visit bonus, max 25). Prefer root.capacitySeconds. */
+export const V3_ROOT_CAPACITY_SECONDS = 25;
 
 /**
  * Visual fill ratio on the fixed 0–25 scale.

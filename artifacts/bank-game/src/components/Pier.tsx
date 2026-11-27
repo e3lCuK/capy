@@ -4,6 +4,8 @@
  */
 
 import pierFieldUrl from "@/assets/pier-field.png";
+
+export const PIER_BOOT_URL = pierFieldUrl;
 import IsoAnchorMarker from "@/components/IsoAnchorMarker";
 import { pierFieldArtImageStyle } from "@/lib/pierFieldArt";
 import { fieldIsoHostAttrs } from "@/lib/fieldIsoObjects";
@@ -19,7 +21,8 @@ export default function Pier() {
       <span className="pier-art-wrap" aria-hidden="true">
         <img
           className="pier-field-art"
-          src={pierFieldUrl}
+          data-field-boot-art=""
+          src={PIER_BOOT_URL}
           alt=""
           draggable={false}
           aria-hidden="true"

@@ -45,7 +45,7 @@ import { computeMetelkaFinishPendingAward } from "./economy-v2-excess-metelka-pe
 import { buildV3EffectiveCapacityBreakdown } from "./economy-v3-effective-capacity";
 import { secondsPerGameSecondForCapital } from "./economy-v3-roots";
 
-const REF_CAPITAL = 100_000;
+const REF_CAPITAL = 10_000;
 
 function naturalElapsedMs(ledger: number, capital = REF_CAPITAL): number {
   return debugMetelkaElapsedMsForLedger(ledger, capital);
@@ -298,7 +298,7 @@ describe("debugMutateEconomyV2Excess", () => {
     expect(capacity).toBe(21);
     expect(r.excessSeconds).toBe(5);
     expect(r.excess.excessPresetSeconds).toBe(deriveExcessPresetSeconds(5));
-    // K=100000 → 720s/game-sec → Add 5 = 1 hour financial elapsed.
+    // Reference capital 10 000 ₽ → 720s/game-sec → Add 5 = 1 hour financial elapsed.
     expect(r.excessElapsedMs).toBe(naturalElapsedMs(5));
     expect(r.excessElapsedMs).toBe(3_600_000);
     expect(r.capacitySeconds).toBe(capacity);

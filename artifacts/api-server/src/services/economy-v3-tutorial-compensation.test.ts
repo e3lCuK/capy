@@ -1,57 +1,22 @@
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import {
-  computeTutorialCompensation,
-  TUTORIAL_COMPENSATION_ELAPSED_MAX_MS,
-  TUTORIAL_COMPENSATION_FALLBACK_RUB,
-} from "./economy-v3-tutorial-compensation";
-import {
-  V2_BASE_APR,
-  V2_SECONDS_PER_YEAR,
-  roundMoneyToKopecks,
-} from "./economy-v2-care-income";
 
-describe("computeTutorialCompensation", () => {
-  const NOW = 1_700_000_000_000;
+const here = dirname(fileURLToPath(import.meta.url));
 
-  it("awards capital × 12% × elapsed/year (kopecks)", () => {
-    const startedAtMs = NOW - 10 * 60 * 1000; // 10 minutes
-    const endedAtMs = NOW;
-    const capital = 100_000;
-    const r = computeTutorialCompensation({
-      capital,
-      startedAtMs,
-      endedAtMs,
-      nowMs: NOW,
-    });
-    const expected = roundMoneyToKopecks(
-      capital * V2_BASE_APR * ((10 * 60) / V2_SECONDS_PER_YEAR),
+describe("old tutorial compensation is not wired into the server", () => {
+  it("game routes do not award idle APR or rewrite income history", () => {
+    const gameSrc = readFileSync(join(here, "../routes/game.ts"), "utf8");
+    const tutorialSrc = readFileSync(
+      join(here, "../routes/game-v3-tutorial.ts"),
+      "utf8",
     );
-    expect(r.usedFallback).toBe(false);
-    expect(r.amountRub).toBe(expected);
-    expect(r.growthMm).toBe(1);
-    expect(r.elapsedMs).toBe(10 * 60 * 1000);
-  });
-
-  it("falls back to +1₽ when timestamps missing", () => {
-    const r = computeTutorialCompensation({
-      capital: 100_000,
-      startedAtMs: null,
-      endedAtMs: null,
-      nowMs: NOW,
-    });
-    expect(r.usedFallback).toBe(true);
-    expect(r.amountRub).toBe(TUTORIAL_COMPENSATION_FALLBACK_RUB);
-    expect(r.growthMm).toBe(1);
-  });
-
-  it("clamps elapsed to max window", () => {
-    const r = computeTutorialCompensation({
-      capital: 100_000,
-      startedAtMs: NOW - TUTORIAL_COMPENSATION_ELAPSED_MAX_MS * 3,
-      endedAtMs: NOW,
-      nowMs: NOW,
-    });
-    expect(r.elapsedMs).toBe(TUTORIAL_COMPENSATION_ELAPSED_MAX_MS);
-    expect(r.usedFallback).toBe(false);
+    expect(gameSrc).not.toContain("computeTutorialCompensation");
+    expect(gameSrc).not.toContain("economy-v3-tutorial-compensation");
+    expect(tutorialSrc).not.toContain("computeTutorialCompensation");
+    expect(gameSrc).not.toContain("DELETE FROM income_history");
+    expect(tutorialSrc).not.toContain("DELETE FROM income_history");
+    expect(tutorialSrc).toContain("completeV3FarmTutorial");
   });
 });

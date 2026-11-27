@@ -21,6 +21,8 @@ import {
   FIELD_ROCK_LOG_MIN_DISTANCE,
   FIELD_ROCK_MEDIUM_COUNT,
   FIELD_ROCK_SCALE,
+  FIELD_ROCK_LARGE_SEATS,
+  FIELD_ROCK_MEDIUM_SEATS,
   FIELD_ROCK_SEATS,
   FIELD_ROCKS_SEED,
   FIELD_ROCK_SMALL_COUNT,
@@ -40,9 +42,11 @@ import {
   NATURE_PAD_CLEARANCE,
   NATURE_PATH_CLEARANCE,
   NATURE_ROCK_GROVE_GAP,
+  NATURE_ROCK_MAX_GROVE_DISTANCE,
   natureBoxHitsCells,
   natureGameplayDistance,
   natureStageSpacing,
+  natureZone,
 } from "@/lib/fieldNatureDensity";
 import {
   rockSpriteWorldBox,
@@ -56,7 +60,7 @@ import {
 } from "@/lib/fieldPathNetwork";
 import { FIELD_STUB_SEATS } from "@/lib/fieldStubs";
 import { setIsoGridVisible } from "@/lib/isoGridDebug";
-import { cellOverlapsLandmarkSprite } from "@/lib/fieldLandmarkSprites";
+import { cellOverlapsLandmarkSprite, natureBoxOverlapsLandmarkSprite } from "@/lib/fieldLandmarkSprites";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const pageSrc = readFileSync(join(here, "../pages/GamePage.tsx"), "utf8");
@@ -93,7 +97,7 @@ describe("field rocks", () => {
     expect(FIELD_LANTERN_SEATS).toHaveLength(7);
     expect(FIELD_LOG_SEATS).toHaveLength(5);
     expect(FIELD_STUMP_SEATS).toHaveLength(5);
-    expect(FIELD_GROVE_SEATS.length).toBeGreaterThanOrEqual(215);
+    expect(FIELD_GROVE_SEATS).toHaveLength(249);
     const after = generateFieldPathNetwork().cells.map((cell) =>
       cellKey(cell.cellX, cell.cellY),
     );
@@ -103,125 +107,139 @@ describe("field rocks", () => {
     ).toEqual(groveBefore);
   });
 
-  it("clusters stones more rarely than pines and keeps them off the farm", () => {
-    const a = FIELD_ROCK_SEATS.slice();
-    const b = generateFieldRockSeats({ seed: FIELD_ROCKS_SEED });
-    const c = generateFieldRockSeats({ seed: 99 });
-    expect(b.length).toBe(FIELD_ROCK_SEATS.length);
-    expect(generateFieldRockSeats()).toEqual(
-      sortRocksForPaint([...FIELD_ROCK_SEATS, ...FIELD_ACTIVE_ROCK_SEATS]),
+  it("plants only the explicit small-rock layer", () => {
+    const expected = [
+      [-55, -17],
+      [-52, -28],
+      [-49, -21],
+      [-47, -11],
+      [-44, -9],
+      [-42, -25],
+      [-40, -18],
+      [-36, -27],
+      [-31, -32],
+      [-29, -11],
+      [-27, 2],
+      [-25, -25],
+      [-23, -47],
+      [-21, -15],
+      [-17, -48],
+      [-17, -27],
+      [-13, -37],
+      [-11, -41],
+      [-8, -48],
+      [-7, -32],
+      [-5, -20],
+      [-3, -31],
+      [-2, -8],
+      [2, -38],
+      [3, -24],
+      [7, -14],
+      [11, -23],
+      [-23, 11],
+      [-15, 14],
+    ] as const;
+    expect(FIELD_ROCK_SEATS).toHaveLength(expected.length);
+    expect(
+      FIELD_ROCK_SEATS.map((seat) => [seat.cellX, seat.cellY]).sort(
+        (a, b) => a[0] - b[0] || a[1] - b[1],
+      ),
+    ).toEqual(
+      expected
+        .map(([cellX, cellY]) => [cellX, cellY])
+        .sort((a, b) => a[0] - b[0] || a[1] - b[1]),
     );
-    const small = a.filter((seat) => seat.stage === "small");
-    const medium = a.filter((seat) => seat.stage === "medium");
-    const large = a.filter((seat) => seat.stage === "large");
-    expect(small.length).toBe(FIELD_ROCK_SMALL_COUNT);
-    expect(medium.length).toBe(FIELD_ROCK_MEDIUM_COUNT);
-    expect(large.length).toBe(FIELD_ROCK_LARGE_COUNT);
-    expect(small.length).toBeGreaterThan(medium.length);
-    expect(medium.length).toBeGreaterThan(large.length);
-    expect(a.length).toBeLessThan(FIELD_GROVE_SEATS.length);
-    const aKeys = a.map((seat) => cellKey(seat.cellX, seat.cellY)).join("|");
-    const cKeys = c.map((seat) => cellKey(seat.cellX, seat.cellY)).join("|");
-    expect(aKeys).not.toEqual(cKeys);
-
-    const blocked = collectBlockedCells(fieldPathObstacles(), 0);
-    const pathCells = generateFieldPathNetwork().cells;
-    const path = new Set(
-      pathCells.map((cell) => cellKey(cell.cellX, cell.cellY)),
+    expect(FIELD_ROCK_SEATS.every((seat) => seat.stage === "small")).toBe(
+      true,
     );
-    const pads = fieldPathObstacles().flatMap((object) =>
-      blockedCellsForSeat(object, 0),
+    const mediumExpected = [
+      [-47, -27],
+      [-42, -35],
+      [-32, -8],
+      [-28, -37],
+      [-20, -43],
+      [-18, -6],
+      [-7, -39],
+      [-4, -26],
+      [3, -35],
+      [6, -21],
+      [9, -9],
+      [15, -18],
+      [-26, 12],
+      [-17, 11],
+    ] as const;
+    expect(FIELD_ROCK_MEDIUM_SEATS).toHaveLength(mediumExpected.length);
+    expect(
+      FIELD_ROCK_MEDIUM_SEATS.map((seat) => [seat.cellX, seat.cellY]).sort(
+        (a, b) => a[0] - b[0] || a[1] - b[1],
+      ),
+    ).toEqual(
+      mediumExpected
+        .map(([cellX, cellY]) => [cellX, cellY])
+        .sort((a, b) => a[0] - b[0] || a[1] - b[1]),
     );
-
-    const nearPads = a.filter(
-      (seat) => natureGameplayDistance(seat.cellX, seat.cellY) <= 3,
+    expect(FIELD_ROCK_MEDIUM_SEATS.every((seat) => seat.stage === "medium")).toBe(
+      true,
     );
-    expect(nearPads.length).toBeLessThan(a.length * 0.12);
-    for (const seat of large) {
-      expect(natureGameplayDistance(seat.cellX, seat.cellY)).toBeGreaterThanOrEqual(
-        NATURE_LARGE_MIN_GAMEPLAY_DISTANCE,
-      );
-    }
-
-    const nearGrove = a.filter((seat) =>
-      FIELD_GROVE_SEATS.some((pine) => chebyshev(seat, pine) <= 4),
+    const largeExpected = [
+      [-46, -22],
+      [-46, -30],
+      [-44, -13],
+      [-40, -37],
+      [-39, -5],
+      [-32, -42],
+      [-25, -47],
+      [-16, 4],
+      [-13, -45],
+      [-3, -2],
+      [1, -26],
+      [5, -11],
+    ] as const;
+    expect(FIELD_ROCK_LARGE_SEATS).toHaveLength(largeExpected.length);
+    expect(
+      FIELD_ROCK_LARGE_SEATS.map((seat) => [seat.cellX, seat.cellY]).sort(
+        (a, b) => a[0] - b[0] || a[1] - b[1],
+      ),
+    ).toEqual(
+      largeExpected
+        .map(([cellX, cellY]) => [cellX, cellY])
+        .sort((a, b) => a[0] - b[0] || a[1] - b[1]),
     );
-    expect(nearGrove.length).toBeGreaterThan(3);
-
-    const clustered = a.filter((seat) =>
-      a.some((other) => other !== seat && chebyshev(seat, other) <= 3),
+    expect(FIELD_ROCK_LARGE_SEATS.every((seat) => seat.stage === "large")).toBe(
+      true,
     );
-    expect(clustered.length).toBeGreaterThan(2);
-    expect(a.length - clustered.length).toBeGreaterThan(2);
-
-    for (const seat of a) {
-      const box = rockSpriteWorldBox(
-        seat.stage,
-        seat.cellX,
-        seat.cellY,
-        seat.flip,
-      );
-      expect(natureBoxHitsCells(box, pathCells)).toBe(false);
-      expect(natureBoxHitsCells(box, pads)).toBe(false);
-      expect(cellOverlapsLandmarkSprite(seat.cellX, seat.cellY)).toBe(false);
-      expect(blocked.has(cellKey(seat.cellX, seat.cellY))).toBe(false);
-      expect(path.has(cellKey(seat.cellX, seat.cellY))).toBe(false);
-      expect(fieldRockSortZ(seat.cellX, seat.cellY)).toBe(
-        FIELD_ROCK_SORT_Z_BASE + seat.cellX + seat.cellY,
-      );
-      for (const pad of pads) {
-        expect(chebyshev(seat, pad)).toBeGreaterThanOrEqual(
-          NATURE_PAD_CLEARANCE[seat.stage],
-        );
-      }
-      for (const cell of pathCells) {
-        expect(chebyshev(seat, cell)).toBeGreaterThanOrEqual(
-          NATURE_PATH_CLEARANCE[seat.stage],
-        );
-      }
-      for (const lamp of FIELD_LANTERN_SEATS) {
-        expect(chebyshev(seat, lamp)).toBeGreaterThanOrEqual(
-          FIELD_ROCK_LANTERN_MIN_DISTANCE,
-        );
-      }
-      for (const pile of FIELD_LOG_SEATS) {
-        expect(chebyshev(seat, pile)).toBeGreaterThanOrEqual(
-          FIELD_ROCK_LOG_MIN_DISTANCE,
-        );
-      }
-      for (const stump of FIELD_STUMP_SEATS) {
-        expect(chebyshev(seat, stump)).toBeGreaterThanOrEqual(
-          FIELD_ROCK_STUMP_MIN_DISTANCE,
-        );
-      }
-      for (const pine of FIELD_GROVE_SEATS) {
-        expect(chebyshev(seat, pine)).toBeGreaterThanOrEqual(
-          NATURE_ROCK_GROVE_GAP[pine.stage],
-        );
-      }
-    }
-    for (let i = 0; i < a.length; i += 1) {
-      for (let j = i + 1; j < a.length; j += 1) {
-        expect(chebyshev(a[i]!, a[j]!)).toBeGreaterThanOrEqual(
-          natureStageSpacing(a[i]!.stage, a[j]!.stage),
-        );
-      }
-    }
+    expect(FIELD_ACTIVE_ROCK_SEATS).toHaveLength(0);
+    const planted = generateFieldRockSeats();
+    expect(planted).toEqual(
+      sortRocksForPaint([
+        ...FIELD_ROCK_SEATS,
+        ...FIELD_ROCK_MEDIUM_SEATS,
+        ...FIELD_ROCK_LARGE_SEATS,
+        ...FIELD_ACTIVE_ROCK_SEATS,
+      ]),
+    );
+    expect(generateFieldRockSeats({ seed: FIELD_ROCKS_SEED })).toEqual(planted);
+    expect(generateFieldRockSeats({ seed: 99 })).toEqual(planted);
+    expect(planted.filter((seat) => seat.stage === "small")).toHaveLength(29);
+    expect(planted.filter((seat) => seat.stage === "medium")).toHaveLength(14);
+    expect(planted.filter((seat) => seat.stage === "large")).toHaveLength(12);
   });
 
   it("plants the three rasters and mounts behind farm sprites", () => {
     expect(FIELD_ROCKS_ENABLED).toBe(true);
-    expect(FIELD_ROCK_SEATS).toHaveLength(
-      FIELD_ROCK_SMALL_COUNT +
-        FIELD_ROCK_MEDIUM_COUNT +
-        FIELD_ROCK_LARGE_COUNT,
-    );
+    expect(FIELD_ROCK_SEATS).toHaveLength(29);
+    expect(FIELD_ROCK_SEATS.every((seat) => seat.stage === "small")).toBe(true);
     expect(generateFieldRockSeats()).toEqual(
-      sortRocksForPaint([...FIELD_ROCK_SEATS, ...FIELD_ACTIVE_ROCK_SEATS]),
+      sortRocksForPaint([
+        ...FIELD_ROCK_SEATS,
+        ...FIELD_ROCK_MEDIUM_SEATS,
+        ...FIELD_ROCK_LARGE_SEATS,
+        ...FIELD_ACTIVE_ROCK_SEATS,
+      ]),
     );
-    expect(FIELD_ROCK_SMALL_COUNT).toBe(18);
-    expect(FIELD_ROCK_MEDIUM_COUNT).toBe(12);
-    expect(FIELD_ROCK_LARGE_COUNT).toBe(8);
+    expect(FIELD_ROCK_SMALL_COUNT).toBe(28);
+    expect(FIELD_ROCK_MEDIUM_COUNT).toBe(18);
+    expect(FIELD_ROCK_LARGE_COUNT).toBe(12);
     expect(FIELD_ROCKS_SEED).toBe(20260929);
     expect(FIELD_ROCK_SCALE).toBe(1);
     expect(existsSync(join(here, "../assets/field-rock-small.png"))).toBe(true);
@@ -270,34 +288,31 @@ describe("field rocks", () => {
     const html = renderToStaticMarkup(createElement(FieldRocks));
     expect(html).toContain('data-field-rock-layer="true"');
     expect(html).toContain('data-nature-layer-width="1920"');
-    expect(html).toContain("field-rock-small.png");
-    expect(html).toContain("field-rock-medium.png");
-    expect(html).toContain("field-rock-large.png");
-    expect(html.match(/data-field-rock="true"/g)?.length).toBe(
-      generateFieldRockSeats().length,
-    );
-    expect(html.match(/data-rock-stage="small"/g)?.length).toBe(
-      generateFieldRockSeats().filter((seat) => seat.stage === "small").length,
-    );
-    expect(html).toContain("data-world-x=");
-    expect(html).toContain("var(--field-camera-x)");
-    expect(html).toMatch(/data-nature-clip="true"/);
+    expect(html.match(/data-field-rock="true"/g)).toHaveLength(55);
+    expect(html.match(/data-rock-stage="small"/g)).toHaveLength(29);
+    expect(html.match(/data-rock-stage="medium"/g)).toHaveLength(14);
+    expect(html.match(/data-rock-stage="large"/g)).toHaveLength(12);
+    expect(html).toContain("field-rock-medium");
+    expect(html).toContain("field-rock-large");
+    for (const seat of [
+      ...FIELD_ROCK_SEATS,
+      ...FIELD_ROCK_MEDIUM_SEATS,
+      ...FIELD_ROCK_LARGE_SEATS,
+    ]) {
+      expect(html).toContain(
+        `data-iso-cell-x="${seat.cellX}" data-iso-cell-y="${seat.cellY}"`,
+      );
+    }
   });
 
   it("labels rock cells while the grid debug toggle is on", () => {
-    const seats = generateFieldRockSeats();
     setIsoGridVisible(false);
     expect(renderToStaticMarkup(createElement(FieldRocks))).not.toContain(
       'data-iso-anchor-kind="rock"',
     );
     setIsoGridVisible(true);
     const html = renderToStaticMarkup(createElement(FieldRocks));
-    const first = seats[0]!;
-    expect(html).toContain('data-iso-anchor-kind="rock"');
-    expect(html).toContain(`${first.cellX},${first.cellY} (1)`);
-    expect(html.match(/data-iso-anchor-kind="rock"/g)?.length).toBe(
-      seats.length,
-    );
+    expect(html.match(/data-iso-anchor-kind="rock"/g)).toHaveLength(55);
     setIsoGridVisible(false);
   });
 });

@@ -3,7 +3,6 @@
  * Button fill uses the same percent (activityResultFillPercent).
  */
 
-import { buildFertilizerPresetForDuration } from "./gamePresets/fertilizerPresets";
 import type { WaterPreset } from "./gamePresets/waterPresets";
 
 /** Care activity presets are whole seconds 5…25. */
@@ -72,11 +71,26 @@ export function waterCatchableDropsForPreset(preset: WaterPreset): number {
 }
 
 /**
- * Match-3 100% bar for this Care duration — same 5…25 table as
- * `FERTILIZER_PRESETS[].maxRows` (12 rows at 15 s, scaled).
+ * Warehouse 100% bar. 14 groups at 25 s, scaled for every whole second 5…25.
+ * Extra groups stay on the board and do not raise Skill above 100.
  */
+export function targetGearGroupsForDuration(durationSec: number): number {
+  const t = Math.max(0, Math.floor(Number(durationSec) || 0));
+  return Math.max(1, Math.round((14 * t) / 25));
+}
+
+/**
+ * Apple-tree 100% bar. 16 caught suns at 25 s, scaled for every whole second 5…25.
+ * Suns that appear beyond the bar do not raise Skill above 100.
+ */
+export function targetSunsForDuration(durationSec: number): number {
+  const t = Math.max(0, Math.floor(Number(durationSec) || 0));
+  return Math.max(1, Math.round((16 * t) / 25));
+}
+
+/** Match-3 100% bar for this Care duration. */
 export function fertilizerMaxMatchesForDuration(durationSec: number): number {
-  return Math.max(1, buildFertilizerPresetForDuration(durationSec).maxRows);
+  return targetGearGroupsForDuration(durationSec);
 }
 
 export function minigameResultLabel(

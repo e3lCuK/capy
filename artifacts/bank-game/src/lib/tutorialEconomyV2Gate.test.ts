@@ -124,13 +124,13 @@ describe("RootEnergyLayer Tutorial source contracts", () => {
     );
   });
 
-  it("after Tutorial finish: awaits tutorialComplete + fresh getState (no F5)", () => {
-    expect(pageSrc).toContain("await api.tutorialComplete({");
-    expect(pageSrc).toContain("compensationStartedAt");
-    expect(pageSrc).toContain("resolveTutorialGenerationAnchorAt");
+  it("after Tutorial finish: v3 complete, never the old capital rewrite", () => {
+    expect(pageSrc).toContain("await api.completeV3FarmTutorial()");
+    expect(pageSrc).not.toContain("await api.tutorialComplete(");
+    expect(pageSrc).not.toContain("compensationStartedAt");
+    expect(pageSrc).not.toContain("resolveTutorialGenerationAnchorAt");
     expect(pageSrc).toContain("await api.getState()");
-    expect(pageSrc).toContain("tutorialDone: true");
-    expect(pageSrc).toContain("v2Roots: normalizeV2Roots(data.game.v2Roots)");
+    expect(pageSrc).toContain("setTutorialDone(true)");
   });
 
   it("passes tutorialDone into RootEnergyLayer", () => {

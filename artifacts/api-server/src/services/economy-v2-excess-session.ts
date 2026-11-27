@@ -15,6 +15,7 @@ import {
   computeExcessSessionSnapshot,
   emptyExcessResult,
   isExcessAvailable,
+  minExcessSecondsForPreset,
   normalizeExcessSeconds,
   readExcessSessionFromRow,
   V2_EXCESS_SESSION_VERSION,
@@ -29,6 +30,7 @@ import {
 } from "./economy-v2-excess-income";
 import { createExcessWebLayoutSeed } from "./economy-v2-excess-webs";
 import {
+  isEconomyV2TutorialActive,
   loadCapitalForUser,
   settleEconomyV2EnergyInTransaction,
   type EconomyV2DbClient,
@@ -166,6 +168,142 @@ async function lockExcessSessionRow(
   }
 
   return gameRow.rows[0] as ExcessSessionLockRow;
+}
+
+/**
+ * Tutorial speech 5. Opens a 25s Metelka attempt without writing the excess
+ * ledger and without touching water, sun, or fertilizer cells.
+ * Finish pays the tutorial ruble even if the player closes early.
+ */
+export async function startTutorialDvorishcheMetelka(
+  userId: string | number,
+  nowMs: number = Date.now(),
+): Promise<EconomyV2ExcessStartResult> {
+  return withExcessSessionTransaction(async (client) => {
+    const row = await lockExcessSessionRow(client, userId);
+    if (!isEconomyV2TutorialActive(row.tutorial_done)) {
+      throw new EconomyV2ExcessSessionError(
+        409,
+        "tutorial_done",
+        "Tutorial already completed",
+      );
+    }
+    if (asBool(row.v2_excess_session_active)) {
+      throw new EconomyV2ExcessSessionError(
+        409,
+        "excess_session_already_active",
+        "An excess Metelka session is already active",
+      );
+    }
+    if (row.v2_excess_session_finished_at != null) {
+      throw new EconomyV2ExcessSessionError(
+        409,
+        "excess_session_result_pending",
+        "Could not clear previous Metelka result",
+      );
+    }
+
+    const snap = computeExcessSessionSnapshot(minExcessSecondsForPreset(25));
+    const layoutSeed = createExcessWebLayoutSeed();
+    const updated = await client.query(
+      `UPDATE game_state
+       SET v2_excess_session_active = TRUE,
+           v2_excess_session_version = $2,
+           v2_excess_session_started_at = $3,
+           v2_excess_session_source_seconds = $4,
+           v2_excess_session_source_elapsed_ms = $5,
+           v2_excess_session_capital = $6,
+           v2_excess_session_base_income = $7,
+           v2_excess_session_base_web_cleared = FALSE,
+           v2_excess_session_base_web_collection_mode = NULL,
+           v2_excess_session_base_income_applied = FALSE,
+           v2_excess_session_preset_seconds = $8,
+           v2_excess_session_rate = $9,
+           v2_excess_session_web_count = $10,
+           v2_excess_session_layout_seed = $11,
+           v2_excess_session_cleared_web_ids = '{}',
+           v2_excess_session_finished_at = NULL,
+           v2_excess_session_finish_reason = NULL,
+           v2_excess_session_final_cleared_count = NULL,
+           v2_excess_session_final_web_count = NULL,
+           v2_excess_session_skill = NULL,
+           v2_excess_session_xp_max = NULL,
+           v2_excess_session_xp_raw = 0,
+           v2_excess_session_xp_awarded = 0,
+           v2_excess_session_xp_applied = FALSE,
+           v2_excess_session_gross_income = NULL,
+           v2_excess_session_payment_factor = NULL,
+           v2_excess_session_paid_income = NULL,
+           v2_excess_session_income_applied = FALSE,
+           v2_excess_session_bonus_raw_unlocked = 0,
+           updated_at = NOW()
+       WHERE user_id = $1
+         AND v2_excess_session_active = FALSE
+         AND v2_excess_session_finished_at IS NULL
+       RETURNING v2_excess_seconds,
+                 v2_excess_elapsed_ms,
+                 v2_excess_base_income,
+                 v2_excess_session_active,
+                 v2_excess_session_version,
+                 v2_excess_session_started_at,
+                 v2_excess_session_source_seconds,
+                 v2_excess_session_source_elapsed_ms,
+                 v2_excess_session_capital,
+                 v2_excess_session_base_income,
+                 v2_excess_session_base_web_cleared,
+                 v2_excess_session_base_web_collection_mode,
+                 v2_excess_session_base_income_applied,
+                 v2_excess_session_preset_seconds,
+                 v2_excess_session_rate,
+                 v2_excess_session_web_count,
+                 v2_excess_session_layout_seed,
+                 v2_excess_session_cleared_web_ids,
+                 v2_excess_session_finished_at,
+                 v2_excess_session_finish_reason,
+                 v2_excess_session_final_cleared_count,
+                 v2_excess_session_final_web_count,
+                 v2_excess_session_skill,
+                 v2_excess_session_gross_income,
+                 v2_excess_session_payment_factor,
+                 v2_excess_session_paid_income,
+                 v2_excess_session_income_applied,
+                 v2_excess_session_xp_awarded,
+                 v2_excess_session_xp_raw,
+                 v2_excess_session_bonus_raw_unlocked`,
+      [
+        String(userId),
+        V2_EXCESS_SESSION_VERSION,
+        nowMs,
+        0,
+        0,
+        0,
+        0,
+        snap.presetSeconds,
+        snap.rate,
+        snap.webCount,
+        layoutSeed,
+      ],
+    );
+    if (updated.rows.length === 0) {
+      throw new EconomyV2ExcessSessionError(
+        409,
+        "excess_session_already_active",
+        "An excess Metelka session is already active",
+      );
+    }
+    const outRow = updated.rows[0] as ExcessSessionLockRow;
+    const session = readExcessSessionFromRow(outRow);
+    const excessSeconds = normalizeExcessSeconds(outRow.v2_excess_seconds);
+    const excessElapsedMs = normalizeExcessElapsedMs(outRow.v2_excess_elapsed_ms);
+    const excess = buildEconomyV2ExcessPublicState(
+      excessSeconds,
+      session,
+      emptyExcessResult(),
+      excessElapsedMs,
+      outRow.v2_excess_base_income,
+    );
+    return { excessSeconds, excess, session };
+  });
 }
 
 /**
@@ -354,6 +492,42 @@ export async function startEconomyV2ExcessSession(
       outRow.v2_excess_base_income,
     );
 
+    return { excessSeconds, excess, session };
+  });
+}
+
+/**
+ * Tutorial only. Drop the active yard attempt without a payout, without
+ * deducting excess, and without marking the Metelka cycle complete.
+ * The same clear used when a result is acknowledged.
+ */
+export async function cancelTutorialDvorishcheMetelka(
+  userId: string | number,
+): Promise<EconomyV2ExcessStartResult> {
+  return withExcessSessionTransaction(async (client) => {
+    const row = await lockExcessSessionRow(client, userId);
+    if (!isEconomyV2TutorialActive(row.tutorial_done)) {
+      throw new EconomyV2ExcessSessionError(
+        409,
+        "tutorial_done",
+        "Tutorial already completed",
+      );
+    }
+    if (asBool(row.v2_excess_session_active)) {
+      const { sql } = clearExcessSessionSqlParams();
+      await client.query(sql, [String(userId)]);
+    }
+    const latest = await lockExcessSessionRow(client, userId);
+    const session = readExcessSessionFromRow(latest);
+    const excessSeconds = normalizeExcessSeconds(latest.v2_excess_seconds);
+    const excessElapsedMs = normalizeExcessElapsedMs(latest.v2_excess_elapsed_ms);
+    const excess = buildEconomyV2ExcessPublicState(
+      excessSeconds,
+      session,
+      emptyExcessResult(),
+      excessElapsedMs,
+      latest.v2_excess_base_income,
+    );
     return { excessSeconds, excess, session };
   });
 }

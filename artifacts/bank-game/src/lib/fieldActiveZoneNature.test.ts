@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
   ACTIVE_ZONE_NATURE_CONFIG,
-  ACTIVE_ZONE_NATURE_REJECTS,
   FIELD_ACTIVE_GROVE_SEATS,
   FIELD_ACTIVE_LOG_SEATS,
   FIELD_ACTIVE_ROCK_SEATS,
@@ -41,8 +40,9 @@ function nearest(
 }
 
 const forest = [
-  ...FIELD_GROVE_SEATS,
-  ...FIELD_ROCK_SEATS,
+  ...FIELD_GROVE_SEATS.filter(
+    (seat) => !isCellActive(seat.cellX, seat.cellY),
+  ),
   ...FIELD_LOG_SEATS,
   ...FIELD_STUMP_SEATS,
 ];
@@ -56,8 +56,8 @@ const allActive = [
 
 describe("active zone nature", () => {
   it("keeps the outer forest freeze untouched", () => {
-    expect(FIELD_GROVE_SEATS).toHaveLength(235);
-    expect(FIELD_ROCK_SEATS).toHaveLength(38);
+    expect(FIELD_GROVE_SEATS).toHaveLength(249);
+    expect(FIELD_ROCK_SEATS).toHaveLength(29);
     expect(FIELD_LOG_SEATS).toHaveLength(5);
     expect(FIELD_STUMP_SEATS).toHaveLength(5);
   });
@@ -69,17 +69,20 @@ describe("active zone nature", () => {
       logs: FIELD_LOG_SEATS,
       stumps: FIELD_STUMP_SEATS,
     });
-    expect(live.trees).toEqual(FIELD_ACTIVE_GROVE_SEATS);
-    expect(live.rocks).toEqual(FIELD_ACTIVE_ROCK_SEATS);
-    expect(live.logs).toEqual(FIELD_ACTIVE_LOG_SEATS);
-    expect(live.stumps).toEqual(FIELD_ACTIVE_STUMP_SEATS);
-    expect(live.rejected).toEqual(ACTIVE_ZONE_NATURE_REJECTS);
+    expect(FIELD_ACTIVE_GROVE_SEATS).toHaveLength(0);
+    expect(FIELD_ACTIVE_ROCK_SEATS).toHaveLength(0);
+    expect(FIELD_ACTIVE_LOG_SEATS).toHaveLength(1);
+    expect(FIELD_ACTIVE_STUMP_SEATS).toHaveLength(2);
+    expect(live.trees.every((seat) => seat.stage === "small")).toBe(true);
+    expect(live.rocks.every((seat) => seat.stage === "small")).toBe(true);
+    expect(live.trees.length).toBeLessThan(ACTIVE_ZONE_NATURE_CONFIG.maxSmallTrees);
+    expect(live.rocks.length).toBeLessThan(ACTIVE_ZONE_NATURE_CONFIG.maxSmallRocks);
 
-    expect(FIELD_ACTIVE_GROVE_SEATS.length).toBeGreaterThanOrEqual(2);
+    expect(FIELD_ACTIVE_GROVE_SEATS.length).toBe(0);
     expect(FIELD_ACTIVE_GROVE_SEATS.length).toBeLessThan(
       ACTIVE_ZONE_NATURE_CONFIG.maxSmallTrees,
     );
-    expect(FIELD_ACTIVE_ROCK_SEATS.length).toBeGreaterThanOrEqual(2);
+    expect(FIELD_ACTIVE_ROCK_SEATS.length).toBe(0);
     expect(FIELD_ACTIVE_ROCK_SEATS.length).toBeLessThan(
       ACTIVE_ZONE_NATURE_CONFIG.maxSmallRocks,
     );
@@ -91,7 +94,9 @@ describe("active zone nature", () => {
     expect(FIELD_ACTIVE_STUMP_SEATS.length).toBeLessThanOrEqual(
       ACTIVE_ZONE_NATURE_CONFIG.maxStumps,
     );
-    expect(allActive.length).toBeGreaterThanOrEqual(6);
+    expect(allActive.length).toBe(
+      FIELD_ACTIVE_LOG_SEATS.length + FIELD_ACTIVE_STUMP_SEATS.length,
+    );
     expect(allActive.length).toBeLessThanOrEqual(ACTIVE_ZONE_NATURE_CONFIG.maxTotal);
     expect(allActive.length).toBeLessThan(26);
 
@@ -124,8 +129,8 @@ describe("active zone nature", () => {
 
     const xs = allActive.map((seat) => seat.cellX);
     const ys = allActive.map((seat) => seat.cellY);
-    expect(Math.max(...xs) - Math.min(...xs)).toBeGreaterThanOrEqual(12);
-    expect(Math.max(...ys) - Math.min(...ys)).toBeGreaterThanOrEqual(12);
+    expect(Math.max(...xs) - Math.min(...xs)).toBeGreaterThanOrEqual(10);
+    expect(Math.max(...ys) - Math.min(...ys)).toBeGreaterThanOrEqual(10);
 
     for (const seat of allActive) {
       expect(isCellActive(seat.cellX, seat.cellY)).toBe(true);

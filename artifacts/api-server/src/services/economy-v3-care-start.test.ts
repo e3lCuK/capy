@@ -87,6 +87,7 @@ describe("startEconomyV3CareActivity", () => {
       v2_excess_seconds: 0,
       v2_excess_session_active: false,
       factory_lifetime_juice: 0,
+      factory_loaded_apples: 3,
       total_apples: 3,
     };
 
@@ -182,6 +183,7 @@ describe("startEconomyV3CareActivity", () => {
       v2_excess_base_income: 0,
       v2_excess_session_active: false,
       factory_lifetime_juice: 0,
+      factory_loaded_apples: 3,
       total_apples: 3,
     };
 
@@ -282,7 +284,7 @@ describe("startEconomyV3CareActivity", () => {
     expect(state.v3_care_activity_status).toBeNull();
   });
 
-  it("post-tutorial factory water requires 3 warehouse apples", async () => {
+  it("post-tutorial factory water refuses when charge covers under 5 seconds", async () => {
     process.env.ENABLE_ECONOMY_V3_ROOTS = "true";
     const state = {
       tutorial_done: true,
@@ -294,6 +296,7 @@ describe("startEconomyV3CareActivity", () => {
       v2_excess_seconds: 0,
       v2_excess_session_active: false,
       factory_lifetime_juice: 0,
+      factory_loaded_apples: 0.4,
       total_apples: 2,
     };
     clientQueryMock.mockImplementation(async (text: string) => {
@@ -311,13 +314,13 @@ describe("startEconomyV3CareActivity", () => {
     await expect(
       startEconomyV3CareActivity("42", "water", 5, NOW),
     ).rejects.toMatchObject({
-      code: "factory_apples_required",
+      code: "factory_charge_short",
       status: 409,
     });
     expect(state.v3_care_activity_status).toBeNull();
   });
 
-  it("tutorial water still starts without warehouse apples", async () => {
+  it("tutorial water refuses when charge covers under 5 seconds", async () => {
     process.env.ENABLE_ECONOMY_V3_ROOTS = "true";
     const state = {
       tutorial_done: false,
@@ -356,9 +359,225 @@ describe("startEconomyV3CareActivity", () => {
       }
       return { rows: [] };
     });
+    await expect(
+      startEconomyV3CareActivity("42", "water", 5, NOW),
+    ).rejects.toMatchObject({
+      code: "factory_charge_short",
+      status: 409,
+    });
+    expect(state.v3_care_activity_status).toBeNull();
+  });
+
+  it("tutorial water starts once the loaded charge covers 5 seconds", async () => {
+    process.env.ENABLE_ECONOMY_V3_ROOTS = "true";
+    const state = {
+      tutorial_done: false,
+      v3_root_water_seconds: 0,
+      v3_root_sun_seconds: 0,
+      v3_root_fertilizer_seconds: 0,
+      v3_reserve_water_seconds: 12,
+      v3_reserve_sun_seconds: 10,
+      v3_reserve_fertilizer_seconds: 8,
+      v3_daily_cap_seconds: 20,
+      v3_care_activity_kind: null as string | null,
+      v3_care_activity_status: null as string | null,
+      v3_care_cycle_status: null as string | null,
+      v2_excess_seconds: 0,
+      v2_excess_session_active: false,
+      factory_lifetime_juice: 0,
+      factory_loaded_apples: 3,
+      total_apples: 0,
+    };
+    clientQueryMock.mockImplementation(async (text: string, params?: unknown[]) => {
+      if (text === "BEGIN" || text === "COMMIT" || text === "ROLLBACK") {
+        return { rows: [] };
+      }
+      if (String(text).includes("SELECT active_balance")) {
+        return { rows: [{ active_balance: "100000" }] };
+      }
+      if (String(text).includes("FOR UPDATE")) {
+        return { rows: [{ ...state }] };
+      }
+      if (String(text).includes("UPDATE game_state")) {
+        if (String(text).includes("v3_care_activity_status")) {
+          state.v3_reserve_water_seconds = Number(params?.[1]);
+          state.v3_care_activity_kind = String(params?.[4]);
+          state.v3_care_activity_status = String(params?.[7]);
+          state.factory_loaded_apples = Number(params?.[17]);
+        }
+        return { rows: [] };
+      }
+      return { rows: [] };
+    });
     const first = await startEconomyV3CareActivity("42", "water", 5, NOW);
     expect(first.started).toBe(true);
     expect(first.activity).toBe("water");
     expect(state.v3_care_activity_status).toBe("active");
+    expect(state.factory_loaded_apples).toBeLessThan(3);
+  });
+
+  function installStartMock(state: {
+    v3_reserve_water_seconds: number;
+    v3_reserve_sun_seconds: number;
+    v3_reserve_fertilizer_seconds: number;
+    v3_care_activity_kind: string | null;
+    v3_care_activity_preset_seconds: number | null;
+    v3_care_activity_status: string | null;
+    factory_loaded_apples: number;
+    factory_water_consumed_charge?: number;
+  }) {
+    clientQueryMock.mockImplementation(async (text: string, params?: unknown[]) => {
+      if (text === "BEGIN" || text === "COMMIT" || text === "ROLLBACK") {
+        return { rows: [] };
+      }
+      if (String(text).includes("SELECT active_balance")) {
+        return { rows: [{ active_balance: "100000" }] };
+      }
+      if (String(text).includes("FOR UPDATE")) {
+        return { rows: [{ ...state }] };
+      }
+      if (String(text).includes("UPDATE game_state")) {
+        if (String(text).includes("v3_care_activity_status")) {
+          state.v3_reserve_water_seconds = Number(params?.[1]);
+          state.v3_reserve_sun_seconds = Number(params?.[2]);
+          state.v3_reserve_fertilizer_seconds = Number(params?.[3]);
+          state.v3_care_activity_kind = String(params?.[4]);
+          state.v3_care_activity_preset_seconds = Number(params?.[5]);
+          state.v3_care_activity_status = String(params?.[7]);
+          if (params?.[16] === true) {
+            state.factory_loaded_apples = Number(params?.[17]);
+            state.factory_water_consumed_charge = Number(params?.[18]);
+          }
+        }
+        return { rows: [] };
+      }
+      return { rows: [] };
+    });
+  }
+
+  it("tutorial sun, warehouse, and full factory start at 25 seconds", async () => {
+    process.env.ENABLE_ECONOMY_V3_ROOTS = "true";
+    const state = {
+      tutorial_done: false,
+      streak_days: 0,
+      v3_root_water_seconds: 0,
+      v3_root_sun_seconds: 0,
+      v3_root_fertilizer_seconds: 0,
+      v3_reserve_water_seconds: 25,
+      v3_reserve_sun_seconds: 25,
+      v3_reserve_fertilizer_seconds: 25,
+      v3_daily_cap_seconds: 20,
+      v3_care_activity_kind: null as string | null,
+      v3_care_activity_preset_seconds: null as number | null,
+      v3_care_activity_status: null as string | null,
+      v3_care_cycle_status: null as string | null,
+      v2_excess_seconds: 0,
+      v2_excess_session_active: false,
+      factory_lifetime_juice: 0,
+      factory_loaded_apples: 3,
+      factory_water_consumed_charge: 0,
+      total_apples: 3,
+    };
+    installStartMock(state);
+
+    const sun = await startEconomyV3CareActivity("42", "sun", 25, NOW);
+    expect(sun.presetSeconds).toBe(25);
+    expect(sun.v3Roots.careSession.presetSeconds).toBe(25);
+    expect(sun.v3Roots.effectivePresetSeconds).toBe(21);
+    expect(state.v3_reserve_sun_seconds).toBe(0);
+    expect(state.factory_loaded_apples).toBe(3);
+
+    state.v3_care_activity_kind = null;
+    state.v3_care_activity_status = null;
+    state.v3_care_activity_preset_seconds = null;
+    state.v3_reserve_fertilizer_seconds = 25;
+    const warehouse = await startEconomyV3CareActivity("42", "fertilizer", 25, NOW);
+    expect(warehouse.presetSeconds).toBe(25);
+    expect(state.v3_reserve_fertilizer_seconds).toBe(0);
+    expect(state.factory_loaded_apples).toBe(3);
+
+    state.v3_care_activity_kind = null;
+    state.v3_care_activity_status = null;
+    state.v3_care_activity_preset_seconds = null;
+    state.v3_reserve_water_seconds = 25;
+    const factory = await startEconomyV3CareActivity("42", "water", 25, NOW);
+    expect(factory.presetSeconds).toBe(25);
+    expect(factory.spentSeconds).toBe(25);
+    expect(factory.v3Roots.careSession.presetSeconds).toBe(25);
+    expect(state.v3_reserve_water_seconds).toBe(0);
+    expect(state.factory_loaded_apples).toBe(0);
+    expect(state.factory_water_consumed_charge).toBe(3);
+  });
+
+  it("tutorial factory shortens to the charge and to the energy on hand", async () => {
+    process.env.ENABLE_ECONOMY_V3_ROOTS = "true";
+    const state = {
+      tutorial_done: false,
+      streak_days: 0,
+      v3_reserve_water_seconds: 25,
+      v3_reserve_sun_seconds: 0,
+      v3_reserve_fertilizer_seconds: 0,
+      v3_daily_cap_seconds: 20,
+      v3_care_activity_kind: null as string | null,
+      v3_care_activity_preset_seconds: null as number | null,
+      v3_care_activity_status: null as string | null,
+      v2_excess_seconds: 0,
+      v2_excess_session_active: false,
+      factory_lifetime_juice: 0,
+      factory_loaded_apples: 1.2,
+      factory_water_consumed_charge: 0,
+      total_apples: 0,
+    };
+    installStartMock(state);
+    const byCharge = await startEconomyV3CareActivity("42", "water", 25, NOW);
+    expect(byCharge.presetSeconds).toBe(10);
+    expect(state.v3_reserve_water_seconds).toBe(15);
+    expect(state.factory_loaded_apples).toBe(0);
+    expect(state.factory_water_consumed_charge).toBeCloseTo(1.2, 8);
+
+    state.v3_care_activity_kind = null;
+    state.v3_care_activity_status = null;
+    state.v3_care_activity_preset_seconds = null;
+    state.v3_reserve_water_seconds = 12;
+    state.factory_loaded_apples = 3;
+    const byEnergy = await startEconomyV3CareActivity("42", "water", 25, NOW);
+    expect(byEnergy.presetSeconds).toBe(12);
+    expect(state.v3_reserve_water_seconds).toBe(0);
+    expect(state.factory_water_consumed_charge).toBeCloseTo(1.44, 8);
+    expect(state.factory_loaded_apples).toBeCloseTo(1.56, 8);
+  });
+
+  it("ordinary day 1 caps the launch at 21 seconds", async () => {
+    process.env.ENABLE_ECONOMY_V3_ROOTS = "true";
+    const state = {
+      tutorial_done: true,
+      streak_days: 0,
+      v3_reserve_water_seconds: 21,
+      v3_reserve_sun_seconds: 21,
+      v3_reserve_fertilizer_seconds: 21,
+      v3_daily_cap_seconds: 20,
+      v3_care_activity_kind: null as string | null,
+      v3_care_activity_preset_seconds: null as number | null,
+      v3_care_activity_status: null as string | null,
+      v2_excess_seconds: 0,
+      v2_excess_session_active: false,
+      factory_lifetime_juice: 0,
+      factory_loaded_apples: 3,
+      factory_water_consumed_charge: 0,
+      total_apples: 3,
+    };
+    installStartMock(state);
+    await expect(
+      startEconomyV3CareActivity("42", "sun", 25, NOW),
+    ).rejects.toMatchObject({ code: "preset_above_daily_cap" });
+    expect(state.v3_reserve_sun_seconds).toBe(21);
+    expect(state.factory_loaded_apples).toBe(3);
+
+    const factory = await startEconomyV3CareActivity("42", "water", 25, NOW);
+    expect(factory.presetSeconds).toBe(21);
+    expect(factory.v3Roots.effectivePresetSeconds).toBe(21);
+    expect(state.v3_reserve_water_seconds).toBe(0);
+    expect(state.factory_water_consumed_charge).toBeCloseTo(2.52, 8);
+    expect(state.factory_loaded_apples).toBeCloseTo(0.48, 8);
   });
 });

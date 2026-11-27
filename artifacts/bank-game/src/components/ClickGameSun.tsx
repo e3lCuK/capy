@@ -1,8 +1,7 @@
 import { useEffect, useRef, useState } from "react";
-import { Sun } from "lucide-react";
-import GameTimer from "./GameTimer";
-import { V3_ACTIVITY_ACCENT_COLORS } from "@/lib/v3ActivityColors";
-import { minigameResultLabel, minigameSkillPercent } from "@/lib/minigameSkill";
+import { minigameSkillPercent, targetSunsForDuration } from "@/lib/minigameSkill";
+import sunCatchArtUrl from "@/assets/activity-sun-icon.png";
+import sunHourglassArtUrl from "@/assets/activity-sun-hourglass.png";
 
 interface Props {
   onComplete: (skillScore: number, count: number) => void;
@@ -16,71 +15,28 @@ const SUN_R = 26;
 const SUN_VISIBLE_MS = 800;
 const SPAWN_MIN = 400;
 const SPAWN_MAX = 900;
-const W = 296;
-const H = 348;
+const W = 320;
+const H = 320;
 
-const CFG = {
-  bg: "rgba(255,251,235,0.97)",
-  timerBg: "#fef3c7",
-  timerColor: V3_ACTIVITY_ACCENT_COLORS.sun,
-  border: "2px solid #fcd34d",
-  scoreFg: "#92400e",
-  resultColor: "#92400e",
-};
+const SUN_DRAW = 78;
+const SUN_TIMER = "#f2ad07";
+const SUN_TIMER_TRACK = "#f6e4b0";
+const SUN_SHEET = "#f7f1e4";
+const SUN_FIELD = "#efe6d4";
 
 function drawSun(
   ctx: CanvasRenderingContext2D,
+  image: HTMLImageElement,
   x: number,
   y: number,
   alpha: number,
   scale: number,
 ) {
-  const r = SUN_R * scale;
-
+  if (!image.complete || image.naturalWidth === 0) return;
+  const size = SUN_DRAW * scale;
   ctx.save();
   ctx.globalAlpha = alpha;
-  ctx.shadowColor = V3_ACTIVITY_ACCENT_COLORS.sun;
-  ctx.shadowBlur = 20;
-
-  ctx.beginPath();
-  ctx.arc(x, y, r, 0, Math.PI * 2);
-
-  const grad = ctx.createRadialGradient(
-    x - r * 0.3,
-    y - r * 0.3,
-    r * 0.08,
-    x,
-    y,
-    r,
-  );
-
-  grad.addColorStop(0, "#fef08a");
-  grad.addColorStop(0.5, "#ffc107");
-  grad.addColorStop(1, V3_ACTIVITY_ACCENT_COLORS.sun);
-
-  ctx.fillStyle = grad;
-  ctx.fill();
-
-  ctx.shadowBlur = 0;
-  ctx.strokeStyle = V3_ACTIVITY_ACCENT_COLORS.sun;
-  ctx.lineWidth = 2.5;
-  ctx.lineCap = "round";
-
-  for (let i = 0; i < 8; i++) {
-    const angle = (i / 8) * Math.PI * 2;
-
-    ctx.beginPath();
-    ctx.moveTo(
-      x + Math.cos(angle) * (r + 5),
-      y + Math.sin(angle) * (r + 5),
-    );
-    ctx.lineTo(
-      x + Math.cos(angle) * (r + 13),
-      y + Math.sin(angle) * (r + 13),
-    );
-    ctx.stroke();
-  }
-
+  ctx.drawImage(image, x - size / 2, y - size / 2, size, size);
   ctx.restore();
 }
 
@@ -118,6 +74,8 @@ export default function ClickGameSun({ onComplete, bonusSeconds = 0, durationSec
 
     const canvas: HTMLCanvasElement = canvasEl;
     const context: CanvasRenderingContext2D = ctx;
+    const sunImg = new Image();
+    sunImg.src = sunCatchArtUrl;
 
     canvas.style.cursor = "none";
 
@@ -138,10 +96,11 @@ export default function ClickGameSun({ onComplete, bonusSeconds = 0, durationSec
       cancelAnimationFrame(rafId);
       canvas.style.cursor = "default";
 
-      const skillScore = minigameSkillPercent(catches, spawned);
+      const skillTarget = targetSunsForDuration(resolvedSec);
+      const skillScore = minigameSkillPercent(catches, skillTarget);
 
       console.log(
-        `[ClickGameSun] catches: ${catches}/${spawned} skillScore: ${skillScore}/100${forced ? " (forced)" : ""}`,
+        `[ClickGameSun] catches: ${catches}/${skillTarget} (appeared ${spawned}) skillScore: ${skillScore}/100${forced ? " (forced)" : ""}`,
       );
 
       setResult({ catches, skillScore, spawned });
@@ -149,21 +108,24 @@ export default function ClickGameSun({ onComplete, bonusSeconds = 0, durationSec
 
     forceFinishRef.current = () => finish(true);
 
-    function handlePointer(e: MouseEvent | TouchEvent) {
-      if (doneRef.current || !sun) return;
-
+    function toCanvasPoint(clientX: number, clientY: number) {
       const rect = canvas.getBoundingClientRect();
+      const sx = rect.width > 0 ? canvas.width / rect.width : 1;
+      const sy = rect.height > 0 ? canvas.height / rect.height : 1;
+      return {
+        x: (clientX - rect.left) * sx,
+        y: (clientY - rect.top) * sy,
+      };
+    }
 
-      let cx: number;
-      let cy: number;
+    function handlePointer(e: PointerEvent) {
+      if (doneRef.current || !sun) return;
+      if (e.pointerType === "mouse" && e.button !== 0) return;
+      e.preventDefault();
 
-      if (e instanceof TouchEvent) {
-        cx = e.changedTouches[0].clientX - rect.left;
-        cy = e.changedTouches[0].clientY - rect.top;
-      } else {
-        cx = e.clientX - rect.left;
-        cy = e.clientY - rect.top;
-      }
+      const point = toCanvasPoint(e.clientX, e.clientY);
+      const cx = point.x;
+      const cy = point.y;
 
       const dx = cx - sun.x;
       const dy = cy - sun.y;
@@ -179,20 +141,14 @@ export default function ClickGameSun({ onComplete, bonusSeconds = 0, durationSec
     }
 
     function handleMouseMove(e: MouseEvent) {
-      const rect = canvas.getBoundingClientRect();
-
-      cursorRef.current = {
-        x: e.clientX - rect.left,
-        y: e.clientY - rect.top,
-      };
+      cursorRef.current = toCanvasPoint(e.clientX, e.clientY);
     }
 
     function handleMouseLeave() {
       cursorRef.current = null;
     }
 
-    canvas.addEventListener("click", handlePointer);
-    canvas.addEventListener("touchstart", handlePointer, { passive: true });
+    canvas.addEventListener("pointerdown", handlePointer);
     canvas.addEventListener("mousemove", handleMouseMove);
     canvas.addEventListener("mouseleave", handleMouseLeave);
 
@@ -213,7 +169,7 @@ export default function ClickGameSun({ onComplete, bonusSeconds = 0, durationSec
 
         sun = {
           x: margin + Math.random() * (W - margin * 2),
-          y: 44 + Math.random() * (H - 44 - margin - 12),
+          y: margin + Math.random() * (H - margin * 2),
           spawnedAt: ts,
         };
         spawned += 1;
@@ -234,7 +190,7 @@ export default function ClickGameSun({ onComplete, bonusSeconds = 0, durationSec
       }
 
       context.clearRect(0, 0, W, H);
-      context.fillStyle = CFG.bg;
+      context.fillStyle = SUN_FIELD;
       context.fillRect(0, 0, W, H);
 
       if (sun) {
@@ -247,7 +203,7 @@ export default function ClickGameSun({ onComplete, bonusSeconds = 0, durationSec
             ? Math.max(0, 1 - (age - (SUN_VISIBLE_MS - fadeMs)) / fadeMs)
             : 1;
 
-        drawSun(context, sun.x, sun.y, alpha, scale);
+        drawSun(context, sunImg, sun.x, sun.y, alpha, scale);
       }
 
       const cur = cursorRef.current;
@@ -297,8 +253,7 @@ export default function ClickGameSun({ onComplete, bonusSeconds = 0, durationSec
     return () => {
       cancelAnimationFrame(rafId);
 
-      canvas.removeEventListener("click", handlePointer);
-      canvas.removeEventListener("touchstart", handlePointer);
+      canvas.removeEventListener("pointerdown", handlePointer);
       canvas.removeEventListener("mousemove", handleMouseMove);
       canvas.removeEventListener("mouseleave", handleMouseLeave);
 
@@ -306,72 +261,57 @@ export default function ClickGameSun({ onComplete, bonusSeconds = 0, durationSec
     };
   }, [totalMs]);
 
+  const secs = Math.ceil(timerMs / 1000);
+  const pct = Math.max(0, (timerMs / totalMs) * 100);
+
   return (
-    <div
-      className="mini-game-card"
-      style={{ background: CFG.bg, border: CFG.border }}
-    >
-      <div className="mini-game-top-bar">
+    <div className="mini-game-card mini-game-card--sun" data-sun-activity="true">
+      <div className="sun-activity-banner">
+        <h2 className="sun-activity-banner-title">Ловля солнышек</h2>
         <button
-          className="mini-game-force-close"
-          style={{ color: CFG.timerColor }}
+          type="button"
+          className="sun-activity-close"
+          aria-label="Закрыть"
           onClick={() =>
             result
               ? onComplete(result.skillScore, result.catches)
               : forceFinishRef.current()
           }
-        >
-          ✕
-        </button>
-      </div>
-
-      <div className="mini-game-header">
-        <GameTimer
-          timeLeftMs={timerMs}
-          totalMs={totalMs}
-          color={CFG.timerColor}
-          trackColor={CFG.timerBg}
         />
-
-        <div className="mini-game-counter">
-          <Sun size={20} strokeWidth={2.25} color={V3_ACTIVITY_ACCENT_COLORS.sun} />
-          <span className="mini-game-counter-val">{catchCount}</span>
-        </div>
       </div>
-
-      <div className="game-content">
+      <div className="sun-activity-sheet">
+        <div className="sun-activity-hud">
+          <img className="sun-activity-hourglass" src={sunHourglassArtUrl} alt="" draggable={false} />
+          <span className="sun-activity-time">{secs}с</span>
+          <div className="sun-activity-track" style={{ background: SUN_TIMER_TRACK }}>
+            <div className="sun-activity-fill" style={{ width: `${pct}%`, background: SUN_TIMER }} />
+          </div>
+          <div className="sun-activity-score">
+            <img src={sunCatchArtUrl} alt="" draggable={false} />
+            <span>{catchCount}</span>
+          </div>
+        </div>
         <canvas
           ref={canvasRef}
           width={W}
           height={H}
-          style={{
-            display: "block",
-            touchAction: "none",
-            userSelect: "none",
-            cursor: "none",
-          }}
+          className="sun-activity-field"
         />
       </div>
+      <img className="sun-activity-banner-art" src={sunCatchArtUrl} alt="" draggable={false} />
 
       {result && (
         <div
           className="mini-game-result"
-          style={{ background: CFG.bg }}
+          style={{ background: SUN_SHEET }}
           onClick={() => onComplete(result.skillScore, result.catches)}
         >
           <span className="mini-game-result-emoji" aria-hidden="true">
-            <Sun size={42} strokeWidth={2.25} color={V3_ACTIVITY_ACCENT_COLORS.sun} />
+            <img src={sunCatchArtUrl} alt="" width={56} height={56} draggable={false} />
           </span>
 
-          <p
-            className="mini-game-result-count"
-            style={{ color: CFG.resultColor }}
-          >
+          <p className="mini-game-result-count" style={{ color: SUN_TIMER }}>
             Поймано: {result.catches}
-          </p>
-
-          <p className="mini-game-result-label">
-            {minigameResultLabel(result.catches, result.spawned)}
           </p>
         </div>
       )}

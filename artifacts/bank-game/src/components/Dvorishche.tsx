@@ -4,8 +4,10 @@
  * Field raster on the play field.
  */
 
-import type { ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import dvorishcheFieldUrl from "@/assets/dvorishche-field.png";
+
+export const DVORISHCHE_FIELD_BOOT_URL = dvorishcheFieldUrl;
 import IsoAnchorMarker from "@/components/IsoAnchorMarker";
 import {
   DVORISHCHE_FIELD_RASTER_READY,
@@ -18,6 +20,10 @@ type Props = {
   onClick?: () => void;
   /** Metelka reward coin — top-left of the icon. */
   coin?: ReactNode;
+  /** Plant step: the yard is not built yet. */
+  plotLocked?: boolean;
+  /** Fade in on the tutorial build click. */
+  hostStyle?: CSSProperties;
 };
 
 const WOOD = "#8b623e";
@@ -36,7 +42,8 @@ function DvorishcheFieldArt() {
       {DVORISHCHE_FIELD_RASTER_READY ? (
         <img
           className="dvorishche-field-art"
-          src={dvorishcheFieldUrl}
+          data-field-boot-art=""
+          src={DVORISHCHE_FIELD_BOOT_URL}
           alt=""
           draggable={false}
           aria-hidden="true"
@@ -196,13 +203,20 @@ function DvorishcheSvg() {
   );
 }
 
-export default function Dvorishche({ onClick, coin }: Props) {
+export default function Dvorishche({
+  onClick,
+  coin,
+  plotLocked = false,
+  hostStyle,
+}: Props) {
+  if (plotLocked) return null;
   const clickable = typeof onClick === "function";
 
   return (
     <div
       className="dvorishche-host"
       data-dvorishche-host="true"
+      style={hostStyle}
       {...fieldIsoHostAttrs("dvorishche")}
     >
       <IsoAnchorMarker objectId="dvorishche" />

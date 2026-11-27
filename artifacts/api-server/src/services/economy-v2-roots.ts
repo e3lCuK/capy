@@ -3,7 +3,7 @@
  *
  * Generation formula matches bank accrual:
  *   generated = elapsedSeconds / T(K)
- *   T(K) = 3600 / (1 + 4·(K/100000)^0.15)
+ *   T(K) = 3600 / (1 + 4·(K/10000)^0.15)
  *
  * Generated energy fills a 60-bit ready mask (one bit = one game-second section).
  * Collected bank (v2_energy_seconds) is NOT increased by settle — only by collect.

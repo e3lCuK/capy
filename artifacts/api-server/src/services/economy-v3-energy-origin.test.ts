@@ -95,19 +95,16 @@ describe("economy-v3-energy-origin ledger", () => {
     const income = computeV3ActivityIncomeFromOrigin({
       snapshot,
       skill01: 1,
-      freshness: 1,
     });
     const paidOnly = computeIncomeForOneGame({
       capital: K_100K,
       presetSeconds: 1,
       skill: 1,
-      freshness: 1,
     });
     const wronglyAll20 = computeIncomeForOneGame({
       capital: K_100K,
       presetSeconds: 20,
       skill: 1,
-      freshness: 1,
     });
     expect(income.total).toBe(paidOnly.total);
     expect(income.total).toBeGreaterThan(0);
@@ -298,19 +295,16 @@ describe("economy-v3-energy-origin ledger", () => {
     const income = computeV3ActivityIncomeFromOrigin({
       snapshot: buildEnergySpendSnapshot(ledger.water.root),
       skill01: 1,
-      freshness: 1,
     });
     const at50 = computeIncomeForOneGame({
       capital: K_50K,
       presetSeconds: 2,
       skill: 1,
-      freshness: 1,
     });
     const at100 = computeIncomeForOneGame({
       capital: K_100K,
       presetSeconds: 3,
       skill: 1,
-      freshness: 1,
     });
     expect(income.total).toBeCloseTo(at50.total + at100.total, 8);
   });
@@ -319,7 +313,6 @@ describe("economy-v3-energy-origin ledger", () => {
     const income = computeV3ActivityIncomeFromOrigin({
       snapshot: null,
       skill01: 1,
-      freshness: 1,
     });
     expect(income.total).toBe(0);
     expect(income.backedSeconds).toBe(0);

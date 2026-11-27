@@ -40,9 +40,9 @@ const overlaySrc = readFileSync(
 );
 const zoneSrc = readFileSync(join(root, "lib/isoActiveZone.ts"), "utf8");
 const localPanelPath = join(here, "../local/debug-panel.tsx");
-const localPanel = existsSync(localPanelPath)
-  ? readFileSync(localPanelPath, "utf8")
-  : "";
+const localPanelPresent = existsSync(localPanelPath);
+const localPanel = localPanelPresent ? readFileSync(localPanelPath, "utf8") : "";
+const itPanel = it.skipIf(!localPanelPresent);
 
 describe("iso active zone — cell-space octagon", () => {
   it("keeps WORLD, radius, and center on the existing iso grid", () => {
@@ -150,12 +150,12 @@ describe("iso active grid debug wiring", () => {
     setIsoActiveGridVisible(false);
   });
 
-  it("debug panel has Active Grid + cell counts", () => {
+  itPanel("debug panel has Active Grid + cell counts", () => {
     expect(localPanel).toContain("Активная зона");
     expect(localPanel).toContain("setIsoActiveGridVisible");
     expect(localPanel).toContain('data-debug-active-grid="true"');
-    expect(localPanel).toContain("Active cells:");
-    expect(localPanel).toContain("Inactive cells:");
-    expect(localPanel).toContain("Active zone:");
+    expect(localPanel).toContain("Активные ячейки:");
+    expect(localPanel).toContain("Неактивные ячейки:");
+    expect(localPanel).not.toContain("Активная зона:");
   });
 });

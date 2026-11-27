@@ -5,6 +5,7 @@ import {
   ECONOMY_V3_WAREHOUSE_BACKFILL_SQL,
   ECONOMY_V3_WAREHOUSE_MIGRATION_SQL,
   ECONOMY_V3_FACTORY_MIGRATION_SQL,
+  INCOME_HISTORY_SOURCE_MIGRATION_SQL,
   applyEconomyV3RootMigrations,
 } from "./economy-v3-roots-migrations";
 import { isEconomyV3RootsEnabled } from "./economy-v3-feature";
@@ -41,16 +42,19 @@ import {
 } from "./economy-v2-roots";
 import { createEconomyV2CareAllocation } from "./economy-v2-care-allocation";
 import { splitGeneratedIntoOrdinaryAndExcess } from "./economy-v2-excess";
-import { V2_SECONDS_PER_ENERGY_AT_REFERENCE } from "./economy-v2";
+import {
+  V2_REFERENCE_CAPITAL,
+  V2_SECONDS_PER_ENERGY_AT_REFERENCE,
+} from "./economy-v2";
 
 const NOW = 1_700_000_000_000;
-/** At K=100_000, 1 game-second = 720 real seconds. */
+/** At the 10 000 ₽ reference, 1 game-second = 720 real seconds. */
 const T = V2_SECONDS_PER_ENERGY_AT_REFERENCE;
 
 describe("Economy v3 root migrations", () => {
   it("declares idempotent ADD COLUMN IF NOT EXISTS with expected defaults", () => {
     const joined = ECONOMY_V3_ROOT_MIGRATION_SQL.join("\n");
-    expect(ECONOMY_V3_ROOT_MIGRATION_SQL.length).toBe(60);
+    expect(ECONOMY_V3_ROOT_MIGRATION_SQL.length).toBe(61);
     for (const sql of ECONOMY_V3_ROOT_MIGRATION_SQL) {
       expect(sql).toContain("ADD COLUMN IF NOT EXISTS");
     }
@@ -125,7 +129,8 @@ describe("Economy v3 root migrations", () => {
 
   it("factory juice columns store buffer, leftover progress, and lifetime produced juice", () => {
     const add = ECONOMY_V3_FACTORY_MIGRATION_SQL.join("\n");
-    expect(add).toContain("factory_loaded_apples INTEGER NOT NULL DEFAULT 0");
+    expect(add).toContain("factory_loaded_apples NUMERIC(12,4) NOT NULL DEFAULT 0");
+    expect(add).toContain("factory_water_consumed_charge NUMERIC(12,4) NOT NULL DEFAULT 0");
     expect(add).toContain("factory_juice_progress NUMERIC NOT NULL DEFAULT 0");
     expect(add).toContain("factory_lifetime_juice INTEGER NOT NULL DEFAULT 0");
     expect(add).not.toContain("factory_stage");
@@ -144,6 +149,7 @@ describe("Economy v3 root migrations", () => {
       ...ECONOMY_V3_WAREHOUSE_MIGRATION_SQL,
       ...ECONOMY_V3_WAREHOUSE_BACKFILL_SQL,
       ...ECONOMY_V3_FACTORY_MIGRATION_SQL,
+      ...INCOME_HISTORY_SOURCE_MIGRATION_SQL,
     ]);
   });
 });
@@ -177,11 +183,11 @@ describe("Economy v3 pure helpers", () => {
   });
 
   it("clamps root / reserve / dailyCap", () => {
-    expect(clampRootSeconds(26)).toBe(26); // absolute max 30
-    expect(clampRootSeconds(31)).toBe(30);
+    expect(clampRootSeconds(26)).toBe(25);
+    expect(clampRootSeconds(31)).toBe(25);
     expect(clampRootSeconds(26, 25)).toBe(25);
     expect(clampReserveSeconds(30, 20)).toBe(20);
-    expect(clampReserveSeconds(28, 30)).toBe(28);
+    expect(clampReserveSeconds(28, 30)).toBe(25);
     expect(normalizeDailyCap(4)).toBe(5);
     expect(normalizeDailyCap(undefined)).toBe(V3_DAILY_CAP_DEFAULT);
   });
@@ -242,7 +248,7 @@ describe("Economy v3 pure helpers", () => {
         v3_generation_progress: 0.25,
         tutorial_done: true,
       },
-      { capital: 100_000, nowMs },
+      { capital: 10_000, nowMs },
     );
     expect(snap.roots.water.playableFromRoot).toBe(false);
     expect(snap.roots.sun.playableFromRoot).toBe(true);
@@ -281,7 +287,7 @@ describe("settleEconomyV3Roots (round-robin distribution)", () => {
     generationProgress: 0,
     generationFrozenAt: null as number | null,
     dayKey: "2026-07-23",
-    capital: 100_000,
+    capital: 10_000,
     tutorialActive: false,
     // Isolate RR / generation tests from visit-day bonus SoT.
     visitBonusSeconds: 0,
@@ -318,7 +324,7 @@ describe("settleEconomyV3Roots (round-robin distribution)", () => {
       ...baseInput,
       capital: 0,
       generationRrCursor: 2,
-      rootCapitals: { water: 0, sun: 0, fertilizer: 100_000 },
+      rootCapitals: { water: 0, sun: 0, fertilizer: V2_REFERENCE_CAPITAL },
       generationAnchorAt: NOW - T * 1000,
       nowMs: NOW,
     });
@@ -331,7 +337,7 @@ describe("settleEconomyV3Roots (round-robin distribution)", () => {
       ...baseInput,
       capital: 0,
       generationRrCursor: 0,
-      rootCapitals: { water: 100_000, sun: 0, fertilizer: 0 },
+      rootCapitals: { water: V2_REFERENCE_CAPITAL, sun: 0, fertilizer: 0 },
       generationAnchorAt: NOW - T * 1000,
       nowMs: NOW,
     });
@@ -401,9 +407,9 @@ describe("settleEconomyV3Roots (round-robin distribution)", () => {
       rootWaterSeconds: 25,
       rootSunSeconds: 23,
       rootFertilizerSeconds: 20,
-      dailyCapSeconds: 25,
-      streakDays: 0,
-      visitBonusSeconds: 0,
+      dailyCapSeconds: 20,
+      streakDays: 5,
+      visitBonusSeconds: 5,
       generationAnchorAt: NOW - 5 * T * 1000,
       nowMs: NOW,
     });
@@ -777,7 +783,7 @@ describe("transferEconomyV3RootPure", () => {
         v3_generation_progress: transferred.generationProgress,
         v3_generation_rr_cursor: 1,
       },
-      { capital: 100_000, nowMs: NOW },
+      { capital: 10_000, nowMs: NOW },
     );
     expect(snap.roots.sun.seconds).toBe(0);
     expect(snap.roots.sun.transferred).toBe(true);
@@ -1285,6 +1291,7 @@ describe("startEconomyV3CareActivityPure", () => {
       finishedAt: null,
       status: "active",
       skill: null,
+      result: null,
     });
   });
 
@@ -1445,6 +1452,7 @@ describe("finishEconomyV3CareActivityPure", () => {
       finishedAt: new Date(NOW + 5_000).toISOString(),
       status: "completed",
       skill: 0.42,
+      result: null,
     });
 
     const second = finishEconomyV3CareActivityPure({
@@ -1557,6 +1565,7 @@ describe("acknowledgeEconomyV3CareActivityPure", () => {
       finishedAt: null,
       status: null,
       skill: null,
+      result: null,
     });
     expect(clearedSnap.reserves.sun.seconds).toBe(9);
     expect(clearedSnap.roots.water.seconds).toBe(3);

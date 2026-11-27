@@ -24,7 +24,7 @@ export default function IsoAnchorMarker({
   cellX?: number;
   cellY?: number;
   index?: number;
-  kind?: "stub" | "lantern" | "log" | "stump" | "grove" | "rock";
+  kind?: "stub" | "lantern" | "log" | "stump" | "grove" | "rock" | "fence" | "grass";
 }) {
   const visible = useSyncExternalStore(
     subscribeIsoGridVisible,

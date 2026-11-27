@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
+import { V3_WAREHOUSE_STAGE_MULTIPLIER } from "./economy-v3-warehouse";
 import {
   advanceTreeStage,
+  appleStageMultiplier,
   applyAppleProgress,
   clampTreeStage,
   computeAppleProgress,
@@ -8,6 +10,7 @@ import {
   displayAppleProgressPercent,
   resolvePersistedTreeStage,
   resolveTreeStageFromLegacyMm,
+  V3_APPLE_STAGE_MULTIPLIER,
 } from "./economy-v3-apple-production";
 
 describe("clampTreeStage / advanceTreeStage", () => {
@@ -51,7 +54,18 @@ describe("resolveTreeStageFromGrowthMm", () => {
   });
 });
 
-describe("computeAppleProgress — variant C + stage cap", () => {
+describe("computeAppleProgress — warehouse stage scale, no cap", () => {
+  it("uses the same multipliers as the warehouse", () => {
+    expect([...V3_APPLE_STAGE_MULTIPLIER]).toEqual([
+      ...V3_WAREHOUSE_STAGE_MULTIPLIER,
+    ]);
+    expect(appleStageMultiplier(1)).toBe(1);
+    expect(appleStageMultiplier(2)).toBe(1.25);
+    expect(appleStageMultiplier(3)).toBe(1.5);
+    expect(appleStageMultiplier(4)).toBe(1.75);
+    expect(appleStageMultiplier(5)).toBe(2);
+  });
+
   it("Skill 0 → 0% regardless of T and stage", () => {
     expect(computeAppleProgress({ T: 25, skill: 0, stage: 5 }).awardedPercent).toBe(
       0,
@@ -61,39 +75,59 @@ describe("computeAppleProgress — variant C + stage cap", () => {
     );
   });
 
-  it("5s + 90% is not the same as 25s + 90%", () => {
-    const short = computeAppleProgress({ T: 5, skill: 0.9, stage: 1 });
-    const full = computeAppleProgress({ T: 25, skill: 0.9, stage: 1 });
-    expect(short.awardedPercent).toBeCloseTo(20, 8);
-    expect(full.awardedPercent).toBe(100);
-    expect(short.awardedPercent).toBeLessThan(full.awardedPercent);
+  it("Skill 100% at 23s and 25s matches the stage table", () => {
+    const rounded = [
+      [102.2, 111.1],
+      [127.8, 138.9],
+      [153.3, 166.7],
+      [178.9, 194.4],
+      [204.4, 222.2],
+    ];
+    for (let stage = 1; stage <= 5; stage += 1) {
+      const at23 = computeAppleProgress({ T: 23, skill: 1, stage });
+      const at25 = computeAppleProgress({ T: 25, skill: 1, stage });
+      const multiplier = V3_APPLE_STAGE_MULTIPLIER[stage - 1];
+      expect(at23.awardedPercent).toBeCloseTo(
+        100 * (23 / 25) * (1 / 0.9) * multiplier,
+        8,
+      );
+      expect(at25.awardedPercent).toBeCloseTo(
+        100 * (1 / 0.9) * multiplier,
+        8,
+      );
+      expect(Math.round(at23.awardedPercent * 10) / 10).toBe(rounded[stage - 1][0]);
+      expect(Math.round(at25.awardedPercent * 10) / 10).toBe(rounded[stage - 1][1]);
+      expect(at25.awardedPercent).toBeGreaterThan(100);
+    }
   });
 
-  it("25s + 90% equals the stage maximum (I–V)", () => {
+  it("25s + 90% follows M(stage), not 100 × stage", () => {
     expect(computeAppleProgress({ T: 25, skill: 0.9, stage: 1 }).awardedPercent).toBe(
       100,
     );
     expect(computeAppleProgress({ T: 25, skill: 0.9, stage: 2 }).awardedPercent).toBe(
-      200,
+      125,
     );
     expect(computeAppleProgress({ T: 25, skill: 0.9, stage: 3 }).awardedPercent).toBe(
-      300,
+      150,
     );
     expect(computeAppleProgress({ T: 25, skill: 0.9, stage: 4 }).awardedPercent).toBe(
-      400,
+      175,
     );
     expect(computeAppleProgress({ T: 25, skill: 0.9, stage: 5 }).awardedPercent).toBe(
-      500,
+      200,
     );
   });
 
-  it("25s + 100% caps at the stage maximum (90% is the peak)", () => {
-    const stage3 = computeAppleProgress({ T: 25, skill: 1, stage: 3 });
-    expect(stage3.rawPercent).toBeGreaterThan(300);
-    expect(stage3.awardedPercent).toBe(300);
-    expect(computeAppleProgress({ T: 25, skill: 1, stage: 1 }).awardedPercent).toBe(
-      100,
-    );
+  it("one activity can award more than one apple", () => {
+    const award = computeSessionAppleAward({
+      T: 25,
+      skill: 1,
+      stage: 5,
+      currentProgress: 0,
+    });
+    expect(award.wholeApples).toBe(2);
+    expect(award.nextProgress).toBeCloseTo(award.awardedPercent - 200, 8);
   });
 
   it("same skill at different T yields different progress", () => {
@@ -104,7 +138,7 @@ describe("computeAppleProgress — variant C + stage cap", () => {
 
   it("accepts skill as 0–100 percent", () => {
     expect(computeAppleProgress({ T: 25, skill: 90, stage: 2 }).awardedPercent).toBe(
-      200,
+      125,
     );
   });
 });
@@ -140,15 +174,34 @@ describe("applyAppleProgress", () => {
 });
 
 describe("computeSessionAppleAward", () => {
-  it("25s + 90% on Stage III from 0 leftover → 3 whole apples", () => {
+  it("25s + 90% on Stage III from 0 leftover → 1 apple and 50%", () => {
     const award = computeSessionAppleAward({
       T: 25,
       skill: 0.9,
       stage: 3,
       currentProgress: 0,
     });
-    expect(award.wholeApples).toBe(3);
-    expect(award.nextProgress).toBe(0);
+    expect(award.wholeApples).toBe(1);
+    expect(award.nextProgress).toBeCloseTo(50, 8);
+  });
+
+  it("carries a fractional leftover into the next game", () => {
+    const first = computeSessionAppleAward({
+      T: 25,
+      skill: 0.9,
+      stage: 1,
+      currentProgress: 40,
+    });
+    expect(first.wholeApples).toBe(1);
+    expect(first.nextProgress).toBeCloseTo(40, 8);
+    const second = computeSessionAppleAward({
+      T: 10,
+      skill: 0.9,
+      stage: 1,
+      currentProgress: first.nextProgress,
+    });
+    expect(second.wholeApples).toBe(0);
+    expect(second.nextProgress).toBeCloseTo(80, 8);
   });
 
   it("uses the frozen session stage, not a later stage", () => {
@@ -158,7 +211,9 @@ describe("computeSessionAppleAward", () => {
       stage: 2,
       currentProgress: 0,
     });
-    expect(onII.wholeApples).toBe(2);
+    expect(onII.multiplier).toBe(1.25);
+    expect(onII.wholeApples).toBe(1);
+    expect(onII.nextProgress).toBeCloseTo(25, 8);
     expect(onII.stage).toBe(2);
   });
 });

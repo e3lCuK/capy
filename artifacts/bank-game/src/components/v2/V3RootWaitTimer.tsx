@@ -57,7 +57,7 @@ type Props = {
   handoffDeadlineAtMs?: number | null;
   handoffTotalSeconds?: number;
   onRefreshState: () => void | Promise<void>;
-  /** Tap upper flask → income help modal. */
+  /** Unused. Upper-bulb help was removed; the left column opens the modal. */
   onHelpClick?: () => void;
 };
 
@@ -88,7 +88,6 @@ export default function V3RootWaitTimer({
   handoffDeadlineAtMs = null,
   handoffTotalSeconds = 12 * 60,
   onRefreshState,
-  onHelpClick,
 }: Props) {
   const refreshingRef = useRef(false);
   const prevSnapshotRef = useRef<V3RootWaitTimerSnapshot | null>(null);
@@ -131,15 +130,16 @@ export default function V3RootWaitTimer({
     }
   }, [holdFrozen, financialMode, nowMs]);
 
-  // Grey flask ticks on its own wall clock. Parent `now` / minting flags used
-  // to freeze the label until F5 because readMetelkaFinancialLiveMs only
-  // advances while minting=true.
+  // Grey flask ticks only while excess is minting. Opening the yard must
+  // not start the countdown before capital-backed presets are full.
+  const greyClockRunning =
+    financialMode && financialMinting === true && !holdFrozen;
   useEffect(() => {
-    if (!financialMode || holdFrozen) return;
+    if (!financialMode || !financialMinting || holdFrozen) return;
     setGreyTickMs(Date.now());
     const id = window.setInterval(() => setGreyTickMs(Date.now()), 250);
     return () => window.clearInterval(id);
-  }, [financialMode, holdFrozen]);
+  }, [financialMode, financialMinting, holdFrozen]);
 
   useEffect(() => {
     if (financialMode) return;
@@ -216,7 +216,7 @@ export default function V3RootWaitTimer({
             elapsedMs: projectGreyFlaskElapsedMs(
               greyOriginRef.current,
               pinAt,
-              false,
+              !financialMinting,
             ),
             atMs: pinAt,
           };
@@ -226,6 +226,16 @@ export default function V3RootWaitTimer({
           excessElapsedMs,
           financialNowMs,
         );
+        if (!financialMinting) {
+          const pinAt = financialNowMs > 0 ? financialNowMs : Date.now();
+          const pinned = projectGreyFlaskElapsedMs(
+            greyOriginRef.current,
+            pinAt,
+            true,
+          );
+          greyOriginRef.current = { elapsedMs: pinned, atMs: pinAt };
+          return pinned;
+        }
         // Keep projecting while grey even if cleaning freezes the label.
         return projectGreyFlaskElapsedMs(
           greyOriginRef.current,
@@ -348,7 +358,7 @@ export default function V3RootWaitTimer({
       return;
     }
 
-    // Capital-backed capacity excess: pin T(K)−1s (100k → 11:59), never the
+    // Capital-backed capacity excess: pin T(K)−1s (10k → 11:59), never the
     // leftover 10:xx from the cycle that filled the last object / tutorial handoff.
     if (pinGoldExcess) {
       const pinned = resolveGoldFlaskExcessFreeze({
@@ -439,7 +449,7 @@ export default function V3RootWaitTimer({
   useEffect(() => {
     // Grey flask: persist the 12-min tick as remaining hits 0 so the column
     // gains the game-second instead of the label snapping back to 12:00.
-    if (!financialMode || holdFrozen || !tutorialDone) return;
+    if (!financialMode || !financialMinting || holdFrozen || !tutorialDone) return;
     if (!financialTimer || financialTimer.targetLedger == null) return;
     if (financialTimer.remainingSeconds > 1) return;
     if (refreshingRef.current) return;
@@ -451,6 +461,7 @@ export default function V3RootWaitTimer({
       });
   }, [
     financialMode,
+    financialMinting,
     holdFrozen,
     tutorialDone,
     financialTimer,
@@ -495,7 +506,6 @@ export default function V3RootWaitTimer({
                 : "Ожидание накопления"
         }
         testId="v3-root-wait-timer-capsule"
-        onHelpClick={onHelpClick}
       />
     </div>
   );

@@ -30,17 +30,20 @@ describe("Dvorishche on play field", () => {
     expect(cssSrc).toContain("--field-prop-gap");
   });
 
-  it("yard is clickable; Metelka coin slot sits top-left", () => {
+  it("yard is clickable; Metelka coin lands on the yard base", () => {
     expect(cssSrc).toContain(".dvorishche-coin-slot");
     expect(cssSrc).toMatch(/\.dvorishche-coin-slot\s*\{[^}]*width:\s*10px/s);
-    expect(cssSrc).toMatch(/\.dvorishche-coin-slot\s*\{[^}]*top:\s*10px/s);
-    expect(cssSrc).toMatch(/\.dvorishche-coin-slot\s*\{[^}]*left:\s*4px/s);
+    expect(cssSrc).toMatch(/\.dvorishche-coin-slot\s*\{[^}]*bottom:\s*2px/s);
+    expect(cssSrc).toMatch(/\.dvorishche-coin-slot\s*\{[^}]*left:\s*50%/s);
     expect(artSrc).toContain("onClick");
     expect(artSrc).toContain("button");
     expect(artSrc).not.toContain("field-caption-badge");
     expect(pageSrc).toContain('enterFieldMode("dvorishche")');
     expect(pageSrc).toContain('placement="dvorishche"');
-    expect(pageSrc).toContain("Math.round(APPLE_SIZES[0] * 1.3)");
+    expect(pageSrc).toContain("Math.round(CARE_REWARD_TOKEN_RADIUS * 1.15)");
+    expect(pageSrc).toContain("revealMetelkaRewardCoin()");
+    expect(pageSrc).toContain('incomePopupPlaceRef.current === "dvorishche"');
+    expect(pageSrc).toContain(".dvorishche-field-art");
     const html = renderToStaticMarkup(
       createElement(Dvorishche, { onClick: () => {} }),
     );

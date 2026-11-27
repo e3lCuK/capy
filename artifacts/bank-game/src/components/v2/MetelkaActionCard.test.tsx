@@ -493,9 +493,12 @@ describe("ExcessCleaningTimer display", () => {
 
     const html = renderToStaticMarkup(<ExcessCleaningTimer session={session} />);
     expect(html).toContain('data-excess-cleaning-timer="true"');
+    expect(html).not.toContain("juice-activity-close");
     expect(html).toContain('data-excess-cleaning-remaining="4"');
     expect(html).toContain('aria-label="До завершения уборки: 4 секунд"');
-    expect(visibleText(html)).toBe("4");
+    expect(html).toContain('data-excess-cleaning-flask="true"');
+    expect(html).toContain('data-excess-cleaning-bar="0.40"');
+    expect(html).toContain("width:40%");
     nowSpy.mockRestore();
   });
 
@@ -527,6 +530,8 @@ describe("ExcessCleaningTimer display", () => {
       page.indexOf("async function handleStartMetelka"),
       page.indexOf("async function handleStartV2Care"),
     );
+    expect(startFn).toContain("startTutorialDvorishcheMetelka");
+    expect(startFn).toContain("spendTutorialYardAttempt");
     expect(startFn).toContain("startEconomyV2ExcessSession");
     expect(startFn).toContain("excess_not_available");
     expect(startFn).toContain("excess_session_already_active");
@@ -534,10 +539,63 @@ describe("ExcessCleaningTimer display", () => {
     expect(startFn).toContain("normalizeV2Excess");
   });
 
-  it("14. interval cleared on unmount", () => {
-    expect(timerSrc).toContain("setInterval");
-    expect(timerSrc).toContain("clearInterval");
-    expect(timerSrc).toMatch(/return \(\) => \{\s*window\.clearInterval/);
+  it("closes the yard with the shared activity control", () => {
+    const page = readFileSync(join(here, "../../pages/GamePage.tsx"), "utf8");
+    const closeFn = page.slice(
+      page.indexOf("async function handleCloseMetelka"),
+      page.indexOf("function revealTutorialFarmCompleteSpeech"),
+    );
+    expect(closeFn).toContain("requestFinish");
+    expect(closeFn).not.toContain("cancelTutorialDvorishcheMetelka");
+    expect(closeFn).not.toContain("reopenTutorialYardRocket");
+    expect(page).toContain("revealTutorialFarmCompleteSpeech()");
+    expect(timerSrc).not.toContain("juice-activity-close");
+    expect(timerSrc).not.toContain("cancelTutorialDvorishcheMetelka");
+    expect(page).toContain('className="juice-activity-close metelka-play-close"');
+    expect(page).toContain('aria-label="Закрыть"');
+    expect(page.match(/data-excess-cleaning-close/g)).toHaveLength(1);
+    const closeAt = page.indexOf('data-excess-cleaning-close="true"');
+    const hudAt = page.indexOf('data-field-hud="true"');
+    const worldAt = page.indexOf('data-field-world-scale="true"');
+    expect(worldAt).toBeGreaterThan(-1);
+    expect(closeAt).toBeGreaterThan(hudAt);
+    expect(hudAt).toBeGreaterThan(worldAt);
+    const css = readFileSync(join(here, "../../bank.css"), "utf8");
+    expect(css).toContain(".game-area.game-area--metelka-play .metelka-play-close");
+    expect(css).toContain("z-index: 261");
+    const closeRule = css.slice(
+      css.indexOf(".game-area.game-area--metelka-play .metelka-play-close"),
+      css.indexOf(".metelka-result-overlay"),
+    );
+    expect(css).toContain("--metelka-close-inset: 4px");
+    expect(closeRule).toContain("top: var(--metelka-close-inset)");
+    expect(closeRule).toContain("right: var(--metelka-close-inset)");
+    expect(closeRule).toContain("width: 44px");
+    expect(closeRule).toContain("transform: none");
+    expect(closeRule).not.toContain("top: 2px");
+    expect(closeRule).not.toContain("top: env(safe-area-inset-top, 0px)");
+    expect(closeRule).not.toContain("16px + max(8px");
+    const finishApply = page.slice(
+      page.indexOf("const applyFinishSuccess"),
+      page.indexOf("try {", page.indexOf("const applyFinishSuccess")),
+    );
+    expect(finishApply).toContain("revealTutorialFarmCompleteSpeech()");
+    expect(finishApply).not.toContain("setMetelkaResultDismissed(true)");
+    expect(finishApply).not.toContain("metelkaPlayerCloseRef");
+    expect(css).toContain("width: 44px;\n  height: 44px;");
+    expect(css).toContain('url("./assets/farm-capital-close.png")');
+    const yardClose = page.slice(
+      page.indexOf("<DvorishcheWindow"),
+      page.indexOf("excess={game.v2Excess}"),
+    );
+    expect(yardClose).toContain("if (excessCleaning)");
+    expect(yardClose).toContain("handleCloseMetelka");
+  });
+
+  it("14. animation frame cleared on unmount", () => {
+    expect(timerSrc).toContain("requestAnimationFrame");
+    expect(timerSrc).toContain("cancelAnimationFrame");
+    expect(timerSrc).toMatch(/return \(\) => \{\s*window\.cancelAnimationFrame/);
   });
 
   it("15. visible label has no сек / уборка words", () => {
@@ -552,7 +610,7 @@ describe("ExcessCleaningTimer display", () => {
     const text = visibleText(html);
     expect(text).not.toMatch(/сек/);
     expect(text).not.toContain("уборка");
-    expect(text).toMatch(/^\d+$/);
+    expect(html).toContain("excess-cleaning-timer-bar");
   });
 });
 

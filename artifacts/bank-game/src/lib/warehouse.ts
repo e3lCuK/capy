@@ -148,17 +148,18 @@ export function parseWarehousePublic(
   if (raw == null) return emptyWarehousePublicState();
   const apples = parseInt0(raw.apples);
   const juice = parseInt0(raw.juice);
+  const gearCount = parseInt0(raw.gearCount);
   const capacity = parseWarehouseCapacity(raw.capacity);
   return {
     capacity,
     apples,
     juice,
-    used: parseInt0(raw.used, apples + juice),
+    used: apples + juice + gearCount,
     stage:
       raw.stage != null
         ? clampWarehouseStage(raw.stage)
         : resolveWarehouseStageFromCapacity(capacity),
-    gearCount: parseInt0(raw.gearCount),
+    gearCount,
     gearProgress: clampGearProgressRemainder(raw.gearProgress),
   };
 }
@@ -181,6 +182,40 @@ export function formatWarehouseGearAwardLabel(fraction: number): string {
   return `+${amount} шестр`;
 }
 
+/**
+ * Field collect chip.
+ * A whole resource is `+1`. A leftover is the awarded progress, `+22%`.
+ * `fractionOfOne` is the awarded share of one resource (0.22 → 22%).
+ */
+export function formatFieldCollectCredit(fractionOfOne: number): string {
+  const n = Number(fractionOfOne);
+  if (!Number.isFinite(n) || n <= 0) return "";
+  const whole = Math.floor(n + 1e-9);
+  if (whole >= 1) return `+${whole}`;
+  const pct = Math.round(n * 100);
+  if (pct >= 1) return `+${pct}%`;
+  return "+1%";
+}
+
+/** Coin and gear credit floats: `+ n` only, no unit. */
+export function formatPlainCredit(amount: number): string {
+  const n = parseWarehouseGearAward(amount);
+  if (!(n > 0)) return "";
+  const text = Number.isInteger(n) ? String(n) : n.toFixed(2);
+  return `+${text}`;
+}
+
+/** Shared rise-and-fly for the coin and gear credit pills. */
+export const REWARD_CREDIT_FLOAT = {
+  initial: { opacity: 0, y: 8 },
+  animate: { opacity: 1, y: 0 },
+  exit: { opacity: 0, y: -36 },
+  transition: {
+    duration: 0.45,
+    ease: [0.22, 0.8, 0.36, 1] as [number, number, number, number],
+  },
+};
+
 /** Recover the session award from before/after leftover + whole gears. */
 export function inferWarehouseGearAward(input: {
   prevProgress: unknown;
@@ -196,6 +231,12 @@ export function inferWarehouseGearAward(input: {
 
 /** Roof-peak / canopy slot is 10×10; tokens must sit in pixels, not % of that box. */
 export const WAREHOUSE_REWARD_SLOT_CENTER = 5;
+/**
+ * Gear and coin start above the roof and ease down onto the tower floor.
+ * Pulse begins after the fall.
+ */
+export const WAREHOUSE_REWARD_DROP_Y = -78;
+export const WAREHOUSE_REWARD_DROP_S = 1.1;
 export const WAREHOUSE_REWARD_PAIR_GAP = 20;
 
 export function warehouseRewardTokenOffset(input: {

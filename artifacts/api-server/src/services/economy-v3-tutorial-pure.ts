@@ -5,129 +5,117 @@
 import {
   clampReserveSeconds,
   clampRootSeconds,
-  normalizeTransferredRoots,
-  type RootKind,
-  V3_ROOT_KINDS,
   V3_SEGMENT_SECONDS,
 } from "./economy-v3-roots";
+import {
+  tutorialFertilizerStorageCapacity,
+  V3_TUTORIAL_WAREHOUSE_BOOST_SECONDS,
+} from "./economy-v3-effective-capacity";
 
 /** Tutorial grants two segments per root (matches 10s mini-activities). */
 export const V3_TUTORIAL_ROOT_SECONDS = V3_SEGMENT_SECONDS * 2; // 10
 
 /**
- * Pure grant: fill root(s) to tutorial seconds when still empty and not yet
- * transferred into its reserve. Never bumps reserves/excess/income.
- * All root/reserve values are clamped to effectivePresetSeconds.
- *
- * When `kinds` is set, only those roots are considered (staged tutorial fill).
- */
-export function grantTutorialV3RootsPure(input: {
-  rootWaterSeconds: number;
-  rootSunSeconds: number;
-  rootFertilizerSeconds: number;
-  reserveWaterSeconds: number;
-  reserveSunSeconds: number;
-  reserveFertilizerSeconds: number;
-  transferredRoots: RootKind[];
-  /** Absolute ordinary ledger capacity (base + visit bonus). */
-  effectivePresetSeconds: number;
-  tutorialRootSeconds?: number;
-  /** Staged grant — only these kinds (default: all three). */
-  kinds?: RootKind[];
-}): {
-  rootWaterSeconds: number;
-  rootSunSeconds: number;
-  rootFertilizerSeconds: number;
-  changed: boolean;
-  alreadyPrepared: boolean;
-} {
-  const capacity = Math.max(
-    1,
-    Math.floor(Number(input.effectivePresetSeconds) || 1),
-  );
-  const target = Math.min(
-    capacity,
-    Math.max(
-      1,
-      Math.floor(Number(input.tutorialRootSeconds) || V3_TUTORIAL_ROOT_SECONDS),
-    ),
-  );
-  const transferred = new Set(normalizeTransferredRoots(input.transferredRoots));
-  const rawRoots: Record<RootKind, number> = {
-    water: Math.max(0, Math.floor(Number(input.rootWaterSeconds) || 0)),
-    sun: Math.max(0, Math.floor(Number(input.rootSunSeconds) || 0)),
-    fertilizer: Math.max(
-      0,
-      Math.floor(Number(input.rootFertilizerSeconds) || 0),
-    ),
-  };
-  const roots: Record<RootKind, number> = {
-    water: clampRootSeconds(rawRoots.water, capacity),
-    sun: clampRootSeconds(rawRoots.sun, capacity),
-    fertilizer: clampRootSeconds(rawRoots.fertilizer, capacity),
-  };
-  const reserves: Record<RootKind, number> = {
-    water: clampReserveSeconds(input.reserveWaterSeconds, capacity),
-    sun: clampReserveSeconds(input.reserveSunSeconds, capacity),
-    fertilizer: clampReserveSeconds(input.reserveFertilizerSeconds, capacity),
-  };
-
-  const scope: RootKind[] =
-    input.kinds && input.kinds.length > 0
-      ? input.kinds.filter((k): k is RootKind =>
-          (V3_ROOT_KINDS as readonly string[]).includes(k),
-        )
-      : [...V3_ROOT_KINDS];
-
-  let changed =
-    roots.water !== rawRoots.water ||
-    roots.sun !== rawRoots.sun ||
-    roots.fertilizer !== rawRoots.fertilizer;
-  for (const kind of scope) {
-    if (transferred.has(kind)) continue;
-    if (reserves[kind] > 0) continue;
-    if (roots[kind] >= target) continue;
-    roots[kind] = target;
-    changed = true;
-  }
-
-  const alreadyPrepared = scope.every(
-    (kind) =>
-      transferred.has(kind) ||
-      reserves[kind] > 0 ||
-      roots[kind] >= target,
-  );
-
-  return {
-    rootWaterSeconds: roots.water,
-    rootSunSeconds: roots.sun,
-    rootFertilizerSeconds: roots.fertilizer,
-    changed,
-    alreadyPrepared,
-  };
-}
-
-/**
- * Floor a tutorial root to 10 с when it is about to be collected (or already
- * holds some energy). Extra wait-clock seconds above 10 are kept — never clamp
- * down to the tutorial preset.
+ * Collect uses the seconds that are actually on the root.
+ * The retired intro grant no longer floors a cell up to 10s.
  */
 export function forceTutorialRootFillSeconds(
   secRaw: unknown,
-  options: { transferred: boolean; isCollecting: boolean },
+  _options: { transferred: boolean; isCollecting: boolean },
 ): number {
-  const sec = Math.max(0, Math.floor(Number(secRaw) || 0));
-  if (options.transferred) return sec;
-  if (sec > 0 || options.isCollecting) {
-    return Math.max(sec, V3_TUTORIAL_ROOT_SECONDS);
-  }
+  return Math.max(0, Math.floor(Number(secRaw) || 0));
+}
+
+/**
+ * The intro used to leave exactly 5s or 10s on water before the factory
+ * existed. Drop that leftover when water was never played and nothing has
+ * been collected into its reserve. Rocket rows and later clock seconds stay.
+ */
+export function stripRetiredTutorialWaterGrant(
+  rootWaterSeconds: number,
+  reserveWaterSeconds: number,
+  waterCareFinished: boolean,
+): number {
+  const sec = Math.max(0, Math.floor(Number(rootWaterSeconds) || 0));
+  if (waterCareFinished) return sec;
+  const reserve = Math.max(0, Math.floor(Number(reserveWaterSeconds) || 0));
+  if (reserve > 0) return sec;
+  if (sec === V3_SEGMENT_SECONDS || sec === V3_TUTORIAL_ROOT_SECONDS) return 0;
   return sec;
 }
 
 /**
- * Tutorial activity buttons must show at least 10 с. If a stale grant left
- * 5 s in a reserve, top it up to the tutorial target (never invent energy
- * from 0). Extra collected seconds above 10 stay as-is.
+ * Fill the warehouse cell row for the tutorial accelerator.
+ * Sets the fertilizer root to one full row (25s) and leaves water, sun,
+ * reserves, and the generation clock alone.
+ */
+export function grantTutorialWarehouseBoostPure(input: {
+  rootFertilizerSeconds: number;
+  reserveFertilizerSeconds: number;
+  effectivePresetSeconds: number;
+}): { rootFertilizerSeconds: number; changed: boolean } {
+  const cap = tutorialFertilizerStorageCapacity(input.effectivePresetSeconds);
+  const reserve = Math.min(
+    cap,
+    Math.max(0, Math.floor(Number(input.reserveFertilizerSeconds) || 0)),
+  );
+  const current = Math.min(
+    cap,
+    clampRootSeconds(input.rootFertilizerSeconds, cap),
+  );
+  const target = Math.min(
+    V3_TUTORIAL_WAREHOUSE_BOOST_SECONDS,
+    Math.max(0, cap - reserve),
+  );
+  if (current >= target) {
+    return { rootFertilizerSeconds: current, changed: false };
+  }
+  return { rootFertilizerSeconds: target, changed: true };
+}
+
+/**
+ * Fill the apple-tree cell row for the tutorial accelerator.
+ * Same full row as the warehouse rocket, on the sun root only.
+ */
+export function grantTutorialAppleBoostPure(input: {
+  rootSunSeconds: number;
+  reserveSunSeconds: number;
+  effectivePresetSeconds: number;
+}): { rootSunSeconds: number; changed: boolean } {
+  const boosted = grantTutorialWarehouseBoostPure({
+    rootFertilizerSeconds: input.rootSunSeconds,
+    reserveFertilizerSeconds: input.reserveSunSeconds,
+    effectivePresetSeconds: input.effectivePresetSeconds,
+  });
+  return {
+    rootSunSeconds: boosted.rootFertilizerSeconds,
+    changed: boosted.changed,
+  };
+}
+
+/**
+ * Fill the factory cell row for the tutorial accelerator.
+ * Same full row as the warehouse rocket, on the water root only.
+ */
+export function grantTutorialFactoryBoostPure(input: {
+  rootWaterSeconds: number;
+  reserveWaterSeconds: number;
+  effectivePresetSeconds: number;
+}): { rootWaterSeconds: number; changed: boolean } {
+  const boosted = grantTutorialWarehouseBoostPure({
+    rootFertilizerSeconds: input.rootWaterSeconds,
+    reserveFertilizerSeconds: input.reserveWaterSeconds,
+    effectivePresetSeconds: input.effectivePresetSeconds,
+  });
+  return {
+    rootWaterSeconds: boosted.rootFertilizerSeconds,
+    changed: boosted.changed,
+  };
+}
+
+/**
+ * Do not invent reserve seconds. A sun cell row still caps the reserve to the
+ * room beside the root, and a finished sun catch drops a leftover ≤ 10s.
  */
 export function topUpTutorialReservesPure(input: {
   reserveWaterSeconds: number;
@@ -135,6 +123,10 @@ export function topUpTutorialReservesPure(input: {
   reserveFertilizerSeconds: number;
   effectivePresetSeconds: number;
   tutorialRootSeconds?: number;
+  /** Seconds still sitting on the sun root. A leftover cell row must not be topped up. */
+  rootSunSeconds?: number;
+  /** Stage-8 sun catch is over. Do not refill the reserve, and drop a leftover ≤ 10s. */
+  sunCareFinished?: boolean;
 }): {
   reserveWaterSeconds: number;
   reserveSunSeconds: number;
@@ -152,14 +144,34 @@ export function topUpTutorialReservesPure(input: {
       Math.floor(Number(input.tutorialRootSeconds) || V3_TUTORIAL_ROOT_SECONDS),
     ),
   );
-  const topUp = (raw: number): number => {
-    const sec = clampReserveSeconds(raw, capacity);
-    if (sec <= 0 || sec >= target) return sec;
-    return clampReserveSeconds(target, capacity);
-  };
-  const reserveWaterSeconds = topUp(input.reserveWaterSeconds);
-  const reserveSunSeconds = topUp(input.reserveSunSeconds);
-  const reserveFertilizerSeconds = topUp(input.reserveFertilizerSeconds);
+  const reserveWaterSeconds = clampReserveSeconds(
+    input.reserveWaterSeconds,
+    capacity,
+  );
+  const rootSun = Math.max(0, Math.floor(Number(input.rootSunSeconds) || 0));
+  // Apple-tree cells are collected 5s at a time, same as the warehouse.
+  // While any of that row is still on the root, keep the reserve inside the
+  // room beside those cells. Do not add seconds that were never collected.
+  let reserveSunSeconds = clampReserveSeconds(
+    input.reserveSunSeconds,
+    capacity,
+  );
+  if (rootSun > 0) {
+    const room = Math.max(0, V3_TUTORIAL_WAREHOUSE_BOOST_SECONDS - rootSun);
+    if (reserveSunSeconds > room) reserveSunSeconds = room;
+  }
+  if (
+    input.sunCareFinished === true &&
+    reserveSunSeconds > 0 &&
+    reserveSunSeconds <= target
+  ) {
+    reserveSunSeconds = 0;
+  }
+  // Warehouse cells are collected 5s at a time. Do not invent a 6th cell.
+  const reserveFertilizerSeconds = clampReserveSeconds(
+    input.reserveFertilizerSeconds,
+    capacity,
+  );
   return {
     reserveWaterSeconds,
     reserveSunSeconds,
@@ -172,4 +184,42 @@ export function topUpTutorialReservesPure(input: {
       reserveFertilizerSeconds !==
         clampReserveSeconds(input.reserveFertilizerSeconds, capacity),
   };
+}
+
+/**
+ * Lesson sun already paid XP and apples. Close that cycle on tutorial
+ * finish unless a Care activity is still being played or the cycle was claimed.
+ */
+export function shouldCloseTutorialCareCycle(input: {
+  activityStatus: string | null;
+  sunCompleted: boolean;
+  claimedAt: Date | string | null;
+  /** Live claim stores growth. The lesson stamp stores 0. */
+  claimedTreeGrowth?: number | null;
+}): boolean {
+  if (input.sunCompleted !== true) return false;
+  if (input.activityStatus === "active") return false;
+  const growth = Number(input.claimedTreeGrowth ?? 0);
+  if (input.claimedAt != null && Number.isFinite(growth) && growth > 0) {
+    return false;
+  }
+  return true;
+}
+
+/**
+ * Old lesson sun wrote `claimed_xp` and the apples, but not `claimed_at`.
+ * A later live claim must not pay that sun again. A live cycle leaves
+ * `claimed_xp` null until the claim itself.
+ */
+export function tutorialSunRewardRecordedBeforeClaim(input: {
+  claimedAt: unknown;
+  claimedXp: unknown;
+}): boolean {
+  if (input.claimedAt != null && input.claimedAt !== "") return false;
+  if (input.claimedXp == null || input.claimedXp === "") return false;
+  const xp =
+    typeof input.claimedXp === "number"
+      ? input.claimedXp
+      : Number(input.claimedXp);
+  return Number.isFinite(xp) && xp >= 0;
 }

@@ -2,6 +2,9 @@
 
 export const TUTORIAL_OVERLAY_FADE_S = 0.36;
 
+/** Max, his last line, and the field buttons share this farewell. */
+export const TUTORIAL_FAREWELL_MS = 1000;
+
 export const TUTORIAL_OVERLAY_TRANSITION = {
   duration: TUTORIAL_OVERLAY_FADE_S,
   ease: [0.22, 1, 0.36, 1] as const,

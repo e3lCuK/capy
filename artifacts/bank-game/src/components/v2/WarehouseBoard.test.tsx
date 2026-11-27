@@ -27,28 +27,31 @@ describe("WarehouseBoard", () => {
     expect(html).toContain("Яблоки");
     expect(html).toContain("Сок");
     expect(html).toContain("Шестерёнки");
+    expect(html).toContain("warehouse-apple.png");
+    expect(html).toContain("warehouse-juice.png");
+    expect(html).toContain("warehouse-gear.png");
     expect(html).toContain('data-warehouse-item="apples"');
-    expect(html).toContain("#ffc107");
     expect(html).toContain('data-warehouse-item="juice"');
-    expect(html).toContain("#ef4444");
     expect(html).toContain('data-warehouse-item="gears"');
     expect(html).toContain('data-warehouse-item-count="apples">20<');
     expect(html).toContain('data-warehouse-item-count="juice">17<');
     expect(html).toContain('data-warehouse-item-count="gears">3<');
+    expect(html).not.toContain("warehouse-board-item--empty");
     expect(html).not.toContain("×");
     expect(html).not.toContain("Склад");
     expect(html).not.toContain("37 / 45");
-    expect(html).not.toContain("Увеличить вместимость</");
-    expect(html).toContain("Шестерёнки 3. Увеличить вместимость");
-    expect(html).toContain('data-warehouse-spend="true"');
+    expect(html).not.toContain("Увеличить вместимость");
+    expect(html).not.toContain('data-warehouse-spend="true"');
     expect(html).toContain('data-warehouse-item="gears"');
     expect(html).toContain('data-warehouse-board="true"');
     expect(cssSrc).toMatch(
-      /\.warehouse-board-item\s*\{[\s\S]*?width:\s*var\(--action-btn-size/,
+      /\.warehouse-board-item\s*\{[\s\S]*?border-radius:\s*16px/,
     );
     expect(cssSrc).toMatch(
-      /\.warehouse-board-item\s*\{[\s\S]*?height:\s*var\(--action-btn-size/,
+      /\.warehouse-board-item-icon\s*\{[\s\S]*?height:\s*72px/,
     );
+    expect(cssSrc).toContain(".warehouse-window");
+    expect(cssSrc).toContain('data-field-mode="warehouse"');
     const pageSrc = readFileSync(resolve(__dirname, "../../pages/GamePage.tsx"), "utf8");
     expect(pageSrc).toContain("flashWarehouseCapacityGain");
     expect(pageSrc).toContain("warehouseCapacityAwarded");
@@ -56,7 +59,7 @@ describe("WarehouseBoard", () => {
     expect(pageSrc).toContain("apple-basket-popup v3-sky-warehouse-capacity-gain");
   });
 
-  it("disables spend when there are no gears", () => {
+  it("shows gears as a plain card even when the count is zero", () => {
     const html = renderToStaticMarkup(
       createElement(WarehouseBoard, {
         warehouse: parseWarehousePublic({
@@ -64,10 +67,98 @@ describe("WarehouseBoard", () => {
           gearCount: 0,
           gearProgress: 20,
         }),
-        onUseGear: () => {},
       }),
     );
-    expect(html).toContain("disabled");
     expect(html).toContain('data-warehouse-item-count="gears">0<');
+    expect(html).toContain('class="warehouse-board-item warehouse-board-item--empty" data-warehouse-item="apples"');
+    expect(html).toContain('class="warehouse-board-item warehouse-board-item--empty" data-warehouse-item="juice"');
+    expect(html).toContain('class="warehouse-board-item warehouse-board-item--empty" data-warehouse-item="gears"');
+    expect(html).not.toContain("<button");
+    expect(html).not.toContain("disabled");
+    expect(cssSrc).toMatch(
+      /\.warehouse-board-item--empty\s*\{[^}]*opacity:\s*0\.55/,
+    );
+  });
+
+  it("puts the largest stock first", () => {
+    const html = renderToStaticMarkup(
+      createElement(WarehouseBoard, {
+        warehouse: parseWarehousePublic({
+          apples: 1,
+          juice: 4,
+          gearCount: 9,
+        }),
+      }),
+    );
+    const order = [...html.matchAll(/data-warehouse-item="(apples|juice|gears)"/g)].map(
+      (match) => match[1],
+    );
+    expect(order).toEqual(["gears", "juice", "apples"]);
+  });
+
+  it("shows question marks for apple and juice and leads with gears during tutorial", () => {
+    const html = renderToStaticMarkup(
+      createElement(WarehouseBoard, {
+        tutorialStock: true,
+        warehouse: parseWarehousePublic({
+          apples: 8,
+          juice: 3,
+          gearCount: 1,
+        }),
+      }),
+    );
+    const order = [...html.matchAll(/data-warehouse-item="(apples|juice|gears)"/g)].map(
+      (match) => match[1],
+    );
+    expect(order).toEqual(["gears", "apples", "juice"]);
+    expect(html).toContain("warehouse-gear.png");
+    expect(html).toContain("warehouse-question.png");
+    expect(html).not.toContain("warehouse-apple.png");
+    expect(html).not.toContain("warehouse-juice.png");
+    expect(html).not.toContain("Яблоки");
+    expect(html).not.toContain("Сок");
+    expect(html).toContain("Шестерёнки");
+    expect(html).not.toContain('data-warehouse-item-count="apples"');
+    expect(html).not.toContain('data-warehouse-item-count="juice"');
+    expect(html).toContain('data-warehouse-item-count="gears">1<');
+  });
+
+  it("shows the apple once the apple tree is built and keeps juice unknown", () => {
+    const html = renderToStaticMarkup(
+      createElement(WarehouseBoard, {
+        tutorialStock: true,
+        revealApples: true,
+        warehouse: parseWarehousePublic({
+          apples: 1,
+          juice: 0,
+          gearCount: 1,
+        }),
+      }),
+    );
+    expect(html).toContain("warehouse-apple.png");
+    expect(html).toContain("Яблоки");
+    expect(html).toContain('data-warehouse-item-count="apples">1<');
+    expect(html).toContain("warehouse-question.png");
+    expect(html).not.toContain("warehouse-juice.png");
+    expect(html).not.toContain("Сок");
+  });
+
+  it("shows juice once the factory is built and keeps the count", () => {
+    const html = renderToStaticMarkup(
+      createElement(WarehouseBoard, {
+        tutorialStock: true,
+        revealApples: true,
+        revealJuice: true,
+        warehouse: parseWarehousePublic({
+          apples: 0,
+          juice: 1,
+          gearCount: 1,
+        }),
+      }),
+    );
+    expect(html).toContain("warehouse-juice.png");
+    expect(html).toContain("Сок");
+    expect(html).toContain('data-warehouse-item-count="juice">1<');
+    expect(html).not.toContain("warehouse-question.png");
   });
 });

@@ -217,6 +217,8 @@ import {
     amount: numeric("amount").notNull().default("0"),
     kind: text("kind"),
     type: text("type"),
+    /** Farm object that produced the row: tree, storage, juice, yard, tutorial. */
+    source: text("source"),
     earnedDate: text("earned_date"),
     createdAt: timestamp("created_at").notNull().defaultNow(),
   });

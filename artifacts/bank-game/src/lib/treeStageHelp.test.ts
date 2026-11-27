@@ -28,7 +28,8 @@ describe("tree stage help copy", () => {
   });
 
   it("modal shows current stage and ranges without extra hint copy", () => {
-    expect(pageSrc).toContain("FarmStagesHelpModal");
+    expect(pageSrc).toContain("FieldGuideModal");
+    expect(pageSrc).toContain("growthTab={farmStagesHelpInitialTab(viewMode)}");
     expect(modalSrc).toContain("describeCurrentTreeGrowth");
     expect(modalSrc).toContain("treeStageRangeLabel");
     expect(modalSrc).toContain("data-tree-stage-now");

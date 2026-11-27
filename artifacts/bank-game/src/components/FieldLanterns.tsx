@@ -4,6 +4,8 @@
  */
 
 import lanternUrl from "@/assets/field-lantern.png";
+
+export const FIELD_LANTERN_BOOT_URL = lanternUrl;
 import IsoAnchorMarker from "@/components/IsoAnchorMarker";
 import { fieldLanternArtStyle } from "@/lib/fieldLanternArt";
 import {
@@ -41,7 +43,8 @@ export default function FieldLanterns() {
           >
             <img
               className="field-lantern-art"
-              src={lanternUrl}
+              data-field-boot-art=""
+              src={FIELD_LANTERN_BOOT_URL}
               alt=""
               draggable={false}
               aria-hidden="true"

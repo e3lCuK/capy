@@ -7,7 +7,7 @@ import {
   type ReactNode,
 } from "react";
 import { createPortal } from "react-dom";
-import { motion, AnimatePresence, MotionConfig, useAnimation } from "framer-motion";
+import { motion, AnimatePresence, MotionConfig } from "framer-motion";
 import {
   UserState,
   DEFAULT_CAPITAL,
@@ -27,17 +27,18 @@ import { api, type LeaderboardPlayer } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { STAGE_DIMS } from "@/components/TreeSVG";
 import AppleTreeStage1Art from "@/components/AppleTreeStage1Art";
-import RostokTreeIcon from "@/components/RostokTreeIcon";
+import FieldBuildStubs from "@/components/FieldBuildStubs";
+import FieldBuildProgress from "@/components/FieldBuildProgress";
 import FallingGameWater, { GameType } from "@/components/FallingGameWater";
 import ClickGameSun from "@/components/ClickGameSun";
 import FertilizerMatchGame from "@/components/FertilizerMatchGame";
 import FertilizerIcon, { WarehouseGearIcon } from "@/components/FertilizerIcon";
 import AchievementsModal, { ACHIEVEMENTS } from "@/components/AchievementsModal";
 import { isAchievementClaimable } from "@/lib/achievements";
-import { Apple, Droplets, Sun, Play, CheckCircle2, Shovel, Lock, X, TreePine, Pencil, Check, Settings, ScrollText, Star, Gift, Clock, Zap, ChevronDown, ChevronLeft, ChevronRight, Trophy, Layers3, Medal } from "lucide-react";
+import { Apple, Droplets, Sun, Play, CheckCircle2, Shovel, X, TreePine, Gift, Clock, Zap, ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";
 import LevelWidget from "@/components/LevelWidget";
 import LevelUpAnimation from "@/components/LevelUpAnimation";
-import { getLevelProgress } from "@/lib/levels";
+import { calcLevel, getLevelProgress } from "@/lib/levels";
 import GameAreaBg from "@/components/GameAreaBg";
 import FieldIsoTileLayer from "@/components/FieldIsoTileLayer";
 import FieldPathLayer from "@/components/FieldPathLayer";
@@ -45,12 +46,14 @@ import FieldLanterns from "@/components/FieldLanterns";
 import FieldGroveTrees from "@/components/FieldGroveTrees";
 import FieldLogs from "@/components/FieldLogs";
 import FieldStumps from "@/components/FieldStumps";
+import FieldGrass from "@/components/FieldGrass";
 import FieldRocks from "@/components/FieldRocks";
+import FieldFences from "@/components/FieldFences";
 import FieldStubLots from "@/components/FieldStubLots";
 import IsoGridOverlay from "@/components/IsoGridOverlay";
 import IsoAnchorMarker from "@/components/IsoAnchorMarker";
 import AppleBasket from "@/components/AppleBasket";
-import FarmStagesHelpModal from "@/components/v2/FarmStagesHelpModal";
+import FieldGuideModal from "@/components/v2/FieldGuideModal";
 import Factory from "@/components/Factory";
 import Dvorishche from "@/components/Dvorishche";
 import Mountain from "@/components/Mountain";
@@ -63,9 +66,12 @@ import {
 import { growthAboveHostBottomPx } from "@/lib/growthAboveCanopy";
 import UndergroundSoilArt from "@/components/v2/UndergroundSoilArt";
 import SettingsWidget from "@/components/SettingsWidget";
+import HudNoticeOutline from "@/components/HudNoticeOutline";
 import EconomyV2MockLayer from "@/components/v2/EconomyV2MockLayer";
 import RootEnergyLayer from "@/components/v2/RootEnergyLayer";
-import EconomyV3RootSystem from "@/components/v2/EconomyV3RootSystem";
+import EconomyV3RootSystem, {
+  V3_VISUAL_SCALE_SECONDS,
+} from "@/components/v2/EconomyV3RootSystem";
 import DvorishcheExcessColumn, {
   dvorishcheColumnLiveSeconds,
   dvorishcheColumnRemainingSeconds,
@@ -73,15 +79,51 @@ import DvorishcheExcessColumn, {
 import CapitalChestUnderRoots from "@/components/v2/CapitalChestUnderRoots";
 import SkyEconomyCloud from "@/components/v2/SkyEconomyCloud";
 import V3RootWaitTimer from "@/components/v2/V3RootWaitTimer";
-import FlaskIncomeHelpModal from "@/components/v2/FlaskIncomeHelpModal";
-import VaultCapitalHelpModal from "@/components/v2/VaultCapitalHelpModal";
-import {
-  resolveFlaskIncomeHelpTone,
-  type FlaskIncomeHelpTone,
-} from "@/lib/flaskIncomeHelp";
+import { resolveFlaskIncomeHelpTone } from "@/lib/flaskIncomeHelp";
 import { computeAverageIncomePercent } from "@/lib/incomeHistoryAvgPercent";
 import { formatIncomeHistoryDate } from "@/lib/incomeHistoryDate";
 import TreeRewardToken from "@/components/v2/TreeRewardToken";
+import factoryJuiceArtUrl from "@/assets/factory-juice-icon.png";
+import tutorialFarmerUrl from "@/assets/tutorial-farmer.png";
+import factoryJuiceCreditArtUrl from "@/assets/factory-juice-collect.png";
+import creditGearArtUrl from "@/assets/credit-gear-icon.png";
+import creditCoinArtUrl from "@/assets/credit-coin-icon.png";
+import capitalTotalBannerUrl from "@/assets/capital-total-banner.png";
+import settingsGearArtUrl from "@/assets/settings-gear.png";
+import hudBookArtUrl from "@/assets/hud-book.png";
+import hudTrophyArtUrl from "@/assets/hud-trophy.png";
+import hudScrollArtUrl from "@/assets/hud-scroll.png";
+import hudMedalArtUrl from "@/assets/hud-medal.png";
+import incomeHistoryBagUrl from "@/assets/income-history-bag.png";
+import incomeHistoryScrollUrl from "@/assets/income-history-scroll.png";
+import incomeHistoryTreeUrl from "@/assets/apple-tree-stage1-bare.png";
+import incomeHistoryWarehouseUrl from "@/assets/warehouse-field.png";
+import incomeHistoryFactoryUrl from "@/assets/factory-field.png";
+import incomeHistoryYardUrl from "@/assets/dvorishche-field.png";
+import incomeHistoryBookUrl from "@/assets/field-guide-book.png";
+import ratingTrophyUrl from "@/assets/rating-trophy.png";
+import visitRewardsCalendarUrl from "@/assets/visit-rewards-calendar.png";
+import visitDayCheckUrl from "@/assets/visit-day-check.png";
+import visitDayStarUrl from "@/assets/visit-day-star.png";
+import visitDayLockUrl from "@/assets/visit-day-lock.png";
+import visitClaimHandUrl from "@/assets/visit-claim-hand.png";
+import ratingMedal1Url from "@/assets/rating-medal-1.png";
+import ratingMedal2Url from "@/assets/rating-medal-2.png";
+import ratingMedal3Url from "@/assets/rating-medal-3.png";
+import levelIsland1Url from "@/assets/level-island-1.png";
+import levelIsland2Url from "@/assets/level-island-2.png";
+import levelIsland3Url from "@/assets/level-island-3.png";
+import levelIsland4Url from "@/assets/level-island-4.png";
+import levelIsland5Url from "@/assets/level-island-5.png";
+import levelIsland6Url from "@/assets/level-island-6.png";
+import levelIsland7Url from "@/assets/level-island-7.png";
+import levelIsland8Url from "@/assets/level-island-8.png";
+import levelIsland9Url from "@/assets/level-island-9.png";
+import levelIsland10Url from "@/assets/level-island-10.png";
+import creditAppleArtUrl from "@/assets/credit-apple-icon.png";
+import creditGrowthArtUrl from "@/assets/credit-growth-icon.png";
+import creditXpArtUrl from "@/assets/credit-xp-icon.png";
+import metelkaWebArtUrl from "@/assets/excess-web.png";
 import { TREE_REWARD_AUTO_COLLECT_MS } from "@/lib/appleCollectDrag";
 import { INCOME_CHEST_FLOAT_MS } from "@/lib/incomeChestFeedback";
 import {
@@ -166,6 +208,7 @@ import {
 import {
   CARE_SHOVEL_AUTO_PRESS_MS,
   canStartV3CareActivity,
+  V3_CARE_PLAYABLE_MIN_SECONDS,
   formatV3CareError,
   isV3CareSessionBlocking,
   isV3CareStateConflict,
@@ -180,16 +223,30 @@ import {
   sessionScoresFromV3Claim,
   sessionScoresFromV3RewardPreview,
   applesFromV3CareScores,
+  appleFractionalAwardPoints,
   resolveCareAppleSpriteCount,
+  sunCareSpriteCount,
   pickV3CareCycleForGrowth,
   resolveV3CareGrowthMmDelta,
   shouldAcknowledgeV3CareCycle,
+  careActivityResultHasVisibleReward,
   shouldAutoAckV3CareActivity,
+  resolveV3CareWindowActivate,
+  careCycleRewardQueueKey,
+  resolveCareShovelAutoPressKey,
+  shouldEnqueueCareCycleReward,
+  isTutorialSettledCareCycle,
+  rememberTutorialSettledCareCycle,
+  readTutorialSettledCareCycle,
   shouldRenderV3ActivityAsShovel,
   shouldRenderV3SunAsShovel,
   shouldShowV3CareShovel,
   shouldShowV3RewardPreview,
 } from "@/lib/v3CareClient";
+import {
+  describeStoredResourceReward,
+  warehouseIsFull,
+} from "@/lib/warehouseOverflow";
 import {
   canEnterDvorishche,
   canEnterWarehouse,
@@ -199,11 +256,13 @@ import {
   v3VisibleActivityKinds,
   v3VisibleRootKinds,
   v3SkyChromeAccent,
+  v3ObjectFlaskChrome,
   v3ActivityButtonLabel,
   skyObjectStageLabel,
   farmStagesHelpInitialTab,
   shouldShowWarehousePageFill,
   canEnterVault,
+  canExitVault,
   type FieldMode,
 } from "@/lib/fieldMode";
 import { useFieldCamera } from "@/lib/useFieldCamera";
@@ -213,47 +272,98 @@ import {
 } from "@/lib/fieldIsoObjects";
 import FarmCapitalBoard from "@/components/v2/FarmCapitalBoard";
 import WarehouseBoard from "@/components/v2/WarehouseBoard";
+import WarehouseWindow from "@/components/v2/WarehouseWindow";
+import AppleTreeWindow from "@/components/v2/AppleTreeWindow";
+import FactoryWindow from "@/components/v2/FactoryWindow";
+import DvorishcheWindow from "@/components/v2/DvorishcheWindow";
 import {
   applyWarehouseToState,
   displayGearProgressPercent,
+  formatFieldCollectCredit,
+  formatPlainCredit,
   formatWarehouseGearAwardLabel,
+  REWARD_CREDIT_FLOAT,
   inferWarehouseGearAward,
   parseWarehouseGearAward,
   parseWarehousePublic,
   warehouseCapacityAwarded,
   warehouseRewardTokenOffset,
+  WAREHOUSE_REWARD_DROP_S,
+  WAREHOUSE_REWARD_DROP_Y,
   WAREHOUSE_CAPACITY_GAIN_MS,
   WAREHOUSE_GEAR_GAIN_MS,
 } from "@/lib/warehouse";
 import {
+  completeRewardCreditPlayback,
+  INITIAL_REWARD_CREDIT,
+  startRewardCreditPlayback,
+  stopRewardCreditPlayback,
+  type RewardCreditKind,
+} from "@/lib/rewardCreditPlayback";
+import { FACTORY_CHARGE_REVEAL_MS } from "@/lib/factoryChargeReveal";
+import {
   applyFactoryToState,
+  canFillFactory,
   displayJuiceProgressPercent,
-  formatFactoryJuiceAwardLabel,
+  factoryCoveredSeconds,
+  formatFactoryCharge,
+  formatFactoryError,
   parseFactoryPublic,
 } from "@/lib/juiceProduction";
 import FieldObjectCapital from "@/components/v2/FieldObjectCapital";
+import {
+  dvorishcheEnergyCloudParts,
+  energyFormedWithCapital,
+  objectEnergyStockSeconds,
+  resolveObjectEnergyOutline,
+  resolveYardEnergyOutline,
+} from "@/lib/objectEnergyCloud";
+import {
+  incomeHistorySourceFromRow,
+  mergeIncomeHistorySources,
+  type IncomeHistorySource,
+} from "@/lib/incomeHistorySource";
 import {
   applyObjectIncomeToFarmCapital,
   applyVaultIncomeToFarmCapital,
   farmCapitalForFieldMode,
   farmCapitalFromBalances,
+  formatFarmCapitalAmount,
   farmActivityIncomeObjectForFieldMode,
   farmCapitalSnapshotKey,
 } from "@/lib/farmCapital";
 import {
   clampDvorishcheMetelkaReserve,
+  clearDvorishcheYardUi,
+  clearTutorialYardRewardClaimed,
   loadDvorishcheYardUi,
+  loadTutorialYardCellSeconds,
+  loadTutorialYardRewardClaimed,
+  markTutorialYardRewardClaimed,
   persistDvorishcheYardUi,
+  saveTutorialYardCellSeconds,
 } from "@/lib/dvorishcheYardUi";
+import { persistSkyHudClosed } from "@/lib/skyHudClosed";
 import {
-  loadSkyHudClosed,
-  persistSkyHudClosed,
-} from "@/lib/skyHudClosed";
+  closeDebugPanel,
+  debugOpenBlockedReason,
+  registerDebugPanelPrepare,
+  type DebugPanelDecision,
+} from "@/lib/debugPanelChrome";
+import {
+  collectedFieldAppleIndices,
+  fieldRewardSessionKey,
+  fieldRewardTokenStillDue,
+  loadFieldRewardCollected,
+  rememberFieldRewardToken,
+  saveFieldRewardCollected,
+} from "@/lib/fieldRewardTokens";
 import { pulseMetelkaReceive } from "@/lib/v3TransferFlight";
 import {
   shouldFreezeV3FlaskClock,
   V3_ROOT_WAIT_HANDOFF_PROTECT_MS,
 } from "@/lib/v3RootWaitTimer";
+import { clearV3RootWaitClocks } from "@/lib/v3RootWaitTimerClockStorage";
 import {
   displayAppleProgressPercent,
   reconcilePolledAppleProgress,
@@ -277,7 +387,11 @@ import {
   shouldRefreshV3RootsFromClock,
 } from "@/lib/v3RootsRefresh";
 import V3ActivityReserveFill from "@/components/v2/V3ActivityReserveFill";
-import type { EconomyV3RootKind } from "@/lib/api";
+import type {
+  EconomyV2ExcessState,
+  EconomyV3CareActivityResult,
+  EconomyV3RootKind,
+} from "@/lib/api";
 import {
   buildWaterPreset,
   buildWaterV1LegacyPreset,
@@ -349,49 +463,79 @@ import {
 } from "@/lib/careActivityResultFill";
 import {
   TUTORIAL_ACTIVITY_DURATION_SEC,
-  TUTORIAL_CARE_GHOST_DELAY_MS,
   resolveV3CareMinigameDurationSec,
-  tutorialGrantTargetSeconds,
-  TUTORIAL_REWARD_TO_FINISH_MS,
   areAllV3CareActivitiesCompleted,
-  areV3TutorialRootsEnergyReady,
   getV3CareActivitiesCompleted,
   isV3TutorialActivitiesInteractionLocked,
-  isV3TutorialLiveCareStep,
-  isV3TutorialPreEnergyStep,
-  isV3TutorialRootEnergyReady,
-  isV3TutorialRootStep,
-  mergeStagedTutorialPrepare,
   mergeTutorialRootsPreserveFill,
-  nextV3TutorialFillKind,
-  nextV3TutorialStepFromCompletedActivities,
-  nextV3TutorialStepAfterRootTransfer,
-  resolveV3TutorialStepFromServer,
-  shouldApplyResolvedV3TutorialStep,
-  TUTORIAL_V3_FILL_MS,
-  TUTORIAL_V3_ROOT_POP_MS,
-  TUTORIAL_V3_WAIT_MS,
-  TUTORIAL_V3_WAIT_SECONDS,
-  tutorialWaitMsForCapital,
-  tutorialWaitSecondsForCapital,
   clearV3CareUiAfterTutorial,
-  resolveTutorialGenerationAnchorAt,
   shouldClearStaleV3CareUiAfterTutorial,
+  tutorialLevelHudVisible,
   tutorialStepAfterWelcome,
-  TUTORIAL_PLAN_ICON_COLORS,
-  V3_TUTORIAL_CARE_OVERLAY,
-  V3_TUTORIAL_REWARD_OVERLAY,
-  type CapitalTransferTutorialPhase,
-  type TutorialStep,
-  type TutorialV3TimerKind,
-  tutorialHighlightRoot,
   tutorialRecommendedV3Activity,
   v3TutorialOverlayConfig,
-  v3TutorialOverlayPresenceKey,
-  withTutorialRootSeconds,
+  V3_TUTORIAL_APPLE_TREE,
+  V3_TUTORIAL_DVORISHCHE,
+  V3_TUTORIAL_FACTORY,
+  V3_TUTORIAL_FARM_COMPLETE_INDEX,
+  V3_TUTORIAL_FARMER_SPEECH,
+  V3_TUTORIAL_GEAR_BRIEF_INDEX,
+  V3_TUTORIAL_GEAR_REWARD_INDEX,
+  V3_TUTORIAL_ROCKET_SPEECH_INDEX,
+  V3_TUTORIAL_VAULT_REDISTRIBUTE,
+  V3_TUTORIAL_WAREHOUSE_TOUR,
+  V3_TUTORIAL_YARD_ACTION_INDEX,
+  V3_WAREHOUSE_TOUR_BEATS,
+  type TutorialStep,
 } from "@/lib/tutorialFlow";
+import { resolveTutorialHighlights } from "@/lib/tutorialHighlight";
+import { tutorialNextLotBlocked } from "@/lib/tutorialBuildLot";
+import {
+  tutorialAutoMove,
+  tutorialBackAllowed,
+  tutorialForwardLocked,
+  tutorialManualForward,
+  tutorialSnapshotAfter,
+  tutorialSpeechNumber,
+  tutorialVaultCloseHoldsSpeech,
+  tutorialActionReady,
+  tutorialJuiceYardGate,
+  type TutorialNavSnapshot,
+} from "@/lib/tutorialSpeechNav";
+import {
+  TUTORIAL_BUILD_FILL_MS,
+  TUTORIAL_BUILD_REVEAL_MS,
+  tutorialBuildHostStyle,
+  tutorialBuildRevealStyle,
+  type TutorialBuildObjectId,
+} from "@/lib/tutorialBuildProgress";
+import {
+  markTutorialWarehouseBuilt,
+  markTutorialWarehouseCapital,
+  resetTutorialWarehouseClock,
+  resumeTutorialWarehouseClock,
+  tutorialWarehouseRocketSpent,
+} from "@/lib/tutorialWarehouseClock";
+import {
+  markTutorialTreeBuilt,
+  markTutorialTreeCapital,
+  resetTutorialTreeClock,
+  unfreezeTutorialTreeClock,
+} from "@/lib/tutorialTreeClock";
+import {
+  markTutorialFactoryBuilt,
+  markTutorialFactoryCapital,
+  resetTutorialFactoryClock,
+} from "@/lib/tutorialFactoryClock";
+import {
+  clearTutorialPlace,
+  isTutorialPlaceAtStart,
+  loadTutorialPlace,
+  saveTutorialPlace,
+} from "@/lib/tutorialPlace";
 import {
   TUTORIAL_CARD_ANIMATE,
+  TUTORIAL_FAREWELL_MS,
   TUTORIAL_CARD_EXIT,
   TUTORIAL_CARD_INITIAL,
   TUTORIAL_CARD_TRANSITION,
@@ -400,30 +544,10 @@ import {
   TUTORIAL_OVERLAY_INITIAL,
   TUTORIAL_OVERLAY_TRANSITION,
 } from "@/lib/tutorialOverlayMotion";
-import VaultWidget, { VaultSafeIcon } from "@/components/VaultWidget";
-import {
-  armTutorialWaitClock,
-  clearTutorialFastFillUsed,
-  clearTutorialWaitClock,
-  loadTutorialFastFillUsed,
-  loadTutorialWaitClock,
-  persistTutorialFastFillUsed,
-  persistTutorialWaitClock,
-} from "@/lib/tutorialWaitClock";
-import {
-  computeTutorialCompensation,
-  reconcileMoneyAgainstTutorialRubleFloor,
-  reconcileTutorialHandoffBalances,
-} from "@/lib/tutorialCompensation";
-import {
-  clearTutorialCompensationClock,
-  loadTutorialCompensationClock,
-  markTutorialCompensationEnded,
-  markTutorialCompensationStarted,
-} from "@/lib/tutorialCompensationClock";
-import V3TutorialFillTimer from "@/components/v2/V3TutorialFillTimer";
+import VaultWidget from "@/components/VaultWidget";
+import { clearTutorialWaitClock } from "@/lib/tutorialWaitClock";
+import { reconcileMoneyAgainstTutorialRubleFloor } from "@/lib/tutorialCompensation";
 
-import { APP_GIT_SHA, APP_VERSION } from "@/lib/engine";
 import {
   UNDERGROUND_ROOTS_WIPE_TRANSITION,
   undergroundRootsWipeAnimate,
@@ -456,13 +580,23 @@ interface Floater {
   gold?: boolean;
 }
 
-const APPLE_POSITIONS: [number, number][][] = [
-  [[32, 40], [63, 44], [46, 47], [46, 16]],
-  [[20, 52], [75, 52], [44, 57], [45, 22]],
-  [[16, 50], [77, 50], [43, 55], [45, 20]],
-  [[14, 50], [80, 50], [42, 54], [44, 20]],
-  [[12, 48], [81, 48], [41, 52], [43, 18]],
-];
+const LEVEL_ISLAND_ART: Record<number, string> = {
+  1: levelIsland1Url,
+  2: levelIsland2Url,
+  3: levelIsland3Url,
+  4: levelIsland4Url,
+  5: levelIsland5Url,
+  6: levelIsland6Url,
+  7: levelIsland7Url,
+  8: levelIsland8Url,
+  9: levelIsland9Url,
+  10: levelIsland10Url,
+};
+
+function levelIslandArtUrl(level: number): string | null {
+  return LEVEL_ISLAND_ART[level] ?? null;
+}
+
 const APPLE_SIZES = [3, 3, 4, 4, 4];
 /** Collectible Care tokens — smaller than the 9px pass, still above décor 3px. */
 const CARE_REWARD_TOKEN_RADIUS = 6;
@@ -491,7 +625,7 @@ function SessionActionsPortal({
 }
 
 export default function GamePage({ state, onStateChange, notif, onClearNotif, onResetAccount }: Props) {
-  const { user, logout, updateNickname } = useAuth();
+  const { user, logout } = useAuth();
   const [now, setNow] = useState(Date.now());
   const [floaters, setFloaters] = useState<Floater[]>([]);
   const [actionLoading, setActionLoading] = useState(false);
@@ -555,10 +689,6 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
   const [fadeActivities, setFadeActivities] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false); // collapsed by default
   const [historyNotif, setHistoryNotif] = useState(notif ?? false);
-  const [editingNick, setEditingNick] = useState(false);
-  const [nickVal, setNickVal] = useState(user?.nickname ?? user?.username ?? "");
-  const [nickErr, setNickErr] = useState("");
-  const [nickBusy, setNickBusy] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
   const settingsRef = useRef<HTMLDivElement>(null);
   const autoClaimedOnLoadRef = useRef(false);
@@ -577,6 +707,10 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
   const [showActivityGhost, setShowActivityGhost] = useState(false);
   /** Compact error / status for v3 Care activity lifecycle (preview). */
   const [v3CareBusy, setV3CareBusy] = useState(false);
+  const [factoryFillBusy, setFactoryFillBusy] = useState(false);
+  const [factoryChargeAnimating, setFactoryChargeAnimating] = useState(false);
+  const [factoryChargeReveal, setFactoryChargeReveal] = useState(0);
+  const factoryFillLockRef = useRef(false);
   /** Finish failed — allow retry without re-running the minigame. */
   const [v3PendingFinish, setV3PendingFinish] = useState<{
     activity: EconomyV3RootKind;
@@ -592,6 +726,8 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
   const v3RecoveredSessionRef = useRef<string | null>(null);
   const v3FinishCycleInFlightRef = useRef(false);
   const v3ClaimCycleInFlightRef = useRef(false);
+  /** Cycle ids whose fresh claim already entered the reward queue. */
+  const presentedCareCycleRewardKeysRef = useRef(new Set<string>());
   const v3AckCycleInFlightRef = useRef(false);
   const v3CycleRecoveredRef = useRef<string | null>(null);
   /** Live trio→«Уход» converge in progress — F5 recovery must not steal with restore_shovel. */
@@ -603,20 +739,53 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
     playerXp: number;
     playerLevel: number;
     gearAward: number;
+    juiceAward: number;
   } | null>(null);
+  const tutorialWarehouseRewardRef = useRef(false);
+  const tutorialFactoryRewardRef = useRef(false);
+  const tutorialFactoryJuiceShownRef = useRef(false);
+  /** Server snapshot of the activity reward. Kept until acknowledge succeeds. */
+  const careResultRef = useRef<EconomyV3CareActivityResult | null>(null);
+  /** Reward window was opened from the snapshot, so acknowledge must not open it again. */
+  const careRewardPresentedRef = useRef(false);
+  /** Activity whose reward window should acknowledge when it closes. */
+  const careRewardAckRef = useRef<EconomyV3RootKind | null>(null);
+  const careRewardSawUiRef = useRef(false);
+  /** Sun finish already wrote XP, apples, and mm. The window plays the snapshot. */
+  const sunPayoutRef = useRef<{
+    xp: number;
+    base: number;
+    bonus: number;
+    playerXp: number;
+    playerLevel: number;
+    sprites: number;
+    storedApples: number;
+    discardedApples: number;
+    mm: number;
+    remainder: number;
+    /** Progress points of a leftover-only sun claim. 0 when a whole apple was stored. */
+    progressAwardPercent: number;
+  } | null>(null);
+  const appleFractionalAwardPercentRef = useRef(0);
+  const juiceProgressAwardRef = useRef(0);
+  const appleStoreLinesRef = useRef<string[]>([]);
+  const juiceStoreLinesRef = useRef<string[]>([]);
+  const [appleRewardLines, setAppleRewardLines] = useState<string[]>([]);
+  const [juiceRewardLines, setJuiceRewardLines] = useState<string[]>([]);
   const [showGrowthAnim, setShowGrowthAnim] = useState(false);
   /** True during +мм beat — defers stage graphic swap. */
   const showGrowthAnimRef = useRef(false);
   showGrowthAnimRef.current = showGrowthAnim;
   const [showApples, setShowApples] = useState(false);
-  /** Fertilizer income sits on the warehouse; Care / water stay on the tree. */
-  const [rewardCoinHost, setRewardCoinHost] = useState<"tree" | "warehouse">(
-    "tree",
+  /** Fertilizer income sits on the warehouse; water on the factory; Care on the tree. */
+  const [rewardCoinHost, setRewardCoinHost] = useState<
+    "tree" | "warehouse" | "factory"
+  >("tree",
   );
   const [appleCount, setAppleCount] = useState(1);
   const [collectedAppleIndices, setCollectedAppleIndices] = useState<number[]>([]);
-  const [flyingAppleIndices, setFlyingAppleIndices] = useState<number[]>([]);
-  /** Care / Metelka reward click: pulse basket / chest lock while the token flies. */
+  const [, setFlyingAppleIndices] = useState<number[]>([]);
+  /** Care / Metelka reward click: pulse basket / chest lock while the credit plays. */
   const [appleDropTargetActive, setAppleDropTargetActive] = useState(false);
   const [coinDropTargetActive, setCoinDropTargetActive] = useState(false);
   /** Vault wallet drag only — must not flip the capital face to a span on coin click. */
@@ -640,10 +809,26 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
   const [showApplePopup, setShowApplePopup] = useState(false);
   const [applePopupCount, setApplePopupCount] = useState(1);
   const [showIncomePopup, setShowIncomePopup] = useState(false);
+  /** Which accrual float is allowed on screen. Latest start wins. */
+  const [rewardCreditKind, setRewardCreditKind] = useState<RewardCreditKind | null>(
+    null,
+  );
+  const [rewardCreditEpoch, setRewardCreditEpoch] = useState(0);
+  const rewardCreditPlaybackRef = useRef(INITIAL_REWARD_CREDIT);
   /** Remount key so +₽ flash always replays. */
   const [incomePopupKey, setIncomePopupKey] = useState(0);
   /** Anchor inside `.game-area` (wipe-layer clip must not hide the flash). */
   const [incomePopupAnchor, setIncomePopupAnchor] = useState<{
+    x: number;
+    y: number;
+    /** Closed sky: pin +₽ to the right of the field building, not the hidden chest. */
+    beside?: boolean;
+    /** Closed sky, warehouse: pin the credit above the roof. */
+    above?: boolean;
+  } | null>(null);
+  /** Apple-tree ₽ flash is pinned above the canopy; other credits keep their hosts. */
+  const incomePopupPlaceRef = useRef<"tree" | "dvorishche" | null>(null);
+  const [applePopupAnchor, setApplePopupAnchor] = useState<{
     x: number;
     y: number;
   } | null>(null);
@@ -651,9 +836,11 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
   const [incomePopupTone, setIncomePopupTone] = useState<"gold" | "stone">(
     "gold",
   );
-  const [fieldMode, setFieldMode] = useState<FieldMode>(
-    () => loadDvorishcheYardUi().fieldMode,
-  );
+  const [fieldMode, setFieldMode] = useState<FieldMode>(() => {
+    // A reload must open the farm, not a leftover vault or warehouse window.
+    if (!(state.game.tutorialDone ?? true)) return "care";
+    return loadDvorishcheYardUi().fieldMode;
+  });
   /** Seconds collected onto Metelka — restored after F5 so energy stays on the button. */
   const [metelkaReserveSeconds, setMetelkaReserveSeconds] = useState(
     () => loadDvorishcheYardUi().reserveSeconds,
@@ -666,7 +853,19 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
   const [excessTransferHoldSeconds, setExcessTransferHoldSeconds] = useState(0);
   const metelkaReserveSecondsRef = useRef(0);
   metelkaReserveSecondsRef.current = metelkaReserveSeconds;
+  const [tutorialYardCellSeconds, setTutorialYardCellSeconds] = useState<
+    number | null
+  >(() => loadTutorialYardCellSeconds());
+  const tutorialYardCellSecondsRef = useRef(tutorialYardCellSeconds);
+  tutorialYardCellSecondsRef.current = tutorialYardCellSeconds;
+  const metelkaDisplaySecondsRef = useRef(0);
+  metelkaDisplaySecondsRef.current = metelkaDisplaySeconds;
   const excessSessionActiveRef = useRef(false);
+  /** Tutorial close: ignore a late web-clear that would reopen the attempt. */
+  const excessCancelHoldRef = useRef(false);
+  /** Production close: finish now, and keep finishing if the request fails. */
+  const metelkaPlayerCloseRef = useRef(false);
+  const metelkaCloseLockRef = useRef(false);
   const [lastIncomeAmount, setLastIncomeAmount] = useState(0);
   const capitalChestHostRef = useRef<HTMLDivElement | null>(null);
   const capitalFlaskHostRef = useRef<HTMLDivElement | null>(null);
@@ -687,42 +886,438 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
   /** Sync for async achievement checks (setState is not visible yet inside dismiss). */
   const tutorialDoneRef = useRef(tutorialDone);
   tutorialDoneRef.current = tutorialDone;
-  const [tutorialStep, setTutorialStep] = useState<TutorialStep>(
-    (state.game.tutorialDone ?? true) ? null : "welcome"
+  /** Keeps Max and the last line mounted while they fade out. */
+  const [tutorialLeave, setTutorialLeave] = useState(false);
+  const tutorialFinishInFlightRef = useRef(false);
+  const [tutorialStep] = useState<TutorialStep>(
+    (state.game.tutorialDone ?? true) ? null : tutorialStepAfterWelcome(true)
   );
-  /** capital-transfer: explain red flask first, then vault-drag card. */
-  const [capitalTransferPhase, setCapitalTransferPhase] =
-    useState<CapitalTransferTutorialPhase>("energy-explain");
+  /** Max's lines on the plant step. The arrow advances this. */
+  const [farmerSpeechIndex, setFarmerSpeechIndex] = useState(
+    () =>
+      (state.game.tutorialDone ?? true)
+        ? 0
+        : loadTutorialPlace().farmerSpeechIndex,
+  );
+  /** Second speech: the player has tapped the vault lot, so the safe replaces the stub. */
+  const [vaultPlaced, setVaultPlaced] = useState(
+    () =>
+      (state.game.tutorialDone ?? true)
+        ? false
+        : loadTutorialPlace().vaultPlaced,
+  );
+  const vaultBuiltOnLoadRef = useRef(vaultPlaced);
+  const [tutorialBuild, setTutorialBuild] = useState<{
+    id: TutorialBuildObjectId;
+    phase: "constructing" | "revealing";
+  } | null>(null);
+  const tutorialBuildRef = useRef<TutorialBuildObjectId | null>(null);
+  const tutorialBuildStateRef = useRef(tutorialBuild);
+  tutorialBuildStateRef.current = tutorialBuild;
+  const tutorialBuildClockRef = useRef(0);
+  function startTutorialBuild(id: TutorialBuildObjectId) {
+    if (tutorialBuildRef.current) return;
+    tutorialBuildRef.current = id;
+    tutorialBuildClockRef.current = performance.now();
+    const next = { id, phase: "constructing" as const };
+    tutorialBuildStateRef.current = next;
+    setTutorialBuild(next);
+  }
+  function completeTutorialConstructing() {
+    const current = tutorialBuildStateRef.current;
+    if (!current || current.phase !== "constructing") return;
+    tutorialBuildClockRef.current = performance.now();
+    const next = { id: current.id, phase: "revealing" as const };
+    tutorialBuildStateRef.current = next;
+    setTutorialBuild(next);
+  }
+  function completeTutorialReveal() {
+    const current = tutorialBuildStateRef.current;
+    if (!current || current.phase !== "revealing") return;
+    tutorialBuildStateRef.current = null;
+    tutorialBuildRef.current = null;
+    setTutorialBuild(null);
+  }
+  useEffect(() => {
+    if (!tutorialBuild) return;
+    const duration =
+      tutorialBuild.phase === "constructing"
+        ? TUTORIAL_BUILD_FILL_MS
+        : TUTORIAL_BUILD_REVEAL_MS;
+    const elapsed = performance.now() - tutorialBuildClockRef.current;
+    const timer = window.setTimeout(() => {
+      if (tutorialBuild.phase === "constructing") completeTutorialConstructing();
+      else completeTutorialReveal();
+    }, Math.max(0, duration - elapsed));
+    const revealHost: Record<TutorialBuildObjectId, string> = {
+      vault: "[data-vault-field-host]",
+      warehouse: "[data-apple-basket-host]",
+      tree: ".game-tree-wrap",
+      factory: "[data-factory-host]",
+      dvorishche: "[data-dvorishche-host]",
+    };
+    const onVisualEnd = (event: AnimationEvent | TransitionEvent) => {
+      const target = event.target;
+      if (!(target instanceof Element)) return;
+      if (tutorialBuild.phase === "constructing") {
+        if (event.type !== "animationend") return;
+        if (!("animationName" in event) || event.animationName !== "field-build-progress-fill") {
+          return;
+        }
+        if (!target.closest("[data-field-build-progress]")) return;
+        completeTutorialConstructing();
+        return;
+      }
+      if (
+        event.type === "transitionend" &&
+        "propertyName" in event &&
+        event.propertyName !== "opacity"
+      ) {
+        return;
+      }
+      if (
+        event.type === "animationend" &&
+        "animationName" in event &&
+        event.animationName !== "field-object-appear"
+      ) {
+        return;
+      }
+      if (!target.matches(revealHost[tutorialBuild.id])) return;
+      completeTutorialReveal();
+    };
+    window.addEventListener("animationend", onVisualEnd);
+    window.addEventListener("transitionend", onVisualEnd);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener("animationend", onVisualEnd);
+      window.removeEventListener("transitionend", onVisualEnd);
+    };
+  }, [tutorialBuild]);
+  function buildPhase(
+    id: TutorialBuildObjectId,
+    placed: boolean,
+    placedOnLoad: boolean,
+  ): "locked" | "constructing" | "revealing" | "built" {
+    if (!placed) return "locked";
+    if (placedOnLoad || tutorialBuild?.id !== id) return "built";
+    return tutorialBuild.phase;
+  }
+  /** Stage 4: forward stays locked until the safe window has been closed. */
+  const [stage4VaultClosed, setStage4VaultClosed] = useState(() =>
+    (state.game.tutorialDone ?? true)
+      ? false
+      : loadTutorialPlace().stage4VaultClosed,
+  );
+  const stage4VaultOpenedRef = useRef(false);
+  /** Fade only after the hammer bar. A refresh already has the safe. */
+  const vaultPhase = buildPhase("vault", vaultPlaced, vaultBuiltOnLoadRef.current);
+  const vaultAppear = vaultPhase === "revealing";
+  const vaultAppearStyle = tutorialBuildHostStyle(
+    vaultPhase,
+    vaultAppear ? tutorialBuildRevealStyle() : undefined,
+  );
+  /** Fifth speech: the player has tapped the warehouse lot. */
+  const [warehousePlaced, setWarehousePlaced] = useState(
+    () =>
+      (state.game.tutorialDone ?? true)
+        ? false
+        : loadTutorialPlace().warehousePlaced,
+  );
+  /**
+   * Stage 6: idle until the stage-5 arrow, ready while the tour is open.
+   * redistribute is stage 7 on the farm. done hides Max after the tour ends.
+   */
+  const [warehouseTourPhase, setWarehouseTourPhase] = useState<
+    "idle" | "ready" | "redistribute" | "done"
+  >(() =>
+    (state.game.tutorialDone ?? true)
+      ? "idle"
+      : loadTutorialPlace().warehouseTourPhase,
+  );
+  const [warehouseTourIndex, setWarehouseTourIndex] = useState(() =>
+    (state.game.tutorialDone ?? true)
+      ? 0
+      : loadTutorialPlace().warehouseTourIndex,
+  );
+  const [redistributeSpeechIndex, setRedistributeSpeechIndex] = useState(() =>
+    (state.game.tutorialDone ?? true)
+      ? 0
+      : loadTutorialPlace().redistributeSpeechIndex,
+  );
+  /** Stage 7: the player has opened the warehouse at least once. */
+  const [stage7WarehouseOpened, setStage7WarehouseOpened] = useState(() =>
+    (state.game.tutorialDone ?? true)
+      ? false
+      : loadTutorialPlace().stage7WarehouseOpened,
+  );
+  /** Stage 8: apple-tree lot pulses after the gear-reward speech. */
+  const [appleTreeStep, setAppleTreeStep] = useState(() =>
+    (state.game.tutorialDone ?? true)
+      ? false
+      : loadTutorialPlace().appleTreeStep,
+  );
+  /** Standing lock-stubs are already on the field. The fade is only for a lot that was not there. */
+  const [buildLotArrived, setBuildLotArrived] = useState({
+    tree: true,
+    factory: true,
+    dvorishche: true,
+  });
+  const [appleSpeechIndex, setAppleSpeechIndex] = useState(() =>
+    (state.game.tutorialDone ?? true)
+      ? 0
+      : loadTutorialPlace().appleSpeechIndex,
+  );
+  const [stage8TransferArmed, setStage8TransferArmed] = useState(() =>
+    (state.game.tutorialDone ?? true)
+      ? false
+      : loadTutorialPlace().stage8TransferArmed,
+  );
+  const [stage8CapitalMoved, setStage8CapitalMoved] = useState(() =>
+    (state.game.tutorialDone ?? true)
+      ? false
+      : loadTutorialPlace().stage8CapitalMoved,
+  );
+  const [stage8TreeOpened, setStage8TreeOpened] = useState(() =>
+    (state.game.tutorialDone ?? true)
+      ? false
+      : loadTutorialPlace().stage8TreeOpened,
+  );
+  const [warehouseRocketUsed, setWarehouseRocketUsed] = useState(() =>
+    (state.game.tutorialDone ?? true)
+      ? false
+      : loadTutorialPlace().warehouseRocketUsed ||
+        tutorialWarehouseRocketSpent(),
+  );
+  /** Max leaves as soon as the gear explanation's arrow starts the game. */
+  const [tutorialGearLaunching, setTutorialGearLaunching] = useState(false);
+  /** Tile outline stays until the warehouse boost response lands. */
+  const [warehouseBoostLanded, setWarehouseBoostLanded] = useState(() =>
+    (state.game.tutorialDone ?? true)
+      ? false
+      : loadTutorialPlace().warehouseRocketUsed ||
+        tutorialWarehouseRocketSpent(),
+  );
+  const [appleBoostLanded, setAppleBoostLanded] = useState(false);
+  /** Stage 9: -1 until the apple reward, then the factory speech. */
+  const [factorySpeechIndex, setFactorySpeechIndex] = useState(() =>
+    (state.game.tutorialDone ?? true)
+      ? -1
+      : loadTutorialPlace().factorySpeechIndex,
+  );
+  /** Stage 9: the factory lot has been built. Forward stays locked until then. */
+  const [factoryBuildStep, setFactoryBuildStep] = useState(() =>
+    (state.game.tutorialDone ?? true)
+      ? false
+      : loadTutorialPlace().factoryBuildStep,
+  );
+  /** Stage 9 replica 2: the factory is not left at 0. Any amount is enough. */
+  const [stage9FactoryFunded, setStage9FactoryFunded] = useState(() =>
+    (state.game.tutorialDone ?? true)
+      ? false
+      : loadTutorialPlace().stage9FactoryFunded,
+  );
+  /** Replica 2 can be closed before the transfer. The step itself stays open. */
+  const [stage9SpeechClosed, setStage9SpeechClosed] = useState(() =>
+    (state.game.tutorialDone ?? true)
+      ? false
+      : loadTutorialPlace().stage9SpeechClosed,
+  );
+  const [factoryRocketUsed, setFactoryRocketUsed] = useState(() =>
+    (state.game.tutorialDone ?? true)
+      ? false
+      : loadTutorialPlace().factoryRocketUsed,
+  );
+  /** Tile outline stays until the factory boost response lands. */
+  const [factoryBoostLanded, setFactoryBoostLanded] = useState(() =>
+    (state.game.tutorialDone ?? true)
+      ? false
+      : loadTutorialPlace().factoryRocketUsed,
+  );
+  /** Stage 10 speech. -1 until the factory juice reward starts. */
+  const [dvorishcheSpeechIndex, setDvorishcheSpeechIndex] = useState(() => {
+    if (state.game.tutorialDone ?? true) return -1;
+    const saved = loadTutorialPlace().dvorishcheSpeechIndex;
+    if (
+      saved >= V3_TUTORIAL_YARD_ACTION_INDEX &&
+      saved < V3_TUTORIAL_FARM_COMPLETE_INDEX &&
+      loadTutorialYardRewardClaimed()
+    ) {
+      return V3_TUTORIAL_FARM_COMPLETE_INDEX;
+    }
+    return saved;
+  });
+  /** Stage 10: the yard lot has been built. Forward stays locked until then. */
+  const [dvorishcheBuildStep, setDvorishcheBuildStep] = useState(() =>
+    (state.game.tutorialDone ?? true)
+      ? false
+      : loadTutorialPlace().dvorishcheBuildStep,
+  );
+  const [navHoldSpeech, setNavHoldSpeech] = useState<number | null>(() =>
+    (state.game.tutorialDone ?? true)
+      ? null
+      : loadTutorialPlace().navHoldSpeech ?? null,
+  );
+  const autoSkipSpeechRef = useRef<number | null>(null);
+  useEffect(() => {
+    if (tutorialDone) {
+      clearTutorialPlace();
+      return;
+    }
+    saveTutorialPlace({
+      farmerSpeechIndex,
+      vaultPlaced,
+      stage4VaultClosed,
+      warehousePlaced,
+      warehouseTourPhase,
+      warehouseTourIndex,
+      redistributeSpeechIndex,
+      stage7WarehouseOpened,
+      appleTreeStep,
+      appleSpeechIndex,
+      stage8TransferArmed,
+      stage8CapitalMoved,
+      stage8TreeOpened,
+      warehouseRocketUsed,
+      factorySpeechIndex,
+      factoryBuildStep,
+      stage9FactoryFunded,
+      stage9SpeechClosed,
+      factoryRocketUsed,
+      dvorishcheSpeechIndex,
+      dvorishcheBuildStep,
+      navHoldSpeech,
+    });
+  }, [
+    tutorialDone,
+    farmerSpeechIndex,
+    vaultPlaced,
+    stage4VaultClosed,
+    warehousePlaced,
+    warehouseTourPhase,
+    warehouseTourIndex,
+    redistributeSpeechIndex,
+    stage7WarehouseOpened,
+    appleTreeStep,
+    appleSpeechIndex,
+    stage8TransferArmed,
+    stage8CapitalMoved,
+    stage8TreeOpened,
+    warehouseRocketUsed,
+    factorySpeechIndex,
+    factoryBuildStep,
+    stage9FactoryFunded,
+    stage9SpeechClosed,
+    factoryRocketUsed,
+    dvorishcheSpeechIndex,
+    dvorishcheBuildStep,
+    navHoldSpeech,
+  ]);
+  const warehouseBuiltOnLoadRef = useRef(warehousePlaced);
+  /** Fade only after the hammer bar. A refresh already has the warehouse. */
+  const warehousePhase = buildPhase(
+    "warehouse",
+    warehousePlaced,
+    warehouseBuiltOnLoadRef.current,
+  );
+  const warehouseAppear = warehousePhase === "revealing";
+  const warehouseAppearStyle = tutorialBuildHostStyle(
+    warehousePhase,
+    warehouseAppear ? tutorialBuildRevealStyle() : undefined,
+  );
+  const factoryBuiltOnLoadRef = useRef(factoryBuildStep);
+  /** Fade only after the hammer bar. A refresh already has the factory. */
+  const factoryPhase = buildPhase(
+    "factory",
+    factoryBuildStep,
+    factoryBuiltOnLoadRef.current,
+  );
+  const factoryAppear = factoryPhase === "revealing";
+  const factoryAppearStyle = tutorialBuildHostStyle(
+    factoryPhase,
+    factoryAppear ? tutorialBuildRevealStyle() : undefined,
+  );
+  const dvorishcheBuiltOnLoadRef = useRef(dvorishcheBuildStep);
+  /** Fade only after the hammer bar. A refresh already has the yard. */
+  const dvorishchePhase = buildPhase(
+    "dvorishche",
+    dvorishcheBuildStep,
+    dvorishcheBuiltOnLoadRef.current,
+  );
+  const dvorishcheAppear = dvorishchePhase === "revealing";
+  const dvorishcheAppearStyle = tutorialBuildHostStyle(
+    dvorishchePhase,
+    dvorishcheAppear ? tutorialBuildRevealStyle() : undefined,
+  );
   const [activeAnim, setActiveAnim] = useState<GameType | null>(null);
   const animTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const animParticlesRef = useRef<number[]>([]);
-  const [showTreeInfo, setShowTreeInfo] = useState(false);
-  const [showFlaskIncomeHelp, setShowFlaskIncomeHelp] = useState(false);
-  const [flaskIncomeHelpTab, setFlaskIncomeHelpTab] =
-    useState<FlaskIncomeHelpTone>("gold");
-  const [showVaultCapitalHelp, setShowVaultCapitalHelp] = useState(false);
+  const [showFieldGuide, setShowFieldGuide] = useState(false);
   /** Tutorial plant wipe: mask underground HUD (clip wipe bottom → top). */
   const [undergroundRootsMasked, setUndergroundRootsMasked] = useState(false);
-  /** User X: close the sky cloud + activity row (wrap roots stay). F5 keeps it closed. */
-  const [skyHudClosed, setSkyHudClosed] = useState(() => loadSkyHudClosed());
+  /** Object cloud stays shut on entry. Open only by clicking a field object. */
+  const [skyHudClosed, setSkyHudClosed] = useState(true);
+  /** Debug handoff hides the cloud on the same paint as the wrench, without the fade. */
+  const [skyHiddenInstant, setSkyHiddenInstant] = useState(false);
+  /** Drops settings, help, and the other sheets before their exit animation. */
+  const [debugCut, setDebugCut] = useState(false);
+  const prepareDebugOpenRef = useRef<() => DebugPanelDecision>(() => ({ ok: true }));
+  useEffect(() => {
+    registerDebugPanelPrepare(() => prepareDebugOpenRef.current());
+    return () => registerDebugPanelPrepare(null);
+  }, []);
+  useEffect(() => {
+    if (!debugCut) return;
+    setDebugCut(false);
+  }, [debugCut]);
+  /** Vault close must not mount the apple cloud while the sky panel shuts. */
+  const [suppressCareSky, setSuppressCareSky] = useState(false);
   /** Warehouse: second cloud (stock) stays hidden until the left arrow. */
   const [warehouseStockOpen, setWarehouseStockOpen] = useState(false);
   const [warehouseCapacityGain, setWarehouseCapacityGain] = useState(0);
   const [showWarehouseGearToken, setShowWarehouseGearToken] = useState(false);
+  const [showFactoryJuiceToken, setShowFactoryJuiceToken] = useState(false);
+  const showWarehouseGearTokenRef = useRef(false);
+  const showApplesRef = useRef(false);
+  const showFactoryJuiceTokenRef = useRef(false);
+  showWarehouseGearTokenRef.current = showWarehouseGearToken;
+  showApplesRef.current = showApples;
+  showFactoryJuiceTokenRef.current = showFactoryJuiceToken;
   /** Keep roof left/right offsets after the other token is collected. */
-  const [warehouseRewardPaired, setWarehouseRewardPaired] = useState(false);
   const [warehouseGearAward, setWarehouseGearAward] = useState(0);
   const [warehouseGearGainPopup, setWarehouseGearGainPopup] = useState(0);
+  const [warehouseGearGainAnchor, setWarehouseGearGainAnchor] = useState<{
+    x: number;
+    y: number;
+    beside?: boolean;
+    /** Closed sky, warehouse: pin the credit above the roof. */
+    above?: boolean;
+  } | null>(null);
   const warehouseGearCollectedRef = useRef(false);
+  const factoryJuiceCollectedRef = useRef(true);
+  const factoryJuiceAwardRef = useRef(0);
+  const warehouseCellCollectRef = useRef(false);
+  const tutorialWarehouseBoostRef = useRef(false);
+  const tutorialAppleBoostRef = useRef(false);
+  const tutorialFactoryBoostRef = useRef(false);
+  const appleCellCollectRef = useRef(false);
+  const factoryCellCollectRef = useRef(false);
   const warehouseGearAwardRef = useRef(0);
   const warehouseGearGainTimerRef = useRef<ReturnType<typeof setTimeout> | null>(
     null,
   );
+  const appleCreditTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const juiceCreditTimerRef = useRef<number | null>(null);
+  const clearRewardCreditTimersRef = useRef<() => void>(() => {});
+  const skyWasClosedRef = useRef(true);
   const warehouseCapacityGainTimerRef = useRef<ReturnType<typeof setTimeout> | null>(
     null,
   );
   useEffect(() => {
     persistSkyHudClosed(skyHudClosed);
+  }, [skyHudClosed]);
+  useEffect(() => {
+    const wasClosed = skyWasClosedRef.current;
+    skyWasClosedRef.current = skyHudClosed;
+    if (!wasClosed && skyHudClosed) stopRewardCredits();
   }, [skyHudClosed]);
   useEffect(() => {
     return () => {
@@ -750,25 +1345,27 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
       warehouseCapacityGainTimerRef.current = null;
     }, WAREHOUSE_CAPACITY_GAIN_MS);
   }
-  function enterFieldMode(mode: FieldMode) {
+  function revealSkyHud() {
+    closeDebugPanel();
+    setSkyHiddenInstant(false);
     setSkyHudClosed(false);
+  }
+  function enterFieldMode(mode: FieldMode) {
+    closeDebugPanel();
+    stopRewardCredits();
+    closeInterfaceWindows();
+    setSuppressCareSky(false);
+    revealSkyHud();
     setWarehouseStockOpen(false);
     clearWarehouseCapacityGain();
     setFieldMode(mode);
   }
   const [showDepositInfo, setShowDepositInfo] = useState(false);
   const [showXpHistory, setShowXpHistory] = useState(false);
-  const [showTutorialComplete, setShowTutorialComplete] = useState(false);
-  const [showTutorialCompletionCard, setShowTutorialCompletionCard] = useState(false);
-  /** Tutorial reward beat: reveal mm / apple badges only when their counters appear. */
-  const [tutorialShowGrowthBadge, setTutorialShowGrowthBadge] = useState(false);
+  /** Apple badge stays hidden until a reward beat reveals it. */
   const [tutorialShowAppleBadge, setTutorialShowAppleBadge] = useState(false);
   /** Level badge during tutorial Care rewards (XP flash → growth → apples). */
   const [tutorialShowLevelBadge, setTutorialShowLevelBadge] = useState(false);
-  const tutorialRewardCollectRef = useRef({ apple: false, coin: false });
-  const tutorialRewardActiveRef = useRef(false);
-  /** Demo counters kept until «Начать играть» reapplies them onto post-complete state. */
-  const tutorialDemoRewardRef = useRef({ mm: 0, apples: 0, money: 0 });
   const [hasPendingAchievements, setHasPendingAchievements] = useState(false);
   const [showLevelModal, setShowLevelModal] = useState(false);
   const [showAchievements, setShowAchievements] = useState(false);
@@ -796,6 +1393,8 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
     localStorage.setItem("streak_widget_date", todayStr);
     setShowStreakWidget(false);
   }
+  const visitRewardNotice =
+    localStorage.getItem("streak_widget_date") !== localCalendarDateISO();
   useEffect(() => {
     if (!showXpHistory) return;
     setLeaderboardLoading(true);
@@ -815,16 +1414,6 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
     document.addEventListener("mousedown", handleClick);
     return () => document.removeEventListener("mousedown", handleClick);
   }, [showSettings]);
-
-  async function saveNick() {
-    if (nickBusy || !nickVal.trim()) return;
-    setNickBusy(true); setNickErr("");
-    try {
-      await updateNickname(nickVal.trim());
-      setEditingNick(false);
-    } catch (e: any) { setNickErr(e.message ?? "Ошибка"); }
-    finally { setNickBusy(false); }
-  }
 
   const [sessionScores, setSessionScores] = useState<{
     water: number;
@@ -856,14 +1445,32 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
   const appleAutoCollectTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   /** Auto-press Care shovel («Уход») after CARE_SHOVEL_AUTO_PRESS_MS if untouched. */
   const careShovelAutoPressTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  /**
+   * Sun cycle the lesson already paid. Live auto-press and the leftover
+   * shovel effect must not claim it again. Survives F5 in this browser.
+   */
+  const [tutorialSettledCycleStartedAt, setTutorialSettledCycleStartedAt] =
+    useState<string | null>(() => readTutorialSettledCareCycle());
+  const tutorialSettledCycleRef = useRef(tutorialSettledCycleStartedAt);
+  tutorialSettledCycleRef.current = tutorialSettledCycleStartedAt;
   const pressCareShovelRef = useRef<() => void>(() => {});
   /** Re-render after Metelka «Уход» so XP / coin can appear. */
   const [, setMetelkaShovelNonce] = useState(0);
+  const [metelkaCoinFlight, setMetelkaCoinFlight] = useState<{
+    x: number;
+    y: number;
+  } | null>(null);
   /** Auto-claim Metelka coin after METELKA_COIN_AUTO_CLAIM_MS if untouched. */
   const metelkaCoinAutoClaimTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const claimMetelkaCoinRef = useRef<() => void>(() => {});
   const collectedAppleIndicesRef = useRef<number[]>([]);
   const appleCountRef = useRef(1);
+  /** Whole apples this wave. One icon still pays the full amount. */
+  const careAppleAwardRef = useRef(0);
+  /** One tree token for leftover apple progress. Click does not credit a whole apple. */
+  const applePresentationOnlyRef = useRef(false);
+  /** Stage-9 factory waits until the sun-catch apple and coin are collected. */
+  const tutorialSunRewardArmedRef = useRef(false);
   useEffect(() => { stateRef.current = state; }, [state]);
 
   /** Keep stateRef in sync immediately so overlapping async writes cannot clobber each other. */
@@ -1022,13 +1629,11 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
       },
       onPlayerProgressApplied: (patch) => {
         const cur = stateRef.current;
-        const prevLevel = cur.game.playerLevel ?? 1;
+        const prevFromXp = calcLevel(cur.game.playerXP ?? 0);
         const playerXP = Math.max(0, Math.floor(Number(patch.playerXP) || 0));
-        const playerLevel = Math.max(
-          1,
-          Math.floor(Number(patch.playerLevel) || 1),
-        );
+        const playerLevel = calcLevel(playerXP);
         const xpDelta = playerXP - (cur.game.playerXP ?? 0);
+        prevLevelRef.current = Math.max(prevLevelRef.current, playerLevel);
         commitState({
           ...cur,
           game: {
@@ -1038,11 +1643,27 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
           },
         });
         // Keep prevLevelRef in sync so the playerLevel effect does not double-fire.
-        prevLevelRef.current = playerLevel;
         if (xpDelta > 0) setXpGainAmount(xpDelta);
-        if (playerLevel > prevLevel) {
+        if (playerLevel > prevFromXp) {
           setLevelUpData({ level: playerLevel });
         }
+      },
+      onApplesApplied: ({ totalApples }) => {
+        const cur = stateRef.current;
+        const apples = Math.max(0, Math.floor(Number(totalApples) || 0));
+        const wh = cur.game.warehouse;
+        const next = wh
+          ? applyWarehouseToState(cur, {
+              ...wh,
+              apples,
+              used: apples + (wh.juice ?? 0) + (wh.gearCount ?? 0),
+            })
+          : {
+              ...cur,
+              game: { ...cur.game, totalApples: apples },
+            };
+        commitState(next);
+        setTotalApples(apples);
       },
     });
     return () => registerEconomyV2DebugBridge(null);
@@ -1163,12 +1784,11 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
   const gameAreaRef = useRef<HTMLDivElement>(null);
   const { layout: fieldLayout, cameraX: fieldCameraX, cameraY: fieldCameraY } =
     useFieldCamera(gameAreaRef);
-  const prevLevelRef = useRef(state.game.playerLevel ?? 1);
+  const prevLevelRef = useRef(calcLevel(state.game.playerXP ?? 0));
   const skillScoreRef = useRef<number>(0);
   const waterScoreRef = useRef<number>(0);
   const sunScoreRef = useRef<number>(0);
   const fertilizerScoreRef = useRef<number>(0);
-  const treeControls = useAnimation();
   const animFrameRef = useRef<number | null>(null);
   const growthIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const growthTimeoutsRef = useRef<ReturnType<typeof setTimeout>[]>([]);
@@ -1183,13 +1803,39 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
   const [gearProgressAnimate, setGearProgressAnimate] = useState(false);
   const [juiceProgressPulse, setJuiceProgressPulse] = useState(false);
   const [juiceGainPopup, setJuiceGainPopup] = useState(0);
+  const [juiceGainAnchor, setJuiceGainAnchor] = useState<{
+    x: number;
+    y: number;
+    above?: boolean;
+  } | null>(null);
   const [displayedGearProgress, setDisplayedGearProgress] = useState(() =>
     displayGearProgressPercent(
       parseWarehousePublic(state.game.warehouse).gearProgress,
     ),
   );
+  const [displayedJuiceProgress, setDisplayedJuiceProgress] = useState(() =>
+    displayJuiceProgressPercent(
+      parseFactoryPublic(state.game.factory).juiceProgress,
+    ),
+  );
   /** Hold the sky gear fill until fertilizer «Уход» — finish must not jump it. */
   const gearProgressHoldRef = useRef(false);
+  /** Hold the factory juice fill until the juice token is collected. */
+  const juiceProgressHoldRef = useRef(false);
+  const liveWarehouseGearPct = displayGearProgressPercent(
+    parseWarehousePublic(state.game.warehouse).gearProgress,
+  );
+  useEffect(() => {
+    if (gearProgressHoldRef.current) return;
+    setDisplayedGearProgress(liveWarehouseGearPct);
+  }, [liveWarehouseGearPct]);
+  const liveJuicePct = displayJuiceProgressPercent(
+    parseFactoryPublic(state.game.factory).juiceProgress,
+  );
+  useEffect(() => {
+    if (juiceProgressHoldRef.current) return;
+    setDisplayedJuiceProgress(liveJuicePct);
+  }, [liveJuicePct]);
   /** Hold the sky apple fill until the tree apple is clicked. */
   const appleProgressUiHoldRef = useRef(false);
   const appleProgressHoldRef = useRef<{ value: number; untilMs: number } | null>(
@@ -1227,6 +1873,7 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
     return () => {
       if (animFrameRef.current !== null) cancelAnimationFrame(animFrameRef.current);
       if (animTimerRef.current !== null) clearTimeout(animTimerRef.current);
+      clearRewardCreditTimersRef.current();
     };
   }, []);
 
@@ -1435,363 +2082,9 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tutorialDone]);
 
-  function handleTutorialFinish() {
-    // Tutorial exit only — never regular Care claimAll / XP queue.
-    tutorialRewardActiveRef.current = false;
-    tutorialRewardCollectRef.current = { apple: false, coin: false };
-    // Keep level / basket / mm chrome once revealed — do not hide for congrats.
-    // Keep spent/muted activity cubes — do not flash them “active” under congrats.
-    setTutorialActivitiesExhausted(true);
-    clearCareRewardPresentationState({
-      keepSpentActivities: true,
-      keepTutorialFieldChrome: true,
-    });
-    // Dismiss the "complete" intro card first
-    setShowTutorialCompletionCard(false);
-    // Show final congratulations window ("Начать играть" / enter game)
-    setTimeout(() => setShowTutorialComplete(true), 300);
-  }
-
-  /**
-   * After tutorial «Уход»: XP flash (claimed skill XP) → +1 мм →
-   * 1 apple + 1 coin → finish. No claimAll; XP already applied by claim.
-   * Max XP at tutorial preset T=10 × 3 activities × skill 100% = 120.
-   */
-  function handleTutorialCareRewards(
-    scoresOverride?: {
-      water: number;
-      sun: number;
-      fert: number;
-      xp: number;
-      base: number;
-      bonus: number;
-      mm: number;
-    } | null,
-    opts?: { levelUp?: boolean; newLevel?: number },
-  ) {
-    tutorialRewardActiveRef.current = true;
-    tutorialRewardCollectRef.current = { apple: false, coin: false };
-    tutorialDemoRewardRef.current = { mm: 0, apples: 0, money: 0 };
-    setShowTutorialCompletionCard(false);
-    setCareClicked(true);
-    setTutorialShowAppleBadge(false);
-    setTutorialShowLevelBadge(true);
-    setShowActivityGhost(false);
-
-    const fromMM = displayGrowthMMRef.current;
-    const toMM = fromMM + 1;
-    // Claimed skill XP: T=10 → max 40/activity, 120/cycle at skill 100%.
-    const xpAmt = Math.max(0, Math.floor(Number(scoresOverride?.xp) || 0));
-    setSessionScores({
-      water: scoresOverride?.water ?? 100,
-      sun: scoresOverride?.sun ?? 100,
-      fert: scoresOverride?.fert ?? 100,
-      xp: xpAmt,
-      base: scoresOverride?.base ?? 1,
-      bonus: scoresOverride?.bonus ?? 0,
-      mm: 1,
-    });
-
-    // v3 never merged trio→shovel, so never split shovel→trio (Care field
-    // is sun-only after tutorial). Mute the same activity row instead.
-    if (useV3) {
-      setTutorialActivitiesExhausted(true);
-      setShowActivityGhost(true);
-    } else {
-      const ghostTimer = setTimeout(() => {
-        if (!tutorialRewardActiveRef.current) return;
-        beginCareShovelDiverge();
-      }, TUTORIAL_CARE_GHOST_DELAY_MS);
-      growthTimeoutsRef.current.push(ghostTimer);
-    }
-
-    const startGrowthBeat = () => {
-      if (!tutorialRewardActiveRef.current) return;
-      // Same as live Care: +N мм above the canopy, then apple + coin.
-      setTutorialShowGrowthBadge(true);
-      setShowApples(false);
-      setShowGrowthAnim(true);
-      triggerTreeAnim();
-
-      tutorialDemoRewardRef.current.mm = toMM;
-      // Persist +1 мм into live state (tutorial/complete keeps it on the server).
-      {
-        const cur = stateRef.current;
-        commitState({
-          ...cur,
-          game: { ...cur.game, treeGrowthMM: toMM },
-        });
-      }
-      animateGrowth(fromMM, toMM);
-      setMmPopupAmount(1);
-      setShowMmPopup(true);
-      const hideMm = setTimeout(() => {
-        setShowMmPopup(false);
-        setMmPopupAmount(0);
-      }, 1400);
-      growthTimeoutsRef.current.push(hideMm);
-
-      const appleTimer = setTimeout(() => {
-        if (!tutorialRewardActiveRef.current) return;
-        setShowGrowthAnim(false);
-        setTutorialShowAppleBadge(true);
-        setAppleCount(2);
-        appleCountRef.current = 2;
-        applesCreditedThisWaveRef.current = 0;
-        collectedAppleIndicesRef.current = [];
-        setCollectedAppleIndices([]);
-        setFlyingAppleIndices([]);
-        setShowApples(true);
-        scheduleTreeRewardAutoCollect();
-      }, 1800);
-      growthTimeoutsRef.current.push(appleTimer);
-    };
-
-    // Same XP flash as live Care, then growth beat. XP already on player from claim.
-    playSunRewardAnim();
-    if (xpAmt > 0) {
-      setShowXpPopup(true);
-      const xpTimer = setTimeout(() => {
-        if (!tutorialRewardActiveRef.current) return;
-        setXpGainAmount(xpAmt);
-        if (opts?.levelUp && opts.newLevel != null) {
-          setLevelUpData({ level: opts.newLevel });
-        }
-        setShowXpPopup(false);
-        startGrowthBeat();
-      }, 1400);
-      growthTimeoutsRef.current.push(xpTimer);
-    } else {
-      startGrowthBeat();
-    }
-  }
-
-  function maybeFinishTutorialRewards() {
-    const c = tutorialRewardCollectRef.current;
-    if (!tutorialRewardActiveRef.current || !c.apple || !c.coin) return;
-    if (appleAutoCollectTimerRef.current) {
-      clearTimeout(appleAutoCollectTimerRef.current);
-      appleAutoCollectTimerRef.current = null;
-    }
-    // Let coin fly + chest float settle; longer hold before congrats / chrome reset.
-    const doneTimer = setTimeout(() => {
-      setShowApples(false);
-      collectedAppleIndicesRef.current = [];
-      setCollectedAppleIndices([]);
-      setFlyingAppleIndices([]);
-      handleTutorialFinish();
-    }, Math.max(TUTORIAL_REWARD_TO_FINISH_MS, INCOME_CHEST_FLOAT_MS + 400));
-    growthTimeoutsRef.current.push(doneTimer);
-  }
-
-  function handleTutorialDismiss() {
-    setShowTutorialComplete(false);
-    // Unlock live chrome gates BEFORE clearing temporary tutorial badges.
-    // Otherwise level / basket / mm unmount for a frame (blink) while blur lifts.
-    tutorialDoneRef.current = true;
-    setTutorialDone(true);
-    setTimeout(() => {
-      void (async () => {
-        // Clear all tutorial UI leftovers so Care returns to normal unlock rules.
-        // Must also idle reward presentation (no deferred XP/growth/apples replay).
-        // Safe: tutorialDone already keeps level / basket / mm mounted.
-        setTutorialActivitiesExhausted(false);
-        clearCareRewardPresentationState();
-        setTutorialStep(null);
-        setShowTutorialCompletionCard(false);
-        waterScoreRef.current = 0;
-        sunScoreRef.current = 0;
-        fertilizerScoreRef.current = 0;
-        skillScoreRef.current = 0;
-        const storedWait = loadTutorialWaitClock();
-        const generationAnchorAt = resolveTutorialGenerationAnchorAt({
-          startedAtMs:
-            tutorialWaitStartedAtRef.current ?? storedWait?.startedAtMs,
-          waitDeadlineMs:
-            tutorialWaitDeadlineMsRef.current ?? storedWait?.deadlineMs,
-        });
-        const compensationClock = loadTutorialCompensationClock();
-        try {
-          // Continue live root generation from the tutorial 12:00 wait start
-          // (e.g. 9:54 remaining → same clock in the main game).
-          await api.tutorialComplete({
-            generationAnchorAt,
-            compensationStartedAt: compensationClock?.startedAtMs,
-            compensationEndedAt: compensationClock?.endedAtMs,
-          });
-          // Server owns the cycle after a successful handoff.
-          clearTutorialWaitClock();
-          clearTutorialCompensationClock();
-          // Tutorial must not seed Metelka financial time — live excess starts at 0.
-          resetMetelkaFinancialLive();
-        } catch {
-          // Still unlock local UI; next getState will reconcile.
-          resetMetelkaFinancialLive();
-        }
-        // Keep deadline seed for V3RootWaitTimer; clear start after handoff.
-        tutorialWaitStartedAtRef.current = null;
-        // Fresh server snapshot: v3 generation continues from tutorial wait.
-        try {
-          // Capture before clear — server `0` must not clobber local tutorial collectibles
-          // (`??` does not treat 0 as missing).
-          const localBefore = stateRef.current;
-          const demoKeep = tutorialDemoRewardRef.current;
-          const data = await api.getState();
-          tutorialDemoRewardRef.current = { mm: 0, apples: 0, money: 0 };
-          if (data.exists && data.game) {
-            // Keep tutorial мм / apple (1 each). Compensation ₽ comes from the
-            // server APR grant — never floor earned to 1₽ (that overwrote 0.01₽).
-            const keptMm = Math.max(
-              Number(data.game.treeGrowthMM) || 0,
-              Number(localBefore.game.treeGrowthMM) || 0,
-              Number(demoKeep.mm) || 0,
-              1,
-            );
-            const keptApples = Math.max(
-              Number(data.game.totalApples) || 0,
-              Number(localBefore.game.totalApples) || 0,
-              Number(demoKeep.apples) || 0,
-              1,
-            );
-            const { balance: keptBalance, earned: keptEarned } =
-              reconcileTutorialHandoffBalances({
-                serverBalance: data.balances?.balance,
-                serverEarned: data.balances?.earned,
-                localBalance: localBefore.balances.balance,
-                localEarned: localBefore.balances.earned,
-                demoMoney: demoKeep.money,
-              });
-            let next: UserState = {
-              ...localBefore,
-              balances: {
-                ...localBefore.balances,
-                balance: keptBalance,
-                earned: keptEarned,
-                ...(data.balances?.startDate != null
-                  ? { startDate: data.balances.startDate }
-                  : {}),
-              },
-              history:
-                data.history && data.history.length > 0
-                  ? data.history
-                  : localBefore.history,
-              game: {
-                ...localBefore.game,
-                tutorialDone: true,
-                treeGrowthMM: keptMm,
-                treeGrowthRemainder: data.game.treeGrowthRemainder ?? 0,
-                treeStage: data.game.treeStage ?? localBefore.game.treeStage,
-                appleProgress: reconcilePolledAppleProgress({
-                  serverProgress: data.game.appleProgress,
-                  localProgress: localBefore.game.appleProgress,
-                  holdProgress: appleProgressHoldRef.current?.value,
-                  holdUntilMs: appleProgressHoldRef.current?.untilMs,
-                }),
-                totalApples: keptApples,
-                playerXP: data.game.playerXP ?? 0,
-                playerLevel: data.game.playerLevel ?? 1,
-                xpHistory: data.game.xpHistory ?? [],
-                pendingBaseReward: 0,
-                pendingBonusReward: 0,
-                streakDays: data.game.streakDays ?? 0,
-                v2Care: emptyV2CareState(),
-                v2Roots: emptyV2RootsState(),
-                v2EnergySeconds: 0,
-                v2EnergyAnchorAt: data.game.v2EnergyAnchorAt ?? null,
-                v2Excess: normalizeV2Excess(data.game.v2Excess),
-              },
-            };
-            next = applyEconomyV3FromServerGame(next, data.game);
-            // Drop tutorial Care checkmarks so cards show "0 с" again.
-            next = applyEconomyV3RootsToState(
-              next,
-              clearV3CareUiAfterTutorial(next.game.v3Roots),
-            );
-            // applyEconomyV3 must not drop tutorial collectibles from the merge above.
-            next = {
-              ...next,
-              balances: {
-                ...next.balances,
-                balance: keptBalance,
-                earned: keptEarned,
-              },
-              game: {
-                ...next.game,
-                treeGrowthMM: Math.max(Number(next.game.treeGrowthMM) || 0, keptMm),
-                totalApples: Math.max(Number(next.game.totalApples) || 0, keptApples),
-              },
-            };
-            if (!isEconomyV3GameCycleEnabled(data.game.v3Roots)) {
-              next = applyV2CareSnapshotToState(
-                next,
-                data.game.v2Care,
-                data.game.v2EnergySeconds,
-              );
-            }
-            setTotalApples(next.game.totalApples ?? keptApples);
-            syncDisplayedAppleProgress(next.game.appleProgress);
-            displayGrowthMMRef.current = next.game.treeGrowthMM ?? keptMm;
-            setDisplayGrowthMM(next.game.treeGrowthMM ?? keptMm);
-            tutorialDoneRef.current = true;
-            setTutorialDone(true);
-            commitState(next);
-          } else {
-            // Offline fallback: keep counters already applied during the reward beat.
-            tutorialDoneRef.current = true;
-            setTutorialDone(true);
-            commitState(
-              applyEconomyV3RootsToState(
-                {
-                  ...stateRef.current,
-                  game: {
-                    ...stateRef.current.game,
-                    tutorialDone: true,
-                    pendingBaseReward: 0,
-                    pendingBonusReward: 0,
-                  },
-                },
-                clearV3CareUiAfterTutorial(stateRef.current.game.v3Roots),
-              ),
-            );
-          }
-        } catch {
-          // Keep local tutorial collectibles if refresh fails.
-          tutorialDoneRef.current = true;
-          setTutorialDone(true);
-          commitState(
-            applyEconomyV3RootsToState(
-              {
-                ...stateRef.current,
-                game: {
-                  ...stateRef.current.game,
-                  tutorialDone: true,
-                  pendingBaseReward: 0,
-                  pendingBonusReward: 0,
-                },
-              },
-              clearV3CareUiAfterTutorial(stateRef.current.game.v3Roots),
-            ),
-          );
-        }
-        // Tutorial achievement «Пройти обучение» → pulse achievements button (pending claim).
-        checkPendingAchievements();
-        // Only open streak widget if it's not the first day
-        const todayStr = localCalendarDateISO();
-        const accountStartStr = localCalendarDateISO(
-          new Date(stateRef.current.balances.startDate),
-        );
-        if (accountStartStr !== todayStr) {
-          localStorage.removeItem("streak_widget_date");
-          setShowStreakWidget(true);
-        }
-      })();
-    }, 400);
-  }
-
   useEffect(() => {
     if (!autoClaimedOnLoadRef.current && hasPendingInit && !midCareInit) {
-      // Never auto-claim while tutorial is active — pending must stay empty there;
-      // if any leaked, tutorial/complete clears it on the server.
+      // Never auto-claim while the tutorial is active — pending must stay empty there.
       if (!tutorialDone) {
         autoClaimedOnLoadRef.current = true;
         return;
@@ -1800,11 +2093,25 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
       const total = (state.game.pendingBaseReward ?? 0) + (state.game.pendingBonusReward ?? 0);
       setTimeout(() => {
         if (total > 0) {
+          const generation = beginRewardCredit("coin");
           setLastIncomeAmount(total);
           // На перезагрузке показываем только доход (без яблок — количество неизвестно)
           setApplePopupCount(0);
+          setIncomePopupKey((k) => k + 1);
           setShowIncomePopup(true);
-          setTimeout(() => setShowIncomePopup(false), 1500);
+          if (incomePopupHideRef.current != null) {
+            clearTimeout(incomePopupHideRef.current);
+          }
+          incomePopupHideRef.current = setTimeout(() => {
+            incomePopupHideRef.current = null;
+            if (rewardCreditPlaybackRef.current.generation !== generation) return;
+            rewardCreditPlaybackRef.current = completeRewardCreditPlayback(
+              rewardCreditPlaybackRef.current,
+              generation,
+            );
+            setRewardCreditKind(null);
+            setShowIncomePopup(false);
+          }, 1500);
         }
         void handleClaimAll();
       }, 600);
@@ -1820,9 +2127,259 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
   const farmCapital = farmCapitalFromBalances(balances);
   const warehouse = parseWarehousePublic(game.warehouse);
   const factory = parseFactoryPublic(game.factory);
-  const displayedJuiceProgress = displayJuiceProgressPercent(factory.juiceProgress);
+  /**
+   * The speech place lives in this tab. The planted tree lives on the server.
+   * A return to the first line must not keep that tree.
+   */
+  const [hideOrphanSprout, setHideOrphanSprout] = useState(
+    () =>
+      !(state.game.tutorialDone ?? true) &&
+      state.game.sproutPlanted === true &&
+      isTutorialPlaceAtStart(loadTutorialPlace()),
+  );
   const sproutPlanted =
-    game.sproutPlanted === true || tutorialDone === true;
+    tutorialDone === true ||
+    (game.sproutPlanted === true && !hideOrphanSprout);
+  const tutorialSpeechRestarted =
+    !tutorialDone &&
+    farmerSpeechIndex === 0 &&
+    warehouseTourPhase === "idle" &&
+    !vaultPlaced &&
+    !warehousePlaced &&
+    !appleTreeStep &&
+    factorySpeechIndex < 0 &&
+    dvorishcheSpeechIndex < 0;
+  const capitalOutsideSafe =
+    farmCapital.tree > 0 ||
+    farmCapital.storage > 0 ||
+    farmCapital.juice > 0 ||
+    farmCapital.cleaner > 0;
+  const tutorialRewindRef = useRef(false);
+  useEffect(() => {
+    if (!tutorialSpeechRestarted) return;
+    if (!hideOrphanSprout && !capitalOutsideSafe) return;
+    if (tutorialRewindRef.current) return;
+    tutorialRewindRef.current = true;
+    clearTutorialYardRewardClaimed();
+    void api.rewindAbandonedTutorial().then((res) => {
+      commitState({
+        ...stateRef.current,
+        balances: {
+          ...stateRef.current.balances,
+          balance: res.balances.balance,
+          vaultBalance: res.balances.vaultBalance,
+          earned: res.balances.earned,
+          farmCapital: res.farmCapital,
+        },
+        game: {
+          ...stateRef.current.game,
+          sproutPlanted: false,
+        },
+      });
+    }).catch((err) => {
+      tutorialRewindRef.current = false;
+      if (import.meta.env.DEV) {
+        console.warn("[tutorial] rewind abandoned progress failed", err);
+      }
+    });
+  }, [
+    tutorialSpeechRestarted,
+    hideOrphanSprout,
+    capitalOutsideSafe,
+  ]);
+  const tutorialTreeBuilt =
+    !tutorialDone &&
+    tutorialStep === "plant-sprout" &&
+    appleTreeStep &&
+    sproutPlanted;
+  const tutorialNavSnap = (): TutorialNavSnapshot => ({
+    farmerSpeechIndex,
+    vaultPlaced,
+    stage4VaultClosed,
+    warehousePlaced,
+    warehouseTourPhase,
+    warehouseTourIndex,
+    redistributeSpeechIndex,
+    stage7CapitalMoved: (Number(farmCapital.storage) || 0) > 0,
+    warehouseRocketUsed,
+    fertilizerRootSeconds: Math.max(
+      0,
+      Number(game.v3Roots?.roots?.fertilizer?.seconds) || 0,
+    ),
+    fertilizerReserveSeconds: Math.max(
+      0,
+      Number(game.v3Roots?.reserves?.fertilizer?.seconds) || 0,
+    ),
+    sproutPlanted,
+    tutorialTreeBuilt,
+    appleSpeechIndex,
+    stage8CapitalMoved: (Number(farmCapital.tree) || 0) > 0,
+    stage8TreeOpened,
+    factorySpeechIndex,
+    factoryBuildStep,
+    stage9FactoryFunded: (Number(farmCapital.juice) || 0) > 0,
+    dvorishcheSpeechIndex,
+    dvorishcheBuildStep,
+    rewardsOpen:
+      showApples ||
+      showFactoryJuiceToken ||
+      showWarehouseGearToken ||
+      (game.pendingBaseReward ?? 0) > 0 ||
+      (game.pendingBonusReward ?? 0) > 0,
+    metelkaClaimBlocked:
+      isMetelkaPendingClaimable(game.metelkaPendingReward) || metelkaClaimBusy,
+    navHoldSpeech,
+    buildingId: tutorialBuild?.id ?? null,
+  });
+  useLayoutEffect(() => {
+    if (tutorialDone || tutorialStep !== "plant-sprout") return;
+    const snap = tutorialNavSnap();
+    const speech = tutorialSpeechNumber(snap);
+    const suppressed = autoSkipSpeechRef.current === speech;
+    const move = tutorialAutoMove(snap, suppressed);
+    if (!move) return;
+    if (tutorialVaultCloseHoldsSpeech(speech, fieldMode === "vault")) return;
+    const next = tutorialSnapshotAfter(snap, move);
+    const armSkip = () => {
+      autoSkipSpeechRef.current = tutorialActionReady(next)
+        ? tutorialSpeechNumber(next)
+        : null;
+    };
+    if (move.kind === "farmer") {
+      armSkip();
+      setFarmerSpeechIndex((index) => (index === snap.farmerSpeechIndex ? move.index : index));
+      return;
+    }
+    if (move.kind === "tour-start") {
+      if (!warehousePlaced || tutorialBuild?.id === "warehouse") return;
+      armSkip();
+      setWarehouseTourPhase("ready");
+      setWarehouseTourIndex(0);
+      return;
+    }
+    if (move.kind === "redistribute") {
+      if (move.index === 1 && redistributeSpeechIndex === 0 && !snap.stage7CapitalMoved) return;
+      if (move.index === 3) {
+        armSkip();
+        setRedistributeSpeechIndex((index) =>
+          index === V3_TUTORIAL_ROCKET_SPEECH_INDEX ? V3_TUTORIAL_GEAR_BRIEF_INDEX : index,
+        );
+        return;
+      }
+      armSkip();
+      setRedistributeSpeechIndex((index) => (index === snap.redistributeSpeechIndex ? move.index : index));
+      return;
+    }
+    if (move.kind === "phase-done") {
+      if (!sproutPlanted || tutorialBuild?.id === "tree") return;
+      armSkip();
+      setWarehouseTourPhase("done");
+      return;
+    }
+    if (move.kind === "apple") {
+      if (move.index === 1 && appleSpeechIndex === 0 && !snap.stage8CapitalMoved) return;
+      armSkip();
+      setAppleSpeechIndex((index) => (index === snap.appleSpeechIndex ? move.index : index));
+      return;
+    }
+    if (move.kind === "factory") {
+      if (factorySpeechIndex === 1 && !stage9FactoryFunded && !snap.stage9FactoryFunded) return;
+      if (move.index === 1 && !factoryBuildStep) return;
+      armSkip();
+      setFactorySpeechIndex((index) => (index === snap.factorySpeechIndex ? move.index : index));
+      return;
+    }
+    if (move.kind === "yard") {
+      if (!dvorishcheBuildStep) return;
+      if (tutorialBuild?.id === "dvorishche") return;
+      armSkip();
+      setDvorishcheSpeechIndex(1);
+    }
+  }, [
+    tutorialDone,
+    tutorialStep,
+    farmerSpeechIndex,
+    vaultPlaced,
+    stage4VaultClosed,
+    warehousePlaced,
+    warehouseTourPhase,
+    warehouseTourIndex,
+    redistributeSpeechIndex,
+    warehouseRocketUsed,
+    sproutPlanted,
+    tutorialTreeBuilt,
+    appleSpeechIndex,
+    stage8TreeOpened,
+    factorySpeechIndex,
+    factoryBuildStep,
+    dvorishcheSpeechIndex,
+    dvorishcheBuildStep,
+    navHoldSpeech,
+    fieldMode,
+    tutorialBuild,
+    showApples,
+    showFactoryJuiceToken,
+    showWarehouseGearToken,
+    farmCapital.storage,
+    farmCapital.tree,
+    farmCapital.juice,
+    game.v3Roots,
+    game.pendingBaseReward,
+    game.pendingBonusReward,
+    game.metelkaPendingReward,
+    metelkaClaimBusy,
+  ]);
+  useEffect(() => {
+    if (tutorialDone || tutorialStep !== "plant-sprout") return;
+    if (sproutPlanted) return;
+    if (warehouseTourPhase === "done" && appleTreeStep) {
+      setWarehouseTourPhase("redistribute");
+      setRedistributeSpeechIndex(V3_TUTORIAL_GEAR_REWARD_INDEX);
+      return;
+    }
+    if (warehouseTourPhase !== "redistribute") return;
+    if (redistributeSpeechIndex !== V3_TUTORIAL_GEAR_REWARD_INDEX) return;
+    if (appleTreeStep) return;
+    if (
+      tutorialNextLotBlocked({
+        rewardsVisible:
+          showWarehouseGearToken || showApples || showFactoryJuiceToken,
+        rewardAnimating: rewardCreditKind != null,
+        pendingReward:
+          (game.pendingBaseReward ?? 0) > 0 ||
+          (game.pendingBonusReward ?? 0) > 0,
+      })
+    ) {
+      return;
+    }
+    setAppleTreeStep(true);
+  }, [
+    tutorialDone,
+    tutorialStep,
+    sproutPlanted,
+    warehouseTourPhase,
+    redistributeSpeechIndex,
+    appleTreeStep,
+    showWarehouseGearToken,
+    showApples,
+    showFactoryJuiceToken,
+    rewardCreditKind,
+    game.pendingBaseReward,
+    game.pendingBonusReward,
+  ]);
+  const treeBuiltOnLoadRef = useRef(sproutPlanted);
+  /** Fade only after the hammer bar. A refresh already has the tree. */
+  const treePhase = buildPhase("tree", tutorialTreeBuilt, treeBuiltOnLoadRef.current);
+  const treeAppear = treePhase === "revealing";
+  const treeStageEnteredRef = useRef(false);
+  const skipTreeStageEnter =
+    treeAppear ||
+    (treeBuiltOnLoadRef.current && !treeStageEnteredRef.current);
+  if (sproutPlanted) treeStageEnteredRef.current = true;
+  const treeAppearStyle: CSSProperties | undefined = tutorialBuildHostStyle(
+    treePhase,
+    treeAppear ? tutorialBuildRevealStyle() : undefined,
+  );
   const excessCleaning = isExcessCleaningMode(game.v2Excess);
   const excessResultPending = isExcessResultAvailable(game.v2Excess);
   /**
@@ -1842,11 +2399,236 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
   });
   const viewMode: FieldMode = excessCleaning ? "dvorishche" : fieldMode;
   useEffect(() => {
+    if (tutorialDone || stage4VaultClosed) return;
+    if (tutorialStep !== "plant-sprout" || farmerSpeechIndex !== 3) return;
+    if (warehouseTourPhase !== "idle") return;
+    if (viewMode === "vault") {
+      stage4VaultOpenedRef.current = true;
+      return;
+    }
+    if (!stage4VaultOpenedRef.current) return;
+    setStage4VaultClosed(true);
+  }, [
+    viewMode,
+    tutorialDone,
+    tutorialStep,
+    farmerSpeechIndex,
+    warehouseTourPhase,
+    stage4VaultClosed,
+  ]);
+  useEffect(() => {
+    if (viewMode !== "vault") return;
+    if (tutorialDone || warehouseTourPhase !== "done" || !tutorialTreeBuilt) return;
+    if (appleSpeechIndex !== 0 || stage8TransferArmed) return;
+    setStage8TransferArmed(true);
+  }, [
+    viewMode,
+    tutorialDone,
+    warehouseTourPhase,
+    tutorialTreeBuilt,
+    appleSpeechIndex,
+    stage8TransferArmed,
+  ]);
+  useEffect(() => {
+    if (viewMode !== "care" || skyHudClosed || suppressCareSky) return;
+    if (tutorialDone || warehouseTourPhase !== "done" || !tutorialTreeBuilt) return;
+    if (appleSpeechIndex !== 1 || stage8TreeOpened) return;
+    setStage8TreeOpened(true);
+  }, [
+    viewMode,
+    skyHudClosed,
+    suppressCareSky,
+    tutorialDone,
+    warehouseTourPhase,
+    tutorialTreeBuilt,
+    appleSpeechIndex,
+    stage8TreeOpened,
+  ]);
+  useEffect(() => {
+    if (tutorialDone || appleSpeechIndex !== 2) return;
+    if (game.v3Roots?.careCycle?.activities?.sun?.completed !== true) return;
+    unfreezeTutorialTreeClock();
+  }, [tutorialDone, appleSpeechIndex, game.v3Roots?.careCycle?.activities?.sun?.completed]);
+  // Stage 9 after the sun reward is collected. A reload with no tokens left still opens it once.
+  useEffect(() => {
+    if (tutorialDone || factoryBuildStep || factorySpeechIndex >= 0) return;
+    if (
+      tutorialNextLotBlocked({
+        rewardsVisible:
+          showApples || showFactoryJuiceToken || showWarehouseGearToken,
+        rewardAnimating: rewardCreditKind != null,
+        pendingReward:
+          (game.pendingBaseReward ?? 0) > 0 ||
+          (game.pendingBonusReward ?? 0) > 0,
+      })
+    ) {
+      return;
+    }
+    if (tutorialSunRewardArmedRef.current) {
+      openTutorialFactoryAfterSunReward();
+      return;
+    }
+    if (tutorialStep !== "plant-sprout" || warehouseTourPhase !== "done") return;
+    if (!tutorialTreeBuilt || appleSpeechIndex !== 2) return;
+    if (game.v3Roots?.careCycle?.activities?.sun?.completed !== true) return;
+    setFactorySpeechIndex(0);
+  }, [
+    tutorialDone,
+    factoryBuildStep,
+    factorySpeechIndex,
+    tutorialStep,
+    warehouseTourPhase,
+    tutorialTreeBuilt,
+    appleSpeechIndex,
+    showApples,
+    showFactoryJuiceToken,
+    showWarehouseGearToken,
+    rewardCreditKind,
+    game.pendingBaseReward,
+    game.pendingBonusReward,
+    game.v3Roots?.careCycle?.activities?.sun?.completed,
+  ]);
+  // A transfer speech stays open while its object is at 0. Any amount above 0 is enough.
+  useEffect(() => {
+    const moved = (Number(farmCapital.tree) || 0) > 0;
+    setStage8CapitalMoved((current) => (current === moved ? current : moved));
+  }, [farmCapital.tree]);
+  useEffect(() => {
+    const funded = (Number(farmCapital.juice) || 0) > 0;
+    setStage9FactoryFunded((current) => (current === funded ? current : funded));
+  }, [farmCapital.juice]);
+  useEffect(() => {
+    if (tutorialDone || factorySpeechIndex !== 1 || !stage9SpeechClosed) return;
+    setStage9SpeechClosed(false);
+  }, [tutorialDone, factorySpeechIndex, stage9SpeechClosed]);
+  const warehouseTourOpen =
+    warehouseTourPhase === "ready" && viewMode === "warehouse";
+  const tutorialWarehouseOpen =
+    viewMode === "warehouse" &&
+    (warehouseTourPhase === "ready" ||
+      warehouseTourPhase === "redistribute" ||
+      (warehouseTourPhase === "idle" && warehousePlaced));
+  const warehouseTourBeat = warehouseTourOpen
+    ? V3_WAREHOUSE_TOUR_BEATS[warehouseTourIndex] ?? "capital"
+    : warehouseTourPhase === "redistribute" &&
+        redistributeSpeechIndex === 1 &&
+        viewMode === "warehouse"
+      ? "accel"
+      : null;
+  /** Warehouse, tree and factory speeches: the named object must not be left at 0. */
+  const stage7CapitalMoved = (Number(farmCapital.storage) || 0) > 0;
+  useEffect(() => {
+    if (warehouseTourPhase === "redistribute" && viewMode === "warehouse") {
+      setStage7WarehouseOpened(true);
+    }
+  }, [warehouseTourPhase, viewMode]);
+  useEffect(() => {
+    if (!tutorialTreeBuilt) return;
+    markTutorialTreeBuilt();
+    if ((Number(farmCapital.tree) || 0) > 0) {
+      markTutorialTreeCapital(farmCapital.tree);
+    }
+  }, [tutorialTreeBuilt, farmCapital.tree]);
+  useEffect(() => {
+    if (tutorialDone || !factoryBuildStep) return;
+    markTutorialFactoryBuilt();
+    if ((Number(farmCapital.juice) || 0) > 0) {
+      markTutorialFactoryCapital(farmCapital.juice);
+    }
+  }, [tutorialDone, factoryBuildStep, farmCapital.juice]);
+  const tutorialObjectWindowOpen =
+    viewMode === "vault" ||
+    (viewMode === "care" &&
+      tutorialTreeBuilt &&
+      !skyHudClosed &&
+      !suppressCareSky) ||
+    ((viewMode === "warehouse" ||
+      viewMode === "factory" ||
+      viewMode === "dvorishche") &&
+      !skyHudClosed &&
+      !suppressCareSky);
+  /**
+   * One gate for every replica: an open vault, warehouse, tree, factory, or
+   * yard window removes Max and his arrows. Closing the window reads the
+   * live step again, so a finished action does not restore the old line.
+   */
+  const tutorialSpeechCovered = tutorialObjectWindowOpen;
+  useEffect(() => {
     if (viewMode !== "warehouse" || skyHudClosed) {
       setWarehouseStockOpen(false);
       clearWarehouseCapacityGain();
     }
   }, [viewMode, skyHudClosed]);
+  function closeInterfaceWindows() {
+    setShowDepositInfo(false);
+    setShowFieldGuide(false);
+    setShowXpHistory(false);
+    setShowAchievements(false);
+    setShowLevelModal(false);
+    setShowSettings(false);
+  }
+  /**
+   * Same branches as each window's X. Does not start or finish an activity,
+   * confirm a result, collect a token, or move the tutorial.
+   */
+  function closeSkyLikeWindowX() {
+    const tutorialPlant = !tutorialDone && tutorialStep === "plant-sprout";
+    if (!skyHudClosed && viewMode === "dvorishche") {
+      if (tutorialPlant) {
+        setSuppressCareSky(true);
+        setFieldMode("care");
+      }
+      setSkyHudClosed(true);
+      return;
+    }
+    if (!skyHudClosed && viewMode === "factory") {
+      if (tutorialPlant) {
+        setSuppressCareSky(true);
+        setFieldMode("care");
+      }
+      setSkyHudClosed(true);
+      return;
+    }
+    if (!skyHudClosed && viewMode === "warehouse" && !suppressCareSky) {
+      if (tutorialPlant) {
+        setSuppressCareSky(true);
+        setWarehouseStockOpen(false);
+        clearWarehouseCapacityGain();
+        setFieldMode("care");
+      }
+      setSkyHudClosed(true);
+      return;
+    }
+    if (!skyHudClosed && viewMode === "care") {
+      setSkyHudClosed(true);
+      return;
+    }
+    closeObjectWindowForInterface();
+  }
+  function closeWindowsForDebug(): DebugPanelDecision {
+    const message = debugOpenBlockedReason({
+      minigame: activeMinigame != null,
+      cleaning: excessCleaning,
+      resultOpen: metelkaResultOpen,
+    });
+    if (message) return { ok: false, message };
+    setDebugCut(true);
+    setSkyHiddenInstant(true);
+    closeSkyLikeWindowX();
+    closeInterfaceWindows();
+    setShowStreakWidget(false);
+    return { ok: true };
+  }
+  prepareDebugOpenRef.current = closeWindowsForDebug;
+  function closeObjectWindowForInterface() {
+    setSkyHudClosed(true);
+    if (viewMode === "vault" && canExitVault(excessCleaning)) {
+      setSuppressCareSky(true);
+      setWarehouseStockOpen(false);
+      clearWarehouseCapacityGain();
+      setFieldMode("care");
+    }
+  }
   const warehouseGears = viewMode === "warehouse";
   const fertilizerBtnIcon = (size = 16) =>
     warehouseGears ? (
@@ -1861,6 +2643,11 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
   /** Grey flask / capital chrome — yard view only (picture stub; count later). */
   const flaskGrey = viewMode === "dvorishche";
   const skyChromeAccent = v3SkyChromeAccent(viewMode, tutorialDone);
+  const flaskChrome = v3ObjectFlaskChrome({
+    accent: skyChromeAccent,
+    capital: Number(viewCapital) || 0,
+    grey: flaskGrey,
+  });
   const skyObjectTitle = skyObjectStageLabel({
     mode: viewMode,
     treeStage: currentStage + 1,
@@ -1874,15 +2661,84 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
       isV3CapitalBackedExcessReady(game.v3Roots, farmCapital) ||
       isV3CareCycleHoldingExcess(game.v3Roots, true));
   /**
-   * Yard grey flask — always project while the yard is open (tutorial done).
-   * Energy-gate flags lagged and froze the label until F5.
+   * Yard grey flask projects financial time only after every object that
+   * holds capital is full. Opening the yard must not start seconds while
+   * that object still has room.
    */
-  const dvorishcheGreyFlaskMinting = flaskGrey && tutorialDone;
+  const dvorishcheGreyFlaskMinting = flaskGrey && financialMintingLive;
   const excessLiveElapsedMs = readMetelkaFinancialLiveMs({
     serverElapsedMs: Math.max(0, Number(game.v2Excess?.excessElapsedMs) || 0),
     minting: financialMintingLive || dvorishcheGreyFlaskMinting,
     nowMs: now,
   });
+  const yardEnergyCloud = dvorishcheEnergyCloudParts({
+    excess: game.v2Excess,
+    reserveSeconds: metelkaReserveSeconds,
+    elapsedMs: excessLiveElapsedMs,
+  });
+  function transferTutorialYardCell(seconds: number): boolean {
+    const pool = tutorialYardCellSecondsRef.current;
+    if (pool == null || actionLoading) return false;
+    const take = Math.min(pool, Math.max(0, Math.floor(seconds)));
+    if (take < 1) return false;
+    const nextPool = pool - take;
+    tutorialYardCellSecondsRef.current = nextPool;
+    setTutorialYardCellSeconds(nextPool);
+    saveTutorialYardCellSeconds(nextPool);
+    const nextReserve = metelkaReserveSecondsRef.current + take;
+    metelkaReserveSecondsRef.current = nextReserve;
+    setExcessTransferHoldSeconds(take);
+    setMetelkaReserveSeconds(nextReserve);
+    setMetelkaDisplaySeconds(nextReserve);
+    setExcessTransferring(true);
+    window.setTimeout(() => {
+      setExcessTransferring(false);
+      setExcessTransferHoldSeconds(0);
+    }, 700);
+    return true;
+  }
+  function transferDvorishcheExcessToMetelka(seconds?: number) {
+    if (tutorialYardCellSecondsRef.current != null) {
+      const requested = Math.floor(Number(seconds));
+      if (!Number.isFinite(requested) || requested < 1) return false;
+      return transferTutorialYardCell(requested);
+    }
+    const excess = stateRef.current.game.v2Excess;
+    const reserve = metelkaReserveSecondsRef.current;
+    const remaining = dvorishcheColumnRemainingSeconds(
+      excess,
+      reserve,
+      excessLiveElapsedMs,
+    );
+    if (
+      !canTransferDvorishcheExcess({
+        remainingSeconds: remaining,
+        cleaning: isExcessCleaningMode(excess),
+        busy: actionLoading,
+      })
+    ) {
+      return false;
+    }
+    const requested = Math.floor(Number(seconds));
+    const take =
+      Number.isFinite(requested) && requested >= 1
+        ? Math.min(remaining, requested)
+        : remaining;
+    if (take < 1) return false;
+    const live = dvorishcheColumnLiveSeconds(
+      excess,
+      excessLiveElapsedMs,
+    );
+    const nextReserve = Math.min(live, reserve + take);
+    metelkaReserveSecondsRef.current = nextReserve;
+    // Always fly `+X с` like Care roots — even under reduced
+    // motion the cream pill still sits above Metelka.
+    setExcessTransferHoldSeconds(take);
+    setMetelkaReserveSeconds(nextReserve);
+    setMetelkaDisplaySeconds(nextReserve);
+    setExcessTransferring(true);
+    return true;
+  }
   const viewActivityKind = v3VisibleActivityKinds(viewMode, tutorialDone)[0];
   const viewSharedPoolFull =
     viewActivityKind != null &&
@@ -1911,21 +2767,19 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
   }, [financialMintingLive, dvorishcheGreyFlaskMinting]);
 
   useEffect(() => {
-    if (!financialMintingLive && !flaskGrey) return;
-    // Grey flask = 12:00 − financial elapsed; tick in the yard even if minting
-    // flags lag, so the label stays locked to debug «Финансовое время».
+    if (!financialMintingLive) return;
+    // Excess seconds advance only after capital-backed presets are full.
     const id = setInterval(() => setNow(Date.now()), 250);
     return () => clearInterval(id);
-  }, [financialMintingLive, flaskGrey]);
+  }, [financialMintingLive]);
 
-  const [vaultTransferBusy, setVaultTransferBusy] = useState(false);
   const [farmCapitalBusy, setFarmCapitalBusy] = useState(false);
   const [warehouseBusy, setWarehouseBusy] = useState(false);
   const [plantSproutBusy, setPlantSproutBusy] = useState(false);
   const [sproutRising, setSproutRising] = useState(false);
   const plantLockRef = useRef(false);
   const plantRevealTimersRef = useRef<number[]>([]);
-  /** Blocks F5-resolve from jumping to capital-transfer mid plant scene. */
+  /** Holds the farmer card while the sprout rise plays. */
   const plantRevealHoldRef = useRef(false);
 
   function clearPlantRevealTimers() {
@@ -1980,8 +2834,6 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
     plantRevealTimersRef.current.push(
       window.setTimeout(() => {
         plantRevealHoldRef.current = false;
-        setCapitalTransferPhase("energy-explain");
-        setTutorialStep("capital-transfer");
       }, sproutPlantHintStartMs()),
     );
   }
@@ -1990,6 +2842,39 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
     if (plantLockRef.current || plantSproutBusy || sproutPlanted) return;
     plantLockRef.current = true;
     setPlantSproutBusy(true);
+    setHideOrphanSprout(false);
+    // The tutorial apple tree fades in like the safe and the warehouse.
+    if (appleTreeStep) {
+      if (tutorialBuildRef.current) {
+        plantLockRef.current = false;
+        setPlantSproutBusy(false);
+        return;
+      }
+      try {
+        const res = await api.plantTutorialSprout();
+        markTutorialTreeBuilt();
+        commitState({
+          ...stateRef.current,
+          balances: {
+            ...stateRef.current.balances,
+            balance: res.balances.balance,
+            vaultBalance: res.balances.vaultBalance,
+            earned: res.balances.earned,
+          },
+          game: {
+            ...stateRef.current.game,
+            sproutPlanted: true,
+          },
+        });
+        startTutorialBuild("tree");
+      } catch (err) {
+        console.warn("[tutorial] plant sprout API failed", err);
+      } finally {
+        plantLockRef.current = false;
+        setPlantSproutBusy(false);
+      }
+      return;
+    }
     // Optimistic UI — do not block the plant beat on a stale api-server build.
     beginSproutPlantReveal();
     try {
@@ -2022,6 +2907,24 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
     setFarmCapitalBusy(true);
     try {
       const res = await api.assignFarmCapital(input);
+      if (
+        !tutorialDoneRef.current &&
+        (Number(res.farmCapital?.storage) || 0) > 0
+      ) {
+        markTutorialWarehouseCapital(res.farmCapital.storage);
+      }
+      if (
+        !tutorialDoneRef.current &&
+        (Number(res.farmCapital?.tree) || 0) > 0
+      ) {
+        markTutorialTreeCapital(res.farmCapital.tree);
+      }
+      if (
+        !tutorialDoneRef.current &&
+        (Number(res.farmCapital?.juice) || 0) > 0
+      ) {
+        markTutorialFactoryCapital(res.farmCapital.juice);
+      }
       commitState({
         ...stateRef.current,
         balances: {
@@ -2068,53 +2971,125 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
     }
   }
 
-  async function handleVaultCapitalTransfer() {
-    if (vaultTransferBusy || vaultBalance <= 0) return;
-    setVaultTransferBusy(true);
-    setCoinDropTargetActive(false);
+  async function handleCollectWarehouseEnergyCell(seconds: number) {
+    if (warehouseCellCollectRef.current) return;
+    warehouseCellCollectRef.current = true;
     try {
-      const res = await api.transferTutorialCapitalVault();
-      const transferredCapital = Math.max(
-        0,
-        Number(res.balances.balance) || 0,
+      const preserveFertilizerRow =
+        !tutorialDone &&
+        tutorialStep === "plant-sprout" &&
+        warehouseTourPhase === "redistribute" &&
+        redistributeSpeechIndex === V3_TUTORIAL_ROCKET_SPEECH_INDEX;
+      const res = await api.transferV3RootSegment(
+        "fertilizer",
+        seconds,
+        preserveFertilizerRow,
       );
-      commitState({
-        ...stateRef.current,
-        balances: {
-          ...stateRef.current.balances,
-          balance: res.balances.balance,
-          vaultBalance: res.balances.vaultBalance,
-          earned: res.balances.earned,
-        },
-        game: {
-          ...stateRef.current.game,
-          sproutPlanted: res.sproutPlanted === true,
-        },
-      });
-      // Reset energy cycle to full T(K) for the amount now on the tree
-      // (100k → 12:00; other amounts follow the same formula).
-      dropStaleTutorialWaitClock();
-      const clock = armTutorialWaitClock(Date.now(), transferredCapital);
-      tutorialWaitStartedRef.current = true;
-      tutorialWaitStartedAtRef.current = clock.startedAtMs;
-      tutorialWaitDeadlineMsRef.current = clock.deadlineMs;
-      setTutorialTimerKind("wait");
-      setTutorialFillDeadlineMs(clock.deadlineMs);
-      void api.armTutorialV3Wait(clock.startedAtMs).catch((err) => {
-        if (import.meta.env.DEV) {
-          console.warn("[v3 tutorial] arm-wait after capital failed", err);
-        }
-      });
-      markTutorialCompensationStarted(
-        Date.now(),
-        transferredCapital > 0 ? transferredCapital : 100_000,
-      );
-      setCapitalTransferPhase("energy-explain");
-      setTutorialStep("intro");
-    } catch {
-      // stay on capital-transfer
+      let next = applyEconomyV3RootsToState(stateRef.current, res.v3Roots);
+      if (res.excess != null) {
+        next = {
+          ...next,
+          game: {
+            ...next.game,
+            v2Excess: normalizeV2Excess(res.excess),
+          },
+        };
+      }
+      commitState(next);
     } finally {
-      setVaultTransferBusy(false);
+      warehouseCellCollectRef.current = false;
+    }
+  }
+
+  async function handleTutorialWarehouseBoost() {
+    if (tutorialWarehouseBoostRef.current) return;
+    tutorialWarehouseBoostRef.current = true;
+    setWarehouseRocketUsed(true);
+    try {
+      const res = await api.boostTutorialWarehouse();
+      commitState(applyEconomyV3RootsToState(stateRef.current, res.v3Roots));
+      setWarehouseBoostLanded(true);
+    } catch (err) {
+      setWarehouseRocketUsed(false);
+      throw err;
+    } finally {
+      tutorialWarehouseBoostRef.current = false;
+    }
+  }
+
+  async function handleTutorialAppleBoost() {
+    if (tutorialAppleBoostRef.current) return;
+    tutorialAppleBoostRef.current = true;
+    try {
+      const res = await api.boostTutorialApple();
+      commitState(applyEconomyV3RootsToState(stateRef.current, res.v3Roots));
+      setAppleBoostLanded(true);
+    } finally {
+      tutorialAppleBoostRef.current = false;
+    }
+  }
+
+  async function handleTutorialFactoryBoost() {
+    if (tutorialFactoryBoostRef.current) return;
+    tutorialFactoryBoostRef.current = true;
+    setFactoryRocketUsed(true);
+    try {
+      const res = await api.boostTutorialFactory();
+      commitState(applyEconomyV3RootsToState(stateRef.current, res.v3Roots));
+      setFactoryBoostLanded(true);
+    } catch (err) {
+      setFactoryRocketUsed(false);
+      throw err;
+    } finally {
+      tutorialFactoryBoostRef.current = false;
+    }
+  }
+
+  async function handleCollectAppleEnergyCell(seconds: number) {
+    if (appleCellCollectRef.current) return;
+    appleCellCollectRef.current = true;
+    try {
+      const res = await api.transferV3RootSegment("sun", seconds, false, (
+        !tutorialDone &&
+        tutorialStep === "plant-sprout" &&
+        warehouseTourPhase === "done" &&
+        tutorialTreeBuilt &&
+        appleSpeechIndex === 2
+      ));
+      let next = applyEconomyV3RootsToState(stateRef.current, res.v3Roots);
+      if (res.excess != null) {
+        next = {
+          ...next,
+          game: {
+            ...next.game,
+            v2Excess: normalizeV2Excess(res.excess),
+          },
+        };
+      }
+      commitState(next);
+    } finally {
+      appleCellCollectRef.current = false;
+    }
+  }
+
+  async function handleCollectFactoryEnergyCell(seconds: number) {
+    if (factoryCellCollectRef.current) return;
+    factoryCellCollectRef.current = true;
+    try {
+      const res = await api.transferV3RootSegment("water", seconds);
+      let next = applyEconomyV3RootsToState(stateRef.current, res.v3Roots);
+      if (res.excess != null) {
+        next = {
+          ...next,
+          game: {
+            ...next.game,
+            v2Excess: normalizeV2Excess(res.excess),
+          },
+        };
+      }
+      commitState(next);
+    } finally {
+      factoryCellCollectRef.current = false;
     }
   }
 
@@ -2122,11 +3097,15 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
   useEffect(() => {
     if (excessCleaning) {
       setUndergroundRootsMasked(false);
-      setSkyHudClosed(false);
+      setSuppressCareSky(false);
+      revealSkyHud();
     }
   }, [excessCleaning]);
 
   const [excessAckBusy, setExcessAckBusy] = useState(false);
+  const sawMetelkaSessionRef = useRef(false);
+  const metelkaCaughtRef = useRef(0);
+  const [metelkaResultDismissed, setMetelkaResultDismissed] = useState(false);
   const [metelkaRewardFloats, setMetelkaRewardFloats] = useState<
     ExcessRewardFloat[]
   >([]);
@@ -2220,6 +3199,9 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
         });
         setMetelkaClaimError(null);
         setMetelkaFinishError(null);
+        // Timer and the close button share this path. The result card stays
+        // up; confirming it reveals the coin and, in the lesson, the next line.
+        revealTutorialFarmCompleteSpeech();
       };
 
       try {
@@ -2271,9 +3253,19 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
         } catch {
           // keep original finish error
         }
-        throw err instanceof Error
-          ? err
-          : new Error("Не удалось завершить Метёлку");
+        // A rejected close must bring the yard back. Leaving the play hidden
+        // while the session is still active freezes the lesson on an empty field.
+        metelkaPlayerCloseRef.current = false;
+        setMetelkaPlayClosed(false);
+        const raw = err instanceof Error ? err.message : "";
+        const friendly =
+          raw === "" ||
+          raw === "Failed to fetch" ||
+          raw.startsWith("HTTP ") ||
+          raw.startsWith("NetworkError")
+            ? "Не удалось завершить уборку. Проверьте связь и нажмите крестик ещё раз."
+            : raw;
+        throw new Error(friendly);
       }
     }),
   );
@@ -2281,6 +3273,46 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
   // Bind guard to session identity; reset when idle (not on every tick).
   const excessSessionActive = game.v2Excess?.session?.active === true;
   const excessSessionKey = excessSessionFinishKey(game.v2Excess?.session);
+  const metelkaResultAvailable = game.v2Excess?.result?.available === true;
+  const metelkaResultVersion = game.v2Excess?.result?.sessionVersion ?? null;
+  if (excessSessionActive) {
+    sawMetelkaSessionRef.current = true;
+    metelkaCaughtRef.current = Math.max(
+      0,
+      Math.floor(Number(game.v2Excess?.session?.clearedWebCount) || 0),
+    );
+    if (metelkaResultDismissed) setMetelkaResultDismissed(false);
+  }
+  const metelkaRewardReady = isMetelkaPendingClaimable(game.metelkaPendingReward);
+  const metelkaResultOpen =
+    !excessSessionActive &&
+    sawMetelkaSessionRef.current &&
+    !metelkaResultDismissed &&
+    metelkaResultVersion !== 1 &&
+    (metelkaResultAvailable || metelkaRewardReady);
+  const tutorialMetelkaCover =
+    excessCleaning ||
+    metelkaResultOpen ||
+    (sawMetelkaSessionRef.current && !metelkaResultDismissed);
+  const tutorialActivityCover =
+    activeMinigame != null || tutorialMetelkaCover || tutorialGearLaunching;
+  function dismissMetelkaResult() {
+    sawMetelkaSessionRef.current = false;
+    setMetelkaResultDismissed(true);
+    setSkyHudClosed(true);
+  }
+  useEffect(() => {
+    if (!metelkaResultOpen) return;
+    setSkyHudClosed(true);
+  }, [metelkaResultOpen]);
+  const metelkaFieldOnly = excessCleaning || metelkaResultOpen;
+  const metelkaCaughtFromResult = Math.max(
+    0,
+    Math.floor(Number(game.v2Excess?.result?.clearedCount) || 0),
+  );
+  const metelkaCaught = metelkaResultAvailable
+    ? metelkaCaughtFromResult
+    : metelkaCaughtRef.current;
   useEffect(() => {
     if (excessSessionActive && excessSessionKey != null) {
       setMetelkaFinishError(null);
@@ -2294,12 +3326,14 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
   function requestMetelkaFinishFromState(
     excess: typeof game.v2Excess,
   ): void {
-    if (!shouldRequestExcessFinish(excess)) return;
+    if (excessCancelHoldRef.current) return;
+    const playerClosed = metelkaPlayerCloseRef.current;
+    if (!playerClosed && !shouldRequestExcessFinish(excess)) return;
     const key = excessSessionFinishKey(excess?.session);
     if (key == null) return;
     excessFinishGuardRef.current.requestFinish({
       sessionKey: key,
-      force: shouldForceExcessFinish(excess),
+      force: playerClosed || shouldForceExcessFinish(excess),
     });
   }
 
@@ -2333,8 +3367,8 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [excessSessionActive, excessResultPending]);
 
-  // One finish XP animation per claimToken. Visual only — does not mutate playerXP.
-  // Uses the same field XP path as Care (showXpPopup), then LevelWidget float.
+  // One finish XP animation per claimToken. Moves the badge immediately.
+  // The coin claim still persists it; a poll must not snap the number back.
   const metelkaPending = game.metelkaPendingReward;
   const metelkaPendingActive = isMetelkaPendingRewardActive(metelkaPending);
   const metelkaAsShovel = shouldRenderMetelkaAsShovel(metelkaPending);
@@ -2351,13 +3385,53 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
     if (metelkaXpAnimTokenRef.current === token) return;
     metelkaXpAnimTokenRef.current = token;
     markMetelkaXpAnimationShown(token);
+    const cur = stateRef.current;
+    const nextXp =
+      Math.max(0, Math.floor(Number(cur.game.playerXP) || 0)) + xp;
+    commitState({
+      ...cur,
+      game: {
+        ...cur.game,
+        playerXP: nextXp,
+        playerLevel: calcLevel(nextXp),
+      },
+    });
+    setTutorialShowLevelBadge(true);
     setXpFlashAmount(xp);
     setShowXpPopup(true);
-    setXpGainAmount(xp);
+    setXpGainAmount(null);
+    window.setTimeout(() => {
+      setXpGainAmount(xp);
+    }, 0);
     window.setTimeout(() => {
       setShowXpPopup(false);
       setXpFlashAmount(null);
     }, 1400);
+  }
+
+  function measureMetelkaCoinFlightToVault(): { x: number; y: number } | null {
+    const area = gameAreaRef.current;
+    if (!area) return null;
+    const coin = area.querySelector("[data-metelka-reward-coin-btn]");
+    const vault = area.querySelector("[data-vault-field-host]");
+    if (!(coin instanceof HTMLElement) || !(vault instanceof HTMLElement)) {
+      return null;
+    }
+    const c = coin.getBoundingClientRect();
+    const v = vault.getBoundingClientRect();
+    let scale = 1;
+    const host = coin.closest(".dvorishche-host");
+    if (host instanceof HTMLElement) {
+      const transform = getComputedStyle(host).transform;
+      if (transform && transform !== "none") {
+        const matrix = new DOMMatrix(transform);
+        if (matrix.a > 0) scale = matrix.a;
+      }
+    }
+    return {
+      x: (v.left + v.width / 2 - (c.left + c.width / 2)) / scale,
+      y: (v.top + v.height * 0.42 - (c.top + c.height / 2)) / scale,
+    };
   }
 
   function confirmMetelkaShovel() {
@@ -2371,6 +3445,107 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
     window.setTimeout(() => {
       void handleClaimMetelkaPendingReward();
     }, 0);
+  }
+
+  const [metelkaPlayClosed, setMetelkaPlayClosed] = useState(false);
+  useEffect(() => {
+    if (!excessSessionActive) {
+      setMetelkaPlayClosed(false);
+      metelkaPlayerCloseRef.current = false;
+    }
+  }, [excessSessionActive]);
+
+  /**
+   * Same interrupt as the other activity cards.
+   * Close finishes the attempt and opens the same result as the timer.
+   * Seconds already put on «Убраться» stay spent.
+   */
+  function spendTutorialYardAttempt() {
+    metelkaReserveSecondsRef.current = 0;
+    setMetelkaReserveSeconds(0);
+    setMetelkaDisplaySeconds(0);
+  }
+
+  async function handleCloseMetelka() {
+    if (metelkaCloseLockRef.current) return;
+    const excess = stateRef.current.game.v2Excess;
+    const key = excessSessionFinishKey(excess?.session);
+    if (key == null) return;
+    if (excessFinishGuardRef.current.getFinishStarted(key)) return;
+    metelkaCloseLockRef.current = true;
+    setMetelkaPlayClosed(true);
+    metelkaPlayerCloseRef.current = true;
+    excessCancelHoldRef.current = false;
+    excessFinishGuardRef.current.requestFinish({
+      sessionKey: key,
+      force: true,
+    });
+    metelkaCloseLockRef.current = false;
+  }
+
+  /** Stage 11. The yard activity is over, so Max says the tutorial is finished. */
+  function revealTutorialFarmCompleteSpeech() {
+    if (tutorialDoneRef.current) return;
+    markTutorialYardRewardClaimed();
+    setDvorishcheSpeechIndex(V3_TUTORIAL_FARM_COMPLETE_INDEX);
+  }
+
+  /**
+   * Forward on the last speech. Zeros accumulated energy once on the server.
+   * Capital buckets and warehouse stock stay as they are.
+   */
+  async function finishV3FarmTutorial() {
+    if (tutorialDoneRef.current || tutorialFinishInFlightRef.current) return;
+    tutorialFinishInFlightRef.current = true;
+    const farewellStarted = Date.now();
+    const lessonCycle = stateRef.current.game.v3Roots?.careCycle;
+    if (lessonCycle?.readyToFinish === true || lessonCycle?.status === "ready") {
+      const token = rememberTutorialSettledCareCycle(lessonCycle.startedAt);
+      tutorialSettledCycleRef.current = token;
+      setTutorialSettledCycleStartedAt(token);
+    }
+    setTutorialLeave(true);
+    try {
+      await api.completeV3FarmTutorial();
+      clearTutorialPlace();
+      clearTutorialWaitClock();
+      clearV3RootWaitClocks();
+      resetMetelkaFinancialLive();
+      resetTutorialWarehouseClock();
+      resetTutorialTreeClock();
+      resetTutorialFactoryClock();
+      clearDvorishcheYardUi();
+      tutorialYardCellSecondsRef.current = null;
+      setTutorialYardCellSeconds(null);
+      metelkaReserveSecondsRef.current = 0;
+      setMetelkaReserveSeconds(0);
+      setMetelkaDisplaySeconds(0);
+      await syncRootsFromServer();
+      tutorialDoneRef.current = true;
+      setTutorialDone(true);
+      const farewellLeft = TUTORIAL_FAREWELL_MS - (Date.now() - farewellStarted);
+      if (farewellLeft > 0) {
+        await new Promise((resolve) => window.setTimeout(resolve, farewellLeft));
+      }
+      setTutorialLeave(false);
+      checkPendingAchievements();
+    } catch (err) {
+      tutorialFinishInFlightRef.current = false;
+      setTutorialLeave(false);
+      if (import.meta.env.DEV) {
+        console.warn("[tutorial] farm complete failed", err);
+      }
+    }
+  }
+
+  /** Result card closes onto the yard coin. Claim waits for the click (or the later auto-claim). */
+  function revealMetelkaRewardCoin() {
+    const pending = stateRef.current.game.metelkaPendingReward;
+    const token = metelkaPendingClaimToken(pending);
+    if (token == null) return;
+    markMetelkaShovelConfirmed(token);
+    flashMetelkaFinishXp(pending);
+    setMetelkaShovelNonce((n) => n + 1);
   }
   useEffect(() => {
     if (!shouldShowMetelkaFinishXpAnimation(metelkaPending)) return;
@@ -2420,17 +3595,18 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
     const token = metelkaPendingClaimToken(pending);
     if (!token || metelkaClaimBusy) return;
     flashMetelkaFinishXp(pending);
+    setMetelkaCoinFlight(measureMetelkaCoinFlightToVault());
+    pulseRewardCollect("stone-coin");
     setMetelkaClaimBusy(true);
     setMetelkaClaimError(null);
     try {
       const res = await api.claimMetelkaPendingReward(token);
       const cur = stateRef.current;
-      const prevLevel = cur.game.playerLevel ?? 1;
       const today = new Date().toLocaleDateString("ru-RU");
       const moneyGained = res.moneyGained > 0 ? res.moneyGained : 0;
       const nextHistory =
         moneyGained > 0
-          ? [{ date: today, amount: moneyGained, type: "metelka" as const }, ...cur.history].slice(
+          ? [{ date: today, amount: moneyGained, type: "metelka" as const, source: "yard" as const }, ...cur.history].slice(
               0,
               30,
             )
@@ -2454,16 +3630,24 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
         game: applyMetelkaClaimToGameState(cur.game, res),
         history: nextHistory,
       });
+      revealTutorialFarmCompleteSpeech();
       // Reconcile excessAvailable / metelkaCycle with server after local unlock.
       if (tutorialDoneRef.current) {
         void syncRootsFromServer();
       }
       if (moneyGained > 0) {
-        playCoinIncomeFeedback(moneyGained, "stone");
+        playCoinIncomeFeedback(moneyGained, "gold", "dvorishche");
         setHistoryNotif(true);
       }
-      if (res.playerLevel > prevLevel) {
-        setLevelUpData({ level: res.playerLevel });
+      const xpBeforeClaim = Math.max(
+        0,
+        Math.floor(Number(res.playerXp) || 0) -
+          Math.floor(Number(res.xpGained) || 0),
+      );
+      const nextLevel = calcLevel(Math.max(0, Math.floor(Number(res.playerXp) || 0)));
+      prevLevelRef.current = Math.max(prevLevelRef.current, nextLevel);
+      if (nextLevel > calcLevel(xpBeforeClaim)) {
+        setLevelUpData({ level: nextLevel });
       }
       setMetelkaClaimError(null);
     } catch (err: any) {
@@ -2506,6 +3690,7 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
           });
           if (!isMetelkaPendingRewardActive(synced)) {
             setMetelkaClaimError(null);
+            revealTutorialFarmCompleteSpeech();
             return;
           }
         } catch {
@@ -2527,7 +3712,7 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
 
   // Auto-claim after «Уход» — money coin on the house, or XP-only pending.
   useEffect(() => {
-    if (!metelkaAwaitingClaim || metelkaClaimBusy) {
+    if (!metelkaAwaitingClaim || metelkaClaimBusy || metelkaResultOpen) {
       if (metelkaCoinAutoClaimTimerRef.current) {
         clearTimeout(metelkaCoinAutoClaimTimerRef.current);
         metelkaCoinAutoClaimTimerRef.current = null;
@@ -2547,7 +3732,12 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
         metelkaCoinAutoClaimTimerRef.current = null;
       }
     };
-  }, [metelkaAwaitingClaim, metelkaClaimBusy, metelkaPending?.claimToken]);
+  }, [
+    metelkaAwaitingClaim,
+    metelkaClaimBusy,
+    metelkaResultOpen,
+    metelkaPending?.claimToken,
+  ]);
 
   async function handleAcknowledgeExcessResult() {
     if (excessAckBusy) return;
@@ -2584,11 +3774,13 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
 
   useEffect(() => {
     const cur = game.playerLevel ?? 1;
-    if (cur > prevLevelRef.current) {
-      setLevelUpData({ level: cur });
+    const fromXp = calcLevel(game.playerXP ?? 0);
+    if (fromXp > prevLevelRef.current) {
+      setLevelUpData({ level: fromXp });
     }
-    prevLevelRef.current = cur;
-  }, [game.playerLevel]);
+    const syncedLevel = cur > fromXp ? fromXp : Math.max(cur, fromXp);
+    prevLevelRef.current = Math.max(prevLevelRef.current, fromXp, syncedLevel);
+  }, [game.playerLevel, game.playerXP]);
 
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => {
@@ -2635,7 +3827,7 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
     }
   }, [game.treeGrowthMM, game.treeStage]);
 
-  // Check for claimable achievements (dot on the achievements button)
+  // Check for claimable achievements (notice on the achievements button)
   function checkPendingAchievements() {
     const localTutorialDone = tutorialDoneRef.current;
     api.getAchievements().then(data => {
@@ -2680,12 +3872,9 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
     SHOW_ECONOMY_V2_MOCKS;
 
   const v3RootsRefreshAtRef = useRef(0);
-  /** One-shot heal when local UI unlocked tutorial but server complete failed (42P08). */
-  const tutorialCompleteHealRef = useRef(false);
-  // Heal stuck tutorial_done=false so accumulating/countdown can start after UI unlock.
+  // After the farm tutorial unlocks, refresh roots so the live countdown can start.
   useEffect(() => {
     if (!useV3RootsUi || !tutorialDone) return;
-    if (tutorialCompleteHealRef.current) return;
     if (game.v3Roots?.generation?.accumulating === true) return;
     void syncRootsFromServer();
     // eslint-disable-next-line react-hooks/exhaustive-deps -- one-shot heal via syncRootsFromServer
@@ -2807,10 +3996,9 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
     : null;
 
   // F5 / reload: restore active minigame or completed→acknowledge without re-start.
-  // Runs after Tutorial is done, or during v3 Tutorial live Care (server is SoT).
+  // Tutorial and live Care both use the stored session duration.
   useEffect(() => {
     if (!useV3RootsUi) return;
-    if (!tutorialDone && !isV3TutorialLiveCareStep(tutorialStep)) return;
     const snap = game.v3Roots;
     if (!snap || snap.enabled !== true) return;
     const recovery = resolveV3CareRecovery(snap);
@@ -2839,42 +4027,136 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
       if (act === "fertilizer") setFertilizerResultPct(pct);
       setDisplayFillHeights((d) => ({ ...d, [act]: pct }));
       setV3PendingAck(act);
-      if (!shouldAutoAckV3CareActivity(act, tutorialDone)) {
-        // Live factory / warehouse: completed session is «Уход», not auto-ack.
-        const g = stateRef.current.game;
-        if (act === "water" || act === "fertilizer") {
-          const live = productionPayoutRef.current;
-          // Live finish already stored server XP. Do not wipe it with 0 —
-          // this effect also runs after a same-session v3Roots commit.
-          if (live != null && live.xp > 0) {
-            return;
-          }
-          productionPayoutRef.current = {
-            xp: resolveV3ProductionActivityXp({
-              activity: act,
-              v3Roots: snap,
-            }),
-            base: Math.max(0, Number(g.pendingBaseReward) || 0),
-            bonus: Math.max(0, Number(g.pendingBonusReward) || 0),
-            playerXp: Math.max(0, Math.floor(Number(g.playerXP) || 0)),
-            playerLevel: Math.max(1, Math.floor(Number(g.playerLevel) || 1)),
-            gearAward: live?.gearAward ?? 0,
-          };
-        }
+      const saved = snap.careSession.result ?? null;
+      if (
+        careRewardPresentedRef.current &&
+        careResultRef.current &&
+        careResultRef.current.activity === act
+      ) {
         return;
       }
-      // Auto-ack so a missed timeout / remount cannot leave the trio stuck
-      // without «Уход» (ready cycle + pending completed session).
-      window.setTimeout(() => {
-        void acknowledgeV3CareActivityOnce(act);
-      }, 1000);
+      if (!saved || saved.activity !== act) {
+        // Older completed session: acknowledge stays available, no invented reward.
+        return;
+      }
+      fillRewardRefsFromCareResult(saved);
+      presentStoredCareReward(act);
     }
   }, [game.v3Roots, tutorialDone, tutorialStep]);
+
+  // Stage 7: the gear minigame was already started. Reopen it without a second spend.
+  useEffect(() => {
+    if (!useV3RootsUi || tutorialDone || tutorialStep !== "plant-sprout") return;
+    if (warehouseTourPhase !== "done") return;
+    const session = game.v3Roots?.careSession;
+    if (session?.activity !== "fertilizer") return;
+    if (session.status !== "active" && session.active !== true) return;
+    setActiveMinigame((cur) => cur ?? "fertilizer");
+  }, [
+    game.v3Roots,
+    tutorialDone,
+    tutorialStep,
+    useV3RootsUi,
+    warehouseTourPhase,
+  ]);
+
+  // Juice is already in the warehouse and the coin is still unclaimed: play it once.
+  useEffect(() => {
+    if (tutorialDone || tutorialStep !== "plant-sprout") return;
+    if (warehouseTourPhase !== "done" || !factoryBuildStep) return;
+    if (tutorialFactoryJuiceShownRef.current) return;
+    if (showApples || showFactoryJuiceToken) return;
+    const gate = tutorialJuiceYardGate({
+      factorySpeechIndex,
+      dvorishcheSpeechIndex,
+      warehouseJuice: warehouse.juice ?? 0,
+      pendingRewards:
+        (game.pendingBaseReward ?? 0) > 0 || (game.pendingBonusReward ?? 0) > 0,
+      rewardsVisible: false,
+      minigameOpen: activeMinigame != null,
+    });
+    if (gate !== "show-reward") return;
+    if ((game.pendingBaseReward ?? 0) <= 0) return;
+    tutorialFactoryJuiceShownRef.current = true;
+    const xp = resolveV3ProductionActivityXp({
+      activity: "water",
+      v3Roots: game.v3Roots,
+    });
+    productionPayoutRef.current = {
+      xp,
+      base: 1,
+      bonus: 0,
+      playerXp: Math.max(0, Math.floor(Number(game.playerXP) || 0)),
+      playerLevel: Math.max(1, Math.floor(Number(game.playerLevel) || 1)),
+      gearAward: 0,
+      juiceAward: 1,
+    };
+    lastCompletedActivityRef.current = "water";
+    tutorialFactoryRewardRef.current = true;
+    setTutorialShowLevelBadge(true);
+    setSuppressCareSky(true);
+    setFieldMode("care");
+    setSkyHudClosed(true);
+    handleGoToProductionRewards();
+  }, [
+    activeMinigame,
+    dvorishcheSpeechIndex,
+    factoryBuildStep,
+    factorySpeechIndex,
+    game.pendingBaseReward,
+    game.pendingBonusReward,
+    game.playerLevel,
+    game.playerXP,
+    showApples,
+    showFactoryJuiceToken,
+    tutorialDone,
+    tutorialStep,
+    warehouse.juice,
+    warehouseTourPhase,
+  ]);
+
+  // Juice reward already collected: open the yard speech once, without paying again.
+  useEffect(() => {
+    if (tutorialDone || dvorishcheSpeechIndex >= 0) return;
+    if (tutorialStep !== "plant-sprout" || warehouseTourPhase !== "done") return;
+    if (!factoryBuildStep) return;
+    const gate = tutorialJuiceYardGate({
+      factorySpeechIndex,
+      dvorishcheSpeechIndex,
+      warehouseJuice: warehouse.juice ?? 0,
+      pendingRewards:
+        (game.pendingBaseReward ?? 0) > 0 || (game.pendingBonusReward ?? 0) > 0,
+      rewardsVisible: showApples || showFactoryJuiceToken,
+      rewardAnimating: rewardCreditKind != null,
+      minigameOpen: activeMinigame != null,
+    });
+    if (gate !== "open-yard") return;
+    if (dvorishcheBuildStep && tutorialBuild?.id !== "dvorishche") {
+      autoSkipSpeechRef.current = 19;
+    }
+    setDvorishcheSpeechIndex(0);
+  }, [
+    activeMinigame,
+    dvorishcheBuildStep,
+    dvorishcheSpeechIndex,
+    factoryBuildStep,
+    factorySpeechIndex,
+    game.pendingBaseReward,
+    game.pendingBonusReward,
+    showApples,
+    showFactoryJuiceToken,
+    rewardCreditKind,
+    tutorialBuild,
+    tutorialDone,
+    tutorialStep,
+    warehouse.juice,
+    warehouseTourPhase,
+  ]);
 
   // F5 / reload: Care cycle ready → shovel; finished → preview; claimed → ack (no re-claim).
   useEffect(() => {
     if (!useV3RootsUi) return;
-    if (!tutorialDone && tutorialStep !== "complete") return;
+    if (!tutorialDone) return;
     const snap = game.v3Roots;
     if (!snap || snap.enabled !== true) return;
     const recovery = resolveV3CareCycleRecovery(snap);
@@ -2940,538 +4222,6 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [game.v3Roots, tutorialDone, tutorialStep, carePhase]);
-
-  // F5: restore v3 Tutorial step from server snapshot.
-  // Never regress (Care shovel can clear roots → resolve="intro" — tip must not return).
-  useEffect(() => {
-    if (tutorialDone || !useV3) return;
-    // Live plant scene: keep plant-sprout until the staged timers finish.
-    if (plantRevealHoldRef.current) return;
-    const next = resolveV3TutorialStepFromServer({
-      tutorialDone: false,
-      v3Roots: game.v3Roots,
-      sproutPlanted: game.sproutPlanted === true,
-      vaultBalance: balances.vaultBalance,
-    });
-    if (next == null || next === "welcome") return;
-    setTutorialStep((cur) =>
-      shouldApplyResolvedV3TutorialStep(cur, next) ? next : cur,
-    );
-  }, [
-    game.v3Roots,
-    game.sproutPlanted,
-    balances.vaultBalance,
-    tutorialDone,
-    useV3,
-  ]);
-
-  // v3 Tutorial: flask T(K) drives root energy grants (one root per cycle).
-  const [tutorialFillDeadlineMs, setTutorialFillDeadlineMs] = useState<
-    number | null
-  >(null);
-  const [tutorialTimerKind, setTutorialTimerKind] =
-    useState<TutorialV3TimerKind | null>(null);
-  const tutorialTimerKindRef = useRef<TutorialV3TimerKind | null>(null);
-  /** After capital transfer: clock button shortens each flask cycle to 5s. */
-  const [tutorialFastFill, setTutorialFastFill] = useState(false);
-  const tutorialFastFillRef = useRef(false);
-  /** One-shot: once the purple clock is pressed, never show it again this life. */
-  const [tutorialFastFillUsed, setTutorialFastFillUsed] = useState(() =>
-    loadTutorialFastFillUsed(),
-  );
-  const tutorialFastFillUsedRef = useRef(tutorialFastFillUsed);
-  tutorialFastFillUsedRef.current = tutorialFastFillUsed;
-
-  // Debug fill / excess phase during live play: drop the gold tutorial capsule
-  // so the grey flask binds to financial time. Never during tutorial itself.
-  useEffect(() => {
-    if (excessCleaning) setFieldMode("dvorishche");
-  }, [excessCleaning]);
-
-  useEffect(() => {
-    persistDvorishcheYardUi({
-      reserveSeconds: metelkaReserveSeconds,
-      fieldMode,
-    });
-  }, [metelkaReserveSeconds, fieldMode]);
-
-  useEffect(() => {
-    if (excessTransferring) return;
-    setMetelkaDisplaySeconds(metelkaReserveSeconds);
-  }, [metelkaReserveSeconds, excessTransferring]);
-
-  useEffect(() => {
-    const sessionActive = game.v2Excess?.session?.active === true;
-    if (sessionActive) {
-      setExcessTransferring(false);
-      setExcessTransferHoldSeconds(0);
-    } else if (excessSessionActiveRef.current) {
-      setMetelkaReserveSeconds(0);
-      setExcessTransferring(false);
-      setExcessTransferHoldSeconds(0);
-    }
-    excessSessionActiveRef.current = sessionActive;
-    const excess = game.v2Excess;
-    if (excess == null) return;
-    const live = dvorishcheColumnLiveSeconds(excess, excessLiveElapsedMs);
-    if (!sessionActive && live <= 0) {
-      setMetelkaReserveSeconds(0);
-      setExcessTransferring(false);
-      setExcessTransferHoldSeconds(0);
-      return;
-    }
-    if (!sessionActive) {
-      setMetelkaReserveSeconds((prev) =>
-        clampDvorishcheMetelkaReserve(prev, live),
-      );
-    }
-  }, [
-    game.v2Excess,
-    game.v2Excess?.session?.active,
-    game.v2Excess?.excessSeconds,
-    game.v2Excess?.excessElapsedMs,
-    excessLiveElapsedMs,
-  ]);
-  /** Absolute start of the tutorial energy wait — handed to tutorial/complete. */
-  const tutorialWaitStartedRef = useRef(false);
-  const tutorialWaitStartedAtRef = useRef<number | null>(null);
-  /** Absolute wait deadline — seeds live V3RootWaitTimer after dismiss. */
-  const tutorialWaitDeadlineMsRef = useRef<number | null>(null);
-  // F5 during tutorial wait: restore clock before any re-arm can invent a new 12:00.
-  // After tutorial, the live generation snapshot owns the flask — do not re-seed
-  // a leftover 10:xx deadline (factory remount would freeze gold at 10:00).
-  if (
-    !tutorialDone &&
-    (tutorialWaitStartedAtRef.current == null ||
-      tutorialWaitDeadlineMsRef.current == null)
-  ) {
-    const stored = loadTutorialWaitClock();
-    if (stored) {
-      tutorialWaitStartedAtRef.current = stored.startedAtMs;
-      tutorialWaitDeadlineMsRef.current = stored.deadlineMs;
-      tutorialWaitStartedRef.current = true;
-    }
-  }
-  useEffect(() => {
-    if (!tutorialDone) return;
-    const id = window.setTimeout(() => {
-      tutorialWaitDeadlineMsRef.current = null;
-    }, V3_ROOT_WAIT_HANDOFF_PROTECT_MS);
-    return () => window.clearTimeout(id);
-  }, [tutorialDone]);
-  useEffect(() => {
-    tutorialTimerKindRef.current = tutorialTimerKind;
-  }, [tutorialTimerKind]);
-
-  const persistTutorialRootsAll = () => {
-    // Upgrade stale 5s fills → 10s before collect / activity presets.
-    void api
-      .prepareTutorialV3({ all: true })
-      .then((allPrepared) => {
-        const cur = stateRef.current.game.v3Roots;
-        if (!cur || !allPrepared.v3Roots) return;
-        commitState(
-          applyEconomyV3RootsToState(
-            stateRef.current,
-            mergeTutorialRootsPreserveFill(cur, allPrepared.v3Roots),
-          ),
-        );
-      })
-      .catch((err) => {
-        if (import.meta.env.DEV) {
-          console.warn("[v3 tutorial] prepare-all failed", err);
-        }
-      });
-  };
-
-  const dropStaleTutorialWaitClock = () => {
-    clearTutorialWaitClock();
-    clearTutorialCompensationClock();
-    clearTutorialFastFillUsed();
-    tutorialWaitStartedRef.current = false;
-    tutorialWaitStartedAtRef.current = null;
-    tutorialWaitDeadlineMsRef.current = null;
-    tutorialFastFillRef.current = false;
-    setTutorialFastFill(false);
-    tutorialFastFillUsedRef.current = false;
-    setTutorialFastFillUsed(false);
-  };
-
-  const startTutorialWaitCountdown = () => {
-    // Idempotent + F5-safe: restore sessionStorage clock; never re-arm a fresh cycle.
-    const waitCapital = Number(stateRef.current.balances.balance) || 0;
-    const waitMs = tutorialWaitMsForCapital(waitCapital);
-    let armedStartedAt: number | null = null;
-    if (!tutorialWaitStartedRef.current) {
-      tutorialWaitStartedRef.current = true;
-      const clock = armTutorialWaitClock(Date.now(), waitCapital);
-      tutorialWaitStartedAtRef.current = clock.startedAtMs;
-      tutorialWaitDeadlineMsRef.current = clock.deadlineMs;
-      armedStartedAt = clock.startedAtMs;
-      setTutorialTimerKind("wait");
-      setTutorialFillDeadlineMs(clock.deadlineMs);
-    } else if (tutorialTimerKindRef.current !== "wait") {
-      // Stuck on expired fill "1" after step raced away from intro.
-      const clock =
-        loadTutorialWaitClock() ??
-        (() => {
-          const startedAt =
-            tutorialWaitStartedAtRef.current ?? Date.now();
-          const next = {
-            startedAtMs: startedAt,
-            deadlineMs: startedAt + waitMs,
-          };
-          persistTutorialWaitClock(next);
-          return next;
-        })();
-      tutorialWaitStartedAtRef.current = clock.startedAtMs;
-      tutorialWaitDeadlineMsRef.current = clock.deadlineMs;
-      armedStartedAt = clock.startedAtMs;
-      setTutorialTimerKind("wait");
-      setTutorialFillDeadlineMs(clock.deadlineMs);
-    } else {
-      // Remount / Strict Mode: kind is already "wait" but React state may
-      // have lost the deadline — re-bind the capsule from the persisted clock.
-      const clock =
-        loadTutorialWaitClock() ??
-        (tutorialWaitStartedAtRef.current != null &&
-        tutorialWaitDeadlineMsRef.current != null
-          ? {
-              startedAtMs: tutorialWaitStartedAtRef.current,
-              deadlineMs: tutorialWaitDeadlineMsRef.current,
-            }
-          : null);
-      if (clock) {
-        tutorialWaitStartedAtRef.current = clock.startedAtMs;
-        tutorialWaitDeadlineMsRef.current = clock.deadlineMs;
-        setTutorialFillDeadlineMs(clock.deadlineMs);
-        setTutorialTimerKind("wait");
-      }
-      armedStartedAt = tutorialWaitStartedAtRef.current;
-    }
-    // Persist wait start as generation anchor (main-game settle after cycle).
-    if (armedStartedAt != null) {
-      void api.armTutorialV3Wait(armedStartedAt).catch((err) => {
-        if (import.meta.env.DEV) {
-          console.warn("[v3 tutorial] arm-wait failed", err);
-        }
-      });
-    }
-  };
-
-  const tutorialWaitEnergySyncRef = useRef(false);
-
-  const rearmTutorialWaitCycle = (capital: number) => {
-    const stillStaging =
-      nextV3TutorialFillKind(stateRef.current.game.v3Roots) != null;
-    const cycleMs =
-      tutorialFastFillRef.current && stillStaging
-        ? TUTORIAL_V3_FILL_MS
-        : tutorialWaitMsForCapital(capital);
-    const startedAt =
-      tutorialWaitStartedAtRef.current != null &&
-      Number.isFinite(tutorialWaitStartedAtRef.current)
-        ? tutorialWaitStartedAtRef.current
-        : Date.now();
-    const nextAt =
-      Date.now() +
-      (Number.isFinite(cycleMs) && cycleMs > 0 ? cycleMs : TUTORIAL_V3_WAIT_MS);
-    tutorialWaitStartedAtRef.current = startedAt;
-    tutorialWaitDeadlineMsRef.current = nextAt;
-    tutorialWaitStartedRef.current = true;
-    persistTutorialWaitClock({
-      startedAtMs: startedAt,
-      deadlineMs: nextAt,
-    });
-    setTutorialTimerKind("wait");
-    setTutorialFillDeadlineMs(nextAt);
-  };
-
-  /** Clock button: remaining wait becomes 5s; each beat still grants 10s on a root. */
-  const startTutorialFastFill = () => {
-    if (tutorialDone || tutorialFastFillRef.current) return;
-    if (tutorialFastFillUsedRef.current) return;
-    if ((Number(stateRef.current.balances.balance) || 0) <= 0) return;
-    if (nextV3TutorialFillKind(stateRef.current.game.v3Roots) == null) return;
-    tutorialFastFillRef.current = true;
-    setTutorialFastFill(true);
-    tutorialFastFillUsedRef.current = true;
-    setTutorialFastFillUsed(true);
-    persistTutorialFastFillUsed();
-    const now = Date.now();
-    const nextAt = now + TUTORIAL_V3_FILL_MS;
-    tutorialWaitStartedRef.current = true;
-    if (
-      tutorialWaitStartedAtRef.current == null ||
-      !Number.isFinite(tutorialWaitStartedAtRef.current)
-    ) {
-      tutorialWaitStartedAtRef.current = now;
-    }
-    tutorialWaitDeadlineMsRef.current = nextAt;
-    persistTutorialWaitClock({
-      startedAtMs: tutorialWaitStartedAtRef.current,
-      deadlineMs: nextAt,
-    });
-    setTutorialTimerKind("wait");
-    setTutorialFillDeadlineMs(nextAt);
-  };
-
-  const grantTutorialRootFromFlask = async (kind: EconomyV3RootKind) => {
-    const startSnap = stateRef.current.game.v3Roots;
-    const fromSec = Number(startSnap?.roots?.[kind]?.seconds) || 0;
-    const cap = Number(startSnap?.roots?.[kind]?.capacitySeconds) || 25;
-    const targetSec = tutorialGrantTargetSeconds(fromSec, cap);
-    const popStart = Date.now();
-    const popEnd = popStart + TUTORIAL_V3_ROOT_POP_MS;
-    if (fromSec + 0.01 < targetSec) {
-      while (Date.now() < popEnd) {
-        const t = Math.min(
-          1,
-          (Date.now() - popStart) / TUTORIAL_V3_ROOT_POP_MS,
-        );
-        const cur = stateRef.current;
-        const snap = cur.game.v3Roots;
-        if (snap && snap.enabled === true) {
-          commitState(
-            applyEconomyV3RootsToState(
-              cur,
-              withTutorialRootSeconds(
-                snap,
-                kind,
-                fromSec + (targetSec - fromSec) * t,
-              ),
-            ),
-          );
-        }
-        await new Promise<void>((r) => window.setTimeout(r, 32));
-      }
-    }
-    {
-      const cur = stateRef.current;
-      const snap = cur.game.v3Roots;
-      if (snap && snap.enabled === true) {
-        commitState(
-          applyEconomyV3RootsToState(
-            cur,
-            withTutorialRootSeconds(snap, kind, targetSec),
-          ),
-        );
-      }
-    }
-    try {
-      const prepared = await api.prepareTutorialV3({ kind });
-      const local = stateRef.current.game.v3Roots;
-      if (local && prepared.v3Roots) {
-        commitState(
-          applyEconomyV3RootsToState(
-            stateRef.current,
-            mergeStagedTutorialPrepare(local, kind, prepared.v3Roots),
-          ),
-        );
-      }
-    } catch {
-      /* local grant is SoT; transfer path also bumps grants */
-    }
-  };
-
-  /**
-   * Before vault→chest transfer, capital on the tree is 0 → T(0)=60:00.
-   * Show that cycle on the flask (not idle "—:—") until the player moves capital.
-   */
-  useEffect(() => {
-    if (tutorialDone || !useV3) return;
-    if (tutorialStep !== "capital-transfer") return;
-    if ((Number(balances.balance) || 0) > 0) return;
-
-    const wantMs = tutorialWaitMsForCapital(0);
-    const now = Date.now();
-    let clock = loadTutorialWaitClock(now);
-    const dur = clock != null ? clock.deadlineMs - clock.startedAtMs : 0;
-    if (!clock || Math.abs(dur - wantMs) >= 2000) {
-      clearTutorialWaitClock();
-      clock = armTutorialWaitClock(now, 0);
-    }
-    tutorialWaitStartedRef.current = true;
-    tutorialWaitStartedAtRef.current = clock.startedAtMs;
-    tutorialWaitDeadlineMsRef.current = clock.deadlineMs;
-    setTutorialTimerKind("wait");
-    setTutorialFillDeadlineMs(clock.deadlineMs);
-  }, [tutorialDone, useV3, tutorialStep, balances.balance]);
-
-  /**
-   * Flask cycle hit 0 — only then grant tutorial root energy (or settle).
-   * Roots must NOT auto-fill on a separate 5s timer.
-   */
-  useEffect(() => {
-    if (tutorialDone || !useV3) return;
-    if (tutorialTimerKind !== "wait" || tutorialFillDeadlineMs == null) return;
-
-    const tick = () => {
-      if (Date.now() < tutorialFillDeadlineMs) return;
-      if (tutorialWaitEnergySyncRef.current) return;
-      tutorialWaitEnergySyncRef.current = true;
-      const startedAt = tutorialWaitStartedAtRef.current;
-      void (async () => {
-        try {
-          const capitalOnTree =
-            Number(stateRef.current.balances.balance) || 0;
-
-          // Pre-transfer: display-only T(0) — re-arm, do not fill roots.
-          if (
-            tutorialStep === "capital-transfer" ||
-            capitalOnTree <= 0
-          ) {
-            clearTutorialWaitClock();
-            const clock = armTutorialWaitClock(Date.now(), 0);
-            tutorialWaitStartedRef.current = true;
-            tutorialWaitStartedAtRef.current = clock.startedAtMs;
-            tutorialWaitDeadlineMsRef.current = clock.deadlineMs;
-            setTutorialTimerKind("wait");
-            setTutorialFillDeadlineMs(clock.deadlineMs);
-            return;
-          }
-
-          const fillKind = nextV3TutorialFillKind(
-            stateRef.current.game.v3Roots,
-          );
-          if (fillKind != null) {
-            await grantTutorialRootFromFlask(fillKind);
-            // Collect tip only after the last root has its 10s preset.
-            if (
-              areV3TutorialRootsEnergyReady(stateRef.current.game.v3Roots)
-            ) {
-              setTutorialStep((s) =>
-                s === "intro" || s == null || s === "welcome"
-                  ? "v3-root-water"
-                  : s,
-              );
-              persistTutorialRootsAll();
-              tutorialFastFillRef.current = false;
-              setTutorialFastFill(false);
-            }
-            rearmTutorialWaitCycle(capitalOnTree);
-            return;
-          }
-
-          // All tutorial roots ready — settle like main game.
-          const compClock = loadTutorialCompensationClock();
-          const startGoldFlask =
-            compClock != null && compClock.endedAtMs == null;
-          const res = await api.syncTutorialV3WaitEnergy(startedAt, {
-            startGoldFlask,
-          });
-          if (startGoldFlask) {
-            markTutorialCompensationEnded(Date.now());
-          }
-          const cur = stateRef.current;
-          if (res.v3Roots) {
-            commitState(applyEconomyV3RootsToState(cur, res.v3Roots));
-          }
-          const nextAtRaw = res.v3Roots?.generation?.nextWholeSecondAt;
-          const parsedNext = nextAtRaw ? Date.parse(nextAtRaw) : NaN;
-          const cycleSec =
-            res.v3Roots?.generation?.cycleDurationSeconds ??
-            tutorialWaitSecondsForCapital(capitalOnTree);
-          const nextAt =
-            Number.isFinite(parsedNext) && parsedNext > Date.now() - 2000
-              ? parsedNext
-              : Date.now() +
-                Math.max(1, Number(cycleSec) || TUTORIAL_V3_WAIT_SECONDS) *
-                  1000;
-          tutorialWaitDeadlineMsRef.current = nextAt;
-          setTutorialFillDeadlineMs(nextAt);
-          if (startedAt != null) {
-            persistTutorialWaitClock({
-              startedAtMs: startedAt,
-              deadlineMs: nextAt,
-            });
-          }
-        } catch (err) {
-          if (import.meta.env.DEV) {
-            console.warn("[v3 tutorial] flask-cycle grant/sync failed", err);
-          }
-        } finally {
-          tutorialWaitEnergySyncRef.current = false;
-        }
-      })();
-    };
-
-    tick();
-    const id = window.setInterval(tick, 250);
-    return () => window.clearInterval(id);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [
-    tutorialDone,
-    useV3,
-    tutorialStep,
-    tutorialTimerKind,
-    tutorialFillDeadlineMs,
-  ]);
-
-  // Repair: F5 / step advance can cancel the wait capsule — re-arm from capital.
-  useEffect(() => {
-    if (tutorialDone || !useV3) {
-      tutorialWaitStartedRef.current = false;
-      tutorialFastFillRef.current = false;
-      setTutorialFastFill(false);
-      if (tutorialDone) {
-        clearTutorialFastFillUsed();
-        tutorialFastFillUsedRef.current = false;
-        setTutorialFastFillUsed(false);
-      }
-      // Keep tutorialWaitStartedAtRef until dismiss sends it to tutorial/complete.
-      setTutorialFillDeadlineMs(null);
-      setTutorialTimerKind(null);
-      return;
-    }
-    // Excess/grey already owns the flask — do not re-arm the gold tutorial wait.
-    if (tutorialDone && flaskGrey) return;
-    if (
-      tutorialWaitStartedRef.current &&
-      tutorialTimerKind === "wait" &&
-      tutorialFillDeadlineMs != null
-    ) {
-      return;
-    }
-    const capitalOnTree = Number(balances.balance) || 0;
-    if (capitalOnTree > 0 || tutorialStep === "capital-transfer") {
-      startTutorialWaitCountdown();
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [
-    tutorialDone,
-    useV3,
-    game.v3Roots,
-    tutorialTimerKind,
-    flaskGrey,
-    balances.balance,
-    tutorialStep,
-  ]);
-
-  /**
-   * After capital transfer: keep T(K) on the flask. Root presets fill only when
-   * that cycle hits 0 (see flask-cycle effect above) — no separate 5s auto-fill.
-   */
-  const tutorialEnergyBootstrap =
-    !tutorialDone &&
-    useV3 &&
-    tutorialStep != null &&
-    !isV3TutorialPreEnergyStep(tutorialStep);
-
-  useEffect(() => {
-    if (!tutorialEnergyBootstrap) return;
-    const capitalOnTree = Number(stateRef.current.balances.balance) || 0;
-    if (capitalOnTree <= 0) return;
-
-    if (
-      tutorialTimerKindRef.current === "wait" &&
-      tutorialFillDeadlineMs != null
-    ) {
-      return;
-    }
-    startTutorialWaitCountdown();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tutorialEnergyBootstrap]);
 
   /** Excess must not replace Care while mid-cycle or awaiting «Уход». */
   const metelkaBlockedByCare = useV3
@@ -3589,26 +4339,96 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
     animFrameRef.current = requestAnimationFrame(tick);
   }
 
-  function triggerTreeAnim() {
-    void treeControls.start({
-      scale: [1, 1.13, 1],
-      y: [0, -12, 0],
-      filter: [
-        "drop-shadow(0 0 0px rgba(34,197,94,0))",
-        "drop-shadow(0 0 14px rgba(34,197,94,0.85))",
-        "drop-shadow(0 0 0px rgba(34,197,94,0))",
-      ],
-      transition: { duration: 0.75, times: [0, 0.38, 1], ease: "easeOut" },
-    });
+  /** Top of the field tree, in `.game-area` pixels. The collect chip stays on the field. */
+  function measureTreeCreditAnchor(): { x: number; y: number } | null {
+    const area = gameAreaRef.current;
+    if (!area) return null;
+    const target = area.querySelector(".game-tree-wrap");
+    if (!target) return null;
+    const ar = area.getBoundingClientRect();
+    const tr = target.getBoundingClientRect();
+    return {
+      x: tr.left - ar.left + tr.width / 2,
+      y: tr.top - ar.top,
+    };
   }
 
-  /** Place +₽ at the capital-face midline, left of the chest (flask if hidden). */
-  function measureIncomePopupAnchor(): { x: number; y: number } | null {
-    const host = capitalChestHostRef.current ?? capitalFlaskHostRef.current;
+  /** Warehouse credits sit above the roof; apple-tree credits sit above the canopy; other closed-sky credits sit to the right; otherwise left of the chest. */
+  function measureIncomePopupAnchor(kind: "income" | "gear" = "income"): {
+    x: number;
+    y: number;
+    beside?: boolean;
+    above?: boolean;
+  } | null {
     const area = gameAreaRef.current;
-    if (!host || !area) return null;
-    const hr = host.getBoundingClientRect();
+    if (!area) return null;
     const ar = area.getBoundingClientRect();
+    if (kind === "income" && incomePopupPlaceRef.current === "tree") {
+      const tree = measureTreeCreditAnchor();
+      if (tree) return { ...tree, above: true };
+    }
+    if (kind === "income" && incomePopupPlaceRef.current === "dvorishche") {
+      const host = area.querySelector("[data-dvorishche-host]");
+      if (host instanceof HTMLElement) {
+        const art = host.querySelector(".dvorishche-field-art") ?? host;
+        const ar = area.getBoundingClientRect();
+        const rr = art.getBoundingClientRect();
+        return {
+          x: rr.left - ar.left + rr.width / 2,
+          y: rr.top - ar.top,
+          above: true,
+        };
+      }
+    }
+    if (kind === "income" && incomePopupTone === "stone") {
+      const vault = area.querySelector("[data-vault-field-host]");
+      if (vault instanceof HTMLElement) {
+        const ar = area.getBoundingClientRect();
+        const vr = vault.getBoundingClientRect();
+        return {
+          x: vr.left - ar.left + vr.width / 2,
+          y: vr.top - ar.top,
+          above: true,
+        };
+      }
+    }
+    const fieldHost =
+      skyHudClosed && rewardCoinHost === "warehouse"
+        ? area.querySelector("[data-apple-basket-host]")
+        : skyHudClosed && rewardCoinHost === "factory"
+          ? area.querySelector("[data-factory-host]")
+          : null;
+    const host =
+      fieldHost ??
+      capitalChestHostRef.current ??
+      capitalFlaskHostRef.current;
+    if (!host) return null;
+    if (fieldHost && rewardCoinHost === "warehouse") {
+      const roof = fieldHost.querySelector(".warehouse-field-art") ?? fieldHost;
+      const rr = roof.getBoundingClientRect();
+      return {
+        x: rr.left - ar.left + rr.width / 2,
+        y: rr.top - ar.top,
+        above: true,
+      };
+    }
+    if (fieldHost && rewardCoinHost === "factory") {
+      const art = fieldHost.querySelector(".factory-art-wrap") ?? fieldHost;
+      const rr = art.getBoundingClientRect();
+      return {
+        x: rr.left - ar.left + rr.width / 2,
+        y: rr.top - ar.top,
+        above: true,
+      };
+    }
+    const hr = host.getBoundingClientRect();
+    if (fieldHost) {
+      return {
+        x: hr.right - ar.left,
+        y: hr.top - ar.top + hr.height * 0.42,
+        beside: true,
+      };
+    }
     const faceRaw = getComputedStyle(host)
       .getPropertyValue("--v3-chest-face-height")
       .trim();
@@ -3617,6 +4437,26 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
     return {
       x: hr.left - ar.left,
       y: hr.bottom - ar.top - facePx / 2,
+    };
+  }
+
+  /** Juice credit sits above the mill, the same way a gear credit sits above the roof. */
+  function measureFactoryJuiceCreditAnchor(): {
+    x: number;
+    y: number;
+    above: true;
+  } | null {
+    const area = gameAreaRef.current;
+    if (!area) return null;
+    const host = area.querySelector("[data-factory-host]");
+    if (!(host instanceof HTMLElement)) return null;
+    const art = host.querySelector(".factory-art-wrap") ?? host;
+    const ar = area.getBoundingClientRect();
+    const rr = art.getBoundingClientRect();
+    return {
+      x: rr.left - ar.left + rr.width / 2,
+      y: rr.top - ar.top,
+      above: true,
     };
   }
 
@@ -3631,13 +4471,104 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
     }
   }
 
+  function clearRewardCreditTimers() {
+    rewardCreditPlaybackRef.current = stopRewardCreditPlayback(
+      rewardCreditPlaybackRef.current,
+    );
+    clearIncomeUiHoldTimers();
+    if (warehouseGearGainTimerRef.current) {
+      clearTimeout(warehouseGearGainTimerRef.current);
+      warehouseGearGainTimerRef.current = null;
+    }
+    if (appleCreditTimerRef.current) {
+      clearTimeout(appleCreditTimerRef.current);
+      appleCreditTimerRef.current = null;
+    }
+    if (juiceCreditTimerRef.current) {
+      clearTimeout(juiceCreditTimerRef.current);
+      juiceCreditTimerRef.current = null;
+    }
+  }
+  clearRewardCreditTimersRef.current = clearRewardCreditTimers;
+
+  function stopRewardCredits() {
+    clearRewardCreditTimers();
+    setRewardCreditEpoch(rewardCreditPlaybackRef.current.generation);
+    setRewardCreditKind(null);
+    setShowIncomePopup(false);
+    setIncomePopupAnchor(null);
+    setIncomeUiHold(false);
+    setShowApplePopup(false);
+    setWarehouseGearGainPopup(0);
+    setWarehouseGearGainAnchor(null);
+    setJuiceGainPopup(0);
+    setJuiceGainAnchor(null);
+  }
+
+  /**
+   * Latest accrual float replaces whatever is on screen.
+   * Coin's hold timer is left running so muting the activity cubes
+   * still ends; that timer must not retire a newer float.
+   */
+  function beginRewardCredit(kind: RewardCreditKind): number {
+    const next = startRewardCreditPlayback(rewardCreditPlaybackRef.current, kind);
+    rewardCreditPlaybackRef.current = next;
+    setRewardCreditEpoch(next.generation);
+    setRewardCreditKind(kind);
+    if (kind !== "gear") {
+      if (warehouseGearGainTimerRef.current) {
+        clearTimeout(warehouseGearGainTimerRef.current);
+        warehouseGearGainTimerRef.current = null;
+      }
+      setWarehouseGearGainPopup(0);
+      setWarehouseGearGainAnchor(null);
+    }
+    if (kind !== "apple") {
+      if (appleCreditTimerRef.current) {
+        clearTimeout(appleCreditTimerRef.current);
+        appleCreditTimerRef.current = null;
+      }
+      setShowApplePopup(false);
+    }
+    if (kind !== "juice") {
+      if (juiceCreditTimerRef.current) {
+        clearTimeout(juiceCreditTimerRef.current);
+        juiceCreditTimerRef.current = null;
+      }
+      setJuiceGainPopup(0);
+      setJuiceGainAnchor(null);
+    }
+    if (kind !== "coin") {
+      setShowIncomePopup(false);
+      setIncomePopupAnchor(null);
+    }
+    return next.generation;
+  }
+
+  function retireRewardCredit(generation: number): boolean {
+    if (rewardCreditPlaybackRef.current.generation !== generation) return false;
+    rewardCreditPlaybackRef.current = completeRewardCreditPlayback(
+      rewardCreditPlaybackRef.current,
+      generation,
+    );
+    setRewardCreditKind(null);
+    return true;
+  }
+
   /** Hide +₽ flash, then keep muted cubes a beat so post-care exit cannot blink. */
-  function scheduleIncomePopupHide(ms = 1500) {
+  function scheduleIncomePopupHide(ms = 1500, generation = rewardCreditPlaybackRef.current.generation) {
     clearIncomeUiHoldTimers();
     incomePopupHideRef.current = setTimeout(() => {
       incomePopupHideRef.current = null;
-      setShowIncomePopup(false);
-      setIncomePopupAnchor(null);
+      if (rewardCreditPlaybackRef.current.generation === generation) {
+        rewardCreditPlaybackRef.current = completeRewardCreditPlayback(
+          rewardCreditPlaybackRef.current,
+          generation,
+        );
+        setRewardCreditKind(null);
+        setShowIncomePopup(false);
+        setIncomePopupAnchor(null);
+      }
       incomeUiHoldClearRef.current = setTimeout(() => {
         incomeUiHoldClearRef.current = null;
         // Exit chrome in the same turn as releasing the hold — otherwise one
@@ -3665,9 +4596,12 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
   function playCoinIncomeFeedback(
     amount: number,
     tone: "gold" | "stone" = "gold",
+    place: "tree" | "dvorishche" | null = null,
   ) {
     const n = Number(amount);
     if (!Number.isFinite(n) || n <= 0) return;
+    const generation = beginRewardCredit("coin");
+    incomePopupPlaceRef.current = place;
     setLastIncomeAmount(n);
     setIncomePopupTone(tone);
     setIncomePopupKey((k) => k + 1);
@@ -3677,7 +4611,7 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
     // Outside the roots wipe-layer — Framer clip-path clips overflow.
     setIncomePopupAnchor(measureIncomePopupAnchor());
     setShowIncomePopup(true);
-    scheduleIncomePopupHide(1500);
+    scheduleIncomePopupHide(1500, generation);
   }
 
   // Remeasure after paint — first credit can race before chest host layout settles.
@@ -3687,8 +4621,34 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
     if (next) setIncomePopupAnchor(next);
   }, [showIncomePopup, incomePopupKey]);
 
+  useLayoutEffect(() => {
+    if (!showApplePopup) return;
+    const next = measureTreeCreditAnchor();
+    if (next) setApplePopupAnchor(next);
+  }, [showApplePopup, applePopupCount]);
+
+  useLayoutEffect(() => {
+    if (!(warehouseGearGainPopup > 0)) return;
+    const next = measureIncomePopupAnchor("gear");
+    if (next) setWarehouseGearGainAnchor(next);
+  }, [warehouseGearGainPopup]);
+
+  useLayoutEffect(() => {
+    if (!(juiceGainPopup > 0)) return;
+    const next = measureFactoryJuiceCreditAnchor();
+    if (next) setJuiceGainAnchor(next);
+  }, [juiceGainPopup]);
+
+  function careRewardRedCount(): number {
+    if (applePresentationOnlyRef.current) return 0;
+    const awarded = Math.max(0, Math.floor(careAppleAwardRef.current) || 0);
+    if (awarded > 0) return awarded;
+    const coin = rewardWaveHasIncomeCoinRef.current ? 1 : 0;
+    return Math.max(0, appleCountRef.current - coin);
+  }
+
   function claimApplesAndIncome(opts?: { creditRemainingApples?: boolean }) {
-    const redsInWave = Math.max(0, appleCountRef.current - 1);
+    const redsInWave = careRewardRedCount();
     // Coin click: income only. Apple +N popup / basket only when reds are
     // clicked (or auto-collect explicitly asks to credit remaining).
     const creditRemainingApples = opts?.creditRemainingApples === true;
@@ -3701,19 +4661,29 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
     // Fallback to sessionScores if pending was cleared early (ack / poll race).
     const scoresTotal =
       (sessionScores?.base ?? 0) + (sessionScores?.bonus ?? 0);
-    const total = pendingTotal > 0 ? pendingTotal : scoresTotal;
+    const snapshotIncome = careResultRef.current
+      ? careResultRef.current.income.base + careResultRef.current.income.bonus
+      : null;
+    const total =
+      snapshotIncome != null
+        ? snapshotIncome
+        : pendingTotal > 0
+          ? pendingTotal
+          : scoresTotal;
     // Same beige income popup as Metelka / care income.
     // Only playCoinIncomeFeedback / scheduleIncomePopupHide may clear +₽ —
     // a second setTimeout here raced the hold and flashed active activity cubes.
     // Free energy (0 ₽) must not flash a coin.
     if (total > 0) {
-      playCoinIncomeFeedback(total);
+      playCoinIncomeFeedback(
+        total,
+        "gold",
+        rewardCoinHost === "tree" ? "tree" : null,
+      );
     }
     if (redsToCredit > 0) {
       applesCreditedThisWaveRef.current += redsToCredit;
-      setApplePopupCount(redsToCredit);
-      setShowApplePopup(true);
-      setTimeout(() => setShowApplePopup(false), 1500);
+      showAppleCredit(redsToCredit, 1500);
     }
     setHistoryHighlight(true);
     setTimeout(() => setHistoryHighlight(false), 2800);
@@ -3733,11 +4703,14 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
         appleAutoCollectTimerRef.current = null;
       }
       setTimeout(() => {
+        openTutorialFactoryAfterSunReward();
         setShowApples(false);
+        showApplesRef.current = false;
         collectedAppleIndicesRef.current = [];
         setCollectedAppleIndices([]);
         setFlyingAppleIndices([]);
-      }, 600);
+        finishCareRewardView();
+      }, 1400);
     }
   }
 
@@ -3774,12 +4747,6 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
     }, REWARD_COLLECT_PULSE_MS);
 
     if (kind === "apple") {
-      setAppleDropTargetActive(true);
-      if (applePulseClearRef.current) clearTimeout(applePulseClearRef.current);
-      applePulseClearRef.current = setTimeout(() => {
-        setAppleDropTargetActive(false);
-        applePulseClearRef.current = null;
-      }, REWARD_COLLECT_PULSE_MS);
       return;
     }
     setCollectingMetelkaCoin(kind === "stone-coin");
@@ -3794,7 +4761,7 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
 
   /**
    * Credit a tree reward token on click (tutorial + live).
-   * Apples fly to the basket; Care coin flies to the chest lock.
+   * Apple and income coin leave like a warehouse gear: the token fades, then +N rises.
    * Metelka coin: click via MetelkaRewardCoin → onClaim.
    */
   function handleAppleClick(appleIdx: number) {
@@ -3802,80 +4769,38 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
     const isCoin =
       rewardWaveHasIncomeCoinRef.current &&
       appleIdx === appleCountRef.current - 1;
-    if (!isCoin) playAppleProgressAward();
+    if (!isCoin) {
+      playAppleProgressAward();
+    }
     pulseRewardCollect(isCoin ? "gold-coin" : "apple");
-    // Mark as manually collected so exit animation flies toward resources.
+    // Mark as manually collected so the exit matches a warehouse reward.
     // Ref updates now (idempotent credit); React collected state waits one frame
     // so AnimatePresence exit still sees custom.manual / custom.coin.
     setFlyingAppleIndices((f) => [...f, appleIdx]);
     const next = [...collectedAppleIndicesRef.current, appleIdx];
     collectedAppleIndicesRef.current = next;
+    noteCollectedFieldReward({ apple: appleIdx });
     requestAnimationFrame(() => {
       setCollectedAppleIndices([...collectedAppleIndicesRef.current]);
     });
-
-    // Tutorial reward beat: +1 apple / compensation ₽ into real counters, then finish card.
-    if (tutorialRewardActiveRef.current) {
-      if (isCoin) {
-        tutorialRewardCollectRef.current.coin = true;
-        const clock =
-          loadTutorialCompensationClock() ??
-          markTutorialCompensationEnded(Date.now());
-        const comp = computeTutorialCompensation({
-          capital: clock?.capital ?? 100_000,
-          startedAtMs: clock?.startedAtMs,
-          endedAtMs: clock?.endedAtMs,
-        });
-        const amount = comp.amountRub;
-        tutorialDemoRewardRef.current.money = amount;
-        {
-          const cur = stateRef.current;
-          const today = new Date().toLocaleDateString("ru-RU");
-          commitState({
-            ...cur,
-            balances: {
-              ...cur.balances,
-              balance: cur.balances.balance + amount,
-              earned: cur.balances.earned + amount,
-            },
-            history: [
-              { date: today, amount, type: "tutorial" as const },
-              ...cur.history,
-            ].slice(0, 30),
-          });
-        }
-        playCoinIncomeFeedback(amount);
-      } else {
-        tutorialRewardCollectRef.current.apple = true;
-        tutorialDemoRewardRef.current.apples = 1;
-        {
-          const cur = stateRef.current;
-          const nextApples = (cur.game.totalApples ?? 0) + 1;
-          setTotalApples(nextApples);
-          commitState({
-            ...cur,
-            game: { ...cur.game, totalApples: nextApples },
-          });
-        }
-        setApplePopupCount(1);
-        setShowApplePopup(true);
-        const hideApple = setTimeout(() => setShowApplePopup(false), 1200);
-        growthTimeoutsRef.current.push(hideApple);
-      }
-      maybeFinishTutorialRewards();
-      return;
-    }
 
     if (isCoin) {
       // Income only — apples were already credited on sun claim.
       claimApplesAndIncome();
     } else {
-      const redsInWave = Math.max(0, appleCountRef.current - 1);
-      if (applesCreditedThisWaveRef.current < redsInWave) {
-        applesCreditedThisWaveRef.current += 1;
-        setApplePopupCount(1);
-        setShowApplePopup(true);
-        setTimeout(() => setShowApplePopup(false), 1200);
+      const redsInWave = careRewardRedCount();
+      const left = redsInWave - applesCreditedThisWaveRef.current;
+      if (left > 0) {
+        applesCreditedThisWaveRef.current += left;
+        showAppleCredit(left, 1200);
+      } else if (applePresentationOnlyRef.current) {
+        const label = formatFieldCollectCredit(
+          appleFractionalAwardPercentRef.current / 100,
+        );
+        if (label) {
+          appleStoreLinesRef.current = [label];
+          showAppleCredit(0, 1200);
+        }
       }
       // If all apples now collected (golden was clicked first), hide overlay
       if (next.length === appleCountRef.current) {
@@ -3885,11 +4810,14 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
           appleAutoCollectTimerRef.current = null;
         }
         setTimeout(() => {
+          openTutorialFactoryAfterSunReward();
           setShowApples(false);
+          showApplesRef.current = false;
           collectedAppleIndicesRef.current = [];
           setCollectedAppleIndices([]);
           setFlyingAppleIndices([]);
-        }, 600);
+          finishCareRewardView();
+        }, 1400);
       }
     }
   }
@@ -3901,6 +4829,9 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
       warehouseGearAwardRef.current > 0
     ) {
       handleWarehouseGearCollect();
+    }
+    if (!factoryJuiceCollectedRef.current) {
+      handleFactoryJuiceCollect();
     }
     const total = appleCountRef.current;
     if (total <= 0) return;
@@ -3978,6 +4909,7 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
     collectedAppleIndicesRef.current = [];
     setCollectedAppleIndices([]);
     setFlyingAppleIndices([]);
+    careAppleAwardRef.current = 0;
     clearRewardCollectPulse();
     if (appleAutoCollectTimerRef.current) {
       clearTimeout(appleAutoCollectTimerRef.current);
@@ -4000,17 +4932,10 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
     setShowXpPopup(false);
     setShowMmPopup(false);
     setMmPopupAmount(0);
-    clearIncomeUiHoldTimers();
-    setShowIncomePopup(false);
-    setIncomePopupAnchor(null);
-    setIncomeUiHold(false);
-    setShowApplePopup(false);
+    stopRewardCredits();
     setXpGainAmount(null);
     setLevelUpData(null);
-    tutorialRewardActiveRef.current = false;
-    tutorialRewardCollectRef.current = { apple: false, coin: false };
     if (!opts?.keepTutorialFieldChrome) {
-      setTutorialShowGrowthBadge(false);
       setTutorialShowAppleBadge(false);
       setTutorialShowLevelBadge(false);
     }
@@ -4081,39 +5006,6 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
       const excessSeqAtStart = readEconomyV2ExcessDebugMutationSeq();
       let data = await api.getState();
       if (!data.exists || !data.game) return;
-      // Client may have tutorialDone=true while server still has tutorial_done=false
-      // (POST /tutorial/complete used to fail on bigint/timestamp $2). Retry once.
-      if (
-        !tutorialCompleteHealRef.current &&
-        tutorialDone &&
-        data.game.tutorialDone === false &&
-        isEconomyV3GameCycleEnabled(data.game.v3Roots)
-      ) {
-        tutorialCompleteHealRef.current = true;
-        try {
-          const storedWait = loadTutorialWaitClock();
-          const compensationClock = loadTutorialCompensationClock();
-          await api.tutorialComplete({
-            generationAnchorAt: resolveTutorialGenerationAnchorAt({
-              startedAtMs:
-                tutorialWaitStartedAtRef.current ?? storedWait?.startedAtMs,
-              waitDeadlineMs:
-                tutorialWaitDeadlineMsRef.current ?? storedWait?.deadlineMs,
-            }),
-            compensationStartedAt: compensationClock?.startedAtMs,
-            compensationEndedAt: compensationClock?.endedAtMs,
-          });
-          clearTutorialWaitClock();
-          clearTutorialCompensationClock();
-          data = await api.getState();
-          // Unlock «Пройти обучение» pending claim after heal.
-          checkPendingAchievements();
-        } catch (err) {
-          if (import.meta.env.DEV) {
-            console.warn("[v3 timer] tutorialComplete heal failed", err);
-          }
-        }
-      }
       if (!data.exists || !data.game) return;
       const serverGame = data.game;
       // Debug reset/add won the race: keep local excess, still refresh v3 roots.
@@ -4157,6 +5049,15 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
           Number(data.balances?.balance) || 0,
           (Number(local.balances.balance) || 0) - earnedSnap,
         );
+        const pendingMetelkaXp = Math.floor(
+          Number(local.game.metelkaPendingReward?.xpAmount) || 0,
+        );
+        const holdUnclaimedMetelkaXp =
+          isMetelkaPendingClaimable(local.game.metelkaPendingReward) &&
+          pendingMetelkaXp > 0;
+        const syncedPlayerXp = holdUnclaimedMetelkaXp
+          ? Math.max(serverGame.playerXP ?? 0, Number(local.game.playerXP) || 0)
+          : (serverGame.playerXP ?? 0);
         const next: UserState = {
           ...local,
           balances: {
@@ -4185,8 +5086,8 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
             purchasedItems: Array.isArray(serverGame.purchasedItems)
               ? serverGame.purchasedItems
               : local.game.purchasedItems,
-            playerXP: serverGame.playerXP ?? 0,
-            playerLevel: serverGame.playerLevel ?? 1,
+            playerXP: syncedPlayerXp,
+            playerLevel: calcLevel(syncedPlayerXp),
             v2Care: emptyV2CareState(),
             v2Roots: emptyV2RootsState(),
             v2EnergySeconds: 0,
@@ -4231,6 +5132,26 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
             synced,
             clearV3CareUiAfterTutorial(synced.game.v3Roots),
           );
+        }
+        if (syncedPlayerXp === (Number(local.game.playerXP) || 0)) {
+          prevLevelRef.current = Math.max(
+            prevLevelRef.current,
+            calcLevel(syncedPlayerXp),
+          );
+        }
+        const xpDelta = Math.max(
+          0,
+          (Number(serverGame.playerXP) || 0) - (Number(local.game.playerXP) || 0),
+        );
+        if (!tutorialDoneRef.current && xpDelta > 0) {
+          setTutorialShowLevelBadge(true);
+          setXpGainAmount(xpDelta);
+          setXpFlashAmount(xpDelta);
+          setShowXpPopup(true);
+          window.setTimeout(() => {
+            setShowXpPopup(false);
+            setXpFlashAmount(null);
+          }, 1400);
         }
         commitState(synced);
         return;
@@ -4289,13 +5210,47 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
    * Does not touch Care activities or energy spend.
    */
   async function handleStartMetelka() {
-    if (!tutorialDone) return;
+    excessCancelHoldRef.current = false;
+    const tutorialYardPlay =
+      !tutorialDone &&
+      tutorialStep === "plant-sprout" &&
+      warehouseTourPhase === "done" &&
+      dvorishcheBuildStep &&
+      dvorishcheSpeechIndex === V3_TUTORIAL_YARD_ACTION_INDEX;
+    if (!tutorialDone && !tutorialYardPlay) return;
     if (actionLoading) return;
-    if (metelkaReserveSecondsRef.current < 5) return;
+    if (
+      Math.max(
+        metelkaReserveSecondsRef.current,
+        metelkaDisplaySecondsRef.current,
+      ) < 5
+    ) {
+      return;
+    }
     const excess = stateRef.current.game.v2Excess;
     const v3Roots = stateRef.current.game.v3Roots;
+    if (tutorialYardPlay) {
+      if (excess?.session?.active) return;
+      setActionLoading(true);
+      try {
+        const res = await api.startTutorialDvorishcheMetelka();
+        commitState(
+          applyEconomyV2ExcessDebugToState(stateRef.current, {
+            v2Excess: normalizeV2Excess(res.excess),
+          }),
+        );
+        spendTutorialYardAttempt();
+        setSkyHudClosed(true);
+      } catch (err) {
+        if (import.meta.env.DEV) {
+          console.warn("[tutorial] yard cleaning failed to start", err);
+        }
+      } finally {
+        setActionLoading(false);
+      }
+      return;
+    }
     if (!shouldShowMetelkaCard(excess, v3Roots)) return;
-    if (v3CareBlocksMetelka(v3Roots)) return;
     if (excess?.session?.active) return;
     setActionLoading(true);
     try {
@@ -4332,16 +5287,112 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
    * Economy v3 Care start — only /v3/care/start-activity.
    * Does not call v2 Care / session start or spend v2 energy.
    */
+  async function handleFillFactory() {
+    if (
+      factoryFillLockRef.current ||
+      factoryFillBusy ||
+      factoryChargeAnimating ||
+      v3CareBusy ||
+      actionLoading
+    ) {
+      return;
+    }
+    factoryFillLockRef.current = true;
+    setFactoryFillBusy(true);
+    setCareSyncError(null);
+    try {
+      const filled = await api.fillFactory();
+      commitState(
+        applyWarehouseToState(
+          applyFactoryToState(stateRef.current, filled.factory),
+          filled.warehouse,
+        ),
+      );
+      setFactoryChargeAnimating(true);
+      setFactoryChargeReveal((n) => n + 1);
+      window.setTimeout(() => {
+        factoryFillLockRef.current = false;
+        setFactoryChargeAnimating(false);
+      }, FACTORY_CHARGE_REVEAL_MS);
+    } catch (err) {
+      factoryFillLockRef.current = false;
+      setCareSyncError(formatFactoryError(err));
+    } finally {
+      setFactoryFillBusy(false);
+    }
+  }
+
   async function handleStartV3CareActivity(activity: EconomyV3RootKind) {
-    const liveTutorial =
+    const stage7Fertilizer =
+      activity === "fertilizer" &&
       !tutorialDone &&
-      useV3 &&
-      isV3TutorialLiveCareStep(tutorialStep);
-    if (!tutorialDone && !liveTutorial) return;
+      tutorialStep === "plant-sprout" &&
+      warehouseTourPhase === "redistribute";
+    // «Создать» on the rocket replica only closes the warehouse and shows Max.
+    if (
+      stage7Fertilizer &&
+      redistributeSpeechIndex === V3_TUTORIAL_ROCKET_SPEECH_INDEX
+    ) {
+      setRedistributeSpeechIndex(V3_TUTORIAL_GEAR_BRIEF_INDEX);
+      setSuppressCareSky(true);
+      setWarehouseStockOpen(false);
+      clearWarehouseCapacityGain();
+      setFieldMode("care");
+      setSkyHudClosed(true);
+      return;
+    }
+    // A brief that is already selected still waits for its own arrow.
+    // «Создать» only collapses the warehouse so Max can explain the game.
+    if (
+      stage7Fertilizer &&
+      redistributeSpeechIndex === V3_TUTORIAL_GEAR_BRIEF_INDEX &&
+      viewMode === "warehouse" &&
+      !suppressCareSky
+    ) {
+      setSuppressCareSky(true);
+      setWarehouseStockOpen(false);
+      clearWarehouseCapacityGain();
+      setFieldMode("care");
+      setSkyHudClosed(true);
+      return;
+    }
+    const tutorialWarehouseFertilizer =
+      stage7Fertilizer &&
+      redistributeSpeechIndex === V3_TUTORIAL_GEAR_BRIEF_INDEX;
+    const tutorialAppleSun =
+      activity === "sun" &&
+      !tutorialDone &&
+      tutorialStep === "plant-sprout" &&
+      warehouseTourPhase === "done" &&
+      tutorialTreeBuilt &&
+      appleSpeechIndex === 2;
+    const tutorialFactoryWater =
+      activity === "water" &&
+      !tutorialDone &&
+      tutorialStep === "plant-sprout" &&
+      warehouseTourPhase === "done" &&
+      factoryBuildStep &&
+      factorySpeechIndex === 2;
+    if (
+      !tutorialDone &&
+      !tutorialWarehouseFertilizer &&
+      !tutorialAppleSun &&
+      !tutorialFactoryWater
+    ) {
+      return;
+    }
     if (v3CareBusy || actionLoading || activeMinigame) return;
     const snap = stateRef.current.game.v3Roots;
     const excessSnap = stateRef.current.game.v2Excess;
     if (!snap || snap.enabled !== true) return;
+    if (tutorialWarehouseFertilizer && isV3CareSessionBlocking(snap)) {
+      const session = snap.careSession;
+      if (session?.activity === "fertilizer") {
+        setActiveMinigame("fertilizer");
+        setWarehouseTourPhase("done");
+        return;
+      }
+    }
     if (careBlockedByMetelka({ excess: excessSnap, v3Roots: snap })) {
       // UI: Care buttons hidden + gray roots; no hint status text.
       return;
@@ -4353,15 +5404,38 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
         excess: excessSnap,
         busy: v3CareBusy || actionLoading,
         tutorialDone,
-        warehouseApples: parseWarehousePublic(stateRef.current.game.warehouse)
-          .apples,
+        factoryLoadedApples: parseFactoryPublic(
+          stateRef.current.game.factory,
+        ).loadedApples,
+        factoryStage: parseFactoryPublic(stateRef.current.game.factory).stage,
       })
     ) {
       return;
     }
-    const presetSeconds = resolveV3CareStartPresetSeconds(activity, snap);
+    let presetSeconds = resolveV3CareStartPresetSeconds(activity, snap);
     if (presetSeconds == null) return;
+    if (activity === "water" && tutorialDone) {
+      const factorySnap = parseFactoryPublic(stateRef.current.game.factory);
+      presetSeconds = Math.min(
+        presetSeconds,
+        factoryCoveredSeconds(factorySnap.loadedApples, factorySnap.stage),
+      );
+      if (presetSeconds < 5) return;
+    }
 
+    // Warehouse / apple / factory card leaves as soon as the activity starts.
+    // A failed start puts the same card back.
+    const closeObjectWindow =
+      (tutorialDone || tutorialAppleSun || tutorialFactoryWater) &&
+      !skyHudClosed &&
+      (viewMode === "warehouse" ||
+        viewMode === "factory" ||
+        viewMode === "care");
+    if (closeObjectWindow) setSkyHudClosed(true);
+    // Produce must not reveal Max while the drop game is still starting.
+    if (tutorialFactoryWater) revealSkyHud();
+
+    if (tutorialWarehouseFertilizer) setTutorialGearLaunching(true);
     setV3CareBusy(true);
     setCareSyncError(null);
     setV3PendingFinish(null);
@@ -4369,9 +5443,9 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
     try {
       const started = await api.startV3CareActivity(activity, presetSeconds);
       commitState(
-        applyEconomyV3RootsToState(
-          stateRef.current,
-          started.v3Roots,
+        applyFactoryToState(
+          applyEconomyV3RootsToState(stateRef.current, started.v3Roots),
+          started.factory,
         ),
       );
       const serverPreset =
@@ -4379,11 +5453,18 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
         started.presetSeconds ??
         presetSeconds;
       setActiveMinigame(activity);
+      if (tutorialFactoryWater) setSkyHudClosed(true);
+      if (tutorialWarehouseFertilizer) {
+        setTutorialGearLaunching(false);
+        setWarehouseTourPhase("done");
+      }
       // Duration comes from server session after apply (minigame reads careSession).
       void serverPreset;
     } catch (err) {
       const friendly = formatV3CareError(err);
       setCareSyncError(friendly);
+      if (tutorialWarehouseFertilizer) setTutorialGearLaunching(false);
+      if (closeObjectWindow) revealSkyHud();
       // Do not open minigame; reserves stay as before (no local spend).
     } finally {
       setV3CareBusy(false);
@@ -4395,17 +5476,20 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
     skill: number,
     scoreForFill: number,
     count: number = 0,
+    opts?: { skipResultFill?: boolean; fixedTutorialReward?: boolean },
   ): Promise<boolean> {
     const itemCount =
       typeof count === "number" && Number.isFinite(count) && count >= 0
         ? Math.round(count)
         : 0;
+    const appleProgressBeforeFinish = stateRef.current.game.appleProgress ?? 0;
     setV3CareBusy(true);
     try {
       const finished = await api.finishV3CareActivity(
         activity,
         skill,
         itemCount,
+        opts?.fixedTutorialReward === true,
       );
       const cur = stateRef.current;
       let next: UserState = applyEconomyV3RootsToState(cur, finished.v3Roots);
@@ -4434,27 +5518,125 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
       if (finished.warehouse) {
         next = applyWarehouseToState(next, finished.warehouse);
         if (activity === "fertilizer") {
-          // Server already stored Gear Progress; paint the fill only after collect.
-          gearProgressHoldRef.current = true;
+          const gearMoved =
+            Math.floor(Number(finished.gearsAwarded) || 0) > 0 ||
+            Number(finished.gearProgressAwarded) > 0;
+          gearProgressHoldRef.current = gearMoved;
         }
       }
       if (finished.factory) {
         next = applyFactoryToState(next, finished.factory);
       }
+      if (
+        activity === "sun" &&
+        tutorialDoneRef.current &&
+        finished.alreadyCompleted !== true &&
+        finished.applesAwarded != null
+      ) {
+        const nextAppleProgress = Math.max(
+          0,
+          Number(finished.appleProgress) || 0,
+        );
+        const storedApples = Math.max(
+          0,
+          Math.floor(Number(finished.applesAwarded) || 0),
+        );
+        const discardedApples = Math.max(
+          0,
+          Math.floor(Number(finished.applesDiscarded) || 0),
+        );
+        const appleSprites = resolveCareAppleSpriteCount({
+          wholeApples: storedApples,
+          progressBefore: appleProgressBeforeFinish,
+          progressAfter: nextAppleProgress,
+        });
+        appleStoreLinesRef.current = describeStoredResourceReward({
+          stored: storedApples,
+          discarded: discardedApples,
+          kind: "apple",
+        }).lines;
+        sunPayoutRef.current = {
+          xp: Math.max(0, Math.floor(Number(finished.xp) || 0)),
+          base: Math.max(0, Number(finished.income?.base) || 0),
+          bonus: Math.max(0, Number(finished.income?.bonus) || 0),
+          playerXp: Math.max(0, Math.floor(Number(finished.playerXp) || 0)),
+          playerLevel: Math.max(1, Math.floor(Number(finished.playerLevel) || 1)),
+          sprites: appleSprites,
+          storedApples,
+          discardedApples,
+          mm: Math.max(0, Math.floor(Number(finished.treeGrowthAwarded) || 0)),
+          remainder: Math.max(0, Number(finished.treeGrowthRemainder) || 0),
+          progressAwardPercent: appleFractionalAwardPoints({
+            progressBefore: appleProgressBeforeFinish,
+            progressAfter: nextAppleProgress,
+            wholeApples: storedApples,
+          }),
+        };
+        deferTreeGrowthUntilSpectacleRef.current = true;
+        next = {
+          ...next,
+          game: {
+            ...next.game,
+            appleProgress: nextAppleProgress,
+            totalApples:
+              finished.warehouse?.apples ?? next.game.totalApples,
+          },
+        };
+        persistAppleProgress(nextAppleProgress);
+        appleProgressHoldRef.current =
+          nextAppleProgress > 0
+            ? { value: nextAppleProgress, untilMs: Date.now() + 15_000 }
+            : null;
+        if (appleSprites > 0) {
+          appleProgressUiHoldRef.current = true;
+        } else {
+          appleProgressUiHoldRef.current = false;
+          setAppleProgress(displayAppleProgressPercent(nextAppleProgress));
+        }
+      }
+      if (finished.alreadyCompleted === true) {
+        appleStoreLinesRef.current = [];
+        juiceStoreLinesRef.current = [];
+      }
+      const juiceWhole =
+        activity === "water" && finished.alreadyCompleted !== true
+          ? Math.max(0, Math.floor(Number(finished.juiceAwarded) || 0))
+          : 0;
+      const juiceLost =
+        activity === "water" && finished.alreadyCompleted !== true
+          ? Math.max(0, Math.floor(Number(finished.juiceDiscarded) || 0))
+          : 0;
+      juiceStoreLinesRef.current = describeStoredResourceReward({
+        stored: juiceWhole,
+        discarded: juiceLost,
+        kind: "juice",
+      }).lines;
+      const juiceCredit = juiceWhole;
       if (activity === "water") {
-        const juiceWhole = Math.max(0, Math.floor(Number(finished.juiceAwarded) || 0));
-        if (juiceWhole > 0) {
-          setJuiceGainPopup(juiceWhole);
-          window.setTimeout(() => setJuiceGainPopup(0), 1600);
-        }
-        if ((Number(finished.juiceProgressAwarded) || 0) > 0) {
-          setJuiceProgressPulse(true);
-          window.setTimeout(() => setJuiceProgressPulse(false), 1600);
-        }
+        juiceProgressAwardRef.current = Math.max(
+          0,
+          Number(finished.juiceProgressAwarded) || 0,
+        );
+      }
+      if (
+        activity === "water" &&
+        (juiceWhole > 0 || (Number(finished.juiceProgressAwarded) || 0) > 0)
+      ) {
+        juiceProgressHoldRef.current = true;
       }
       commitState(next);
       setV3PendingFinish(null);
-      if (activity === "water" || activity === "fertilizer") {
+      const tutorialAppleSunFinish =
+        activity === "sun" &&
+        !tutorialDoneRef.current &&
+        tutorialStep === "plant-sprout" &&
+        warehouseTourPhase === "done" &&
+        appleSpeechIndex === 2;
+      if (
+        activity === "water" ||
+        activity === "fertilizer" ||
+        tutorialAppleSunFinish
+      ) {
         productionPayoutRef.current = {
           xp: Math.max(0, Math.floor(Number(finished.xp) || 0)),
           base: Math.max(0, Number(finished.income?.base) || 0),
@@ -4470,27 +5652,51 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
                   wholeGears: finished.gearsAwarded,
                 })
               : 0,
+          juiceAward: juiceCredit,
         };
       } else {
         productionPayoutRef.current = null;
       }
       const pct = activityResultFillPercent(scoreForFill);
       lastCompletedActivityRef.current = activity;
-      if (activity === "water") setWaterResultPct(pct);
-      if (activity === "sun") setLightResultPct(pct);
-      if (activity === "fertilizer") setFertilizerResultPct(pct);
-      setDisplayFillHeights((d) => ({ ...d, [activity]: 0 }));
-      fillRevealCancelRef.current?.();
-      fillRevealCancelRef.current = scheduleFillHeightReveal(() => {
-        setDisplayFillHeights((d) => ({ ...d, [activity]: pct }));
-        fillRevealCancelRef.current = null;
-      });
+      if (!opts?.skipResultFill) {
+        if (activity === "water") setWaterResultPct(pct);
+        if (activity === "sun") setLightResultPct(pct);
+        if (activity === "fertilizer") setFertilizerResultPct(pct);
+        setDisplayFillHeights((d) => ({ ...d, [activity]: 0 }));
+        fillRevealCancelRef.current?.();
+        fillRevealCancelRef.current = scheduleFillHeightReveal(() => {
+          setDisplayFillHeights((d) => ({ ...d, [activity]: pct }));
+          fillRevealCancelRef.current = null;
+        });
+      }
       setV3PendingAck(activity);
-      // Fallback if CSS height transition does not fire (reduced motion).
-      if (shouldAutoAckV3CareActivity(activity, tutorialDoneRef.current)) {
+      // Live play shows the server snapshot and acknowledges when that
+      // window closes. Tutorial still auto-acks so the lesson can continue.
+      if (tutorialDoneRef.current) {
+        const saved = finished.v3Roots?.careSession?.result ?? null;
+        if (finished.alreadyCompleted === true && !saved) {
+          appleStoreLinesRef.current = [];
+          juiceStoreLinesRef.current = [];
+          productionPayoutRef.current = null;
+          sunPayoutRef.current = null;
+        } else if (saved && saved.activity === activity) {
+          fillRewardRefsFromCareResult(saved, appleProgressBeforeFinish);
+          const session = finished.v3Roots.careSession;
+          v3RecoveredSessionRef.current = `await-acknowledge:${session.activity}:${session.startedAt ?? ""}:${session.status}:${session.finishedAt ?? ""}`;
+          presentStoredCareReward(activity);
+        }
+      } else if (shouldAutoAckV3CareActivity(activity, tutorialDoneRef.current)) {
         window.setTimeout(() => {
           void acknowledgeV3CareActivityOnce(activity);
         }, 1000);
+      } else if (
+        tutorialDoneRef.current &&
+        (activity === "water" || activity === "fertilizer")
+      ) {
+        window.setTimeout(() => {
+          void acknowledgeV3CareActivityOnce(activity);
+        }, 700);
       }
       return true;
     } catch (err) {
@@ -4514,6 +5720,160 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
     }
   }
 
+  function fillRewardRefsFromCareResult(
+    result: EconomyV3CareActivityResult,
+    appleProgressBefore?: number,
+  ) {
+    careResultRef.current = result;
+    const playerXp = Math.max(0, Math.floor(result.playerXp));
+    const playerLevel = Math.max(1, Math.floor(result.playerLevel));
+    if (result.activity === "sun") {
+      const stored = result.stored.apples;
+      const discarded = result.discarded.apples;
+      appleStoreLinesRef.current = describeStoredResourceReward({
+        stored,
+        discarded,
+        kind: "apple",
+      }).lines;
+      juiceStoreLinesRef.current = [];
+      const sprites = sunCareSpriteCount({
+        storedApples: stored,
+        progressAfter: result.progress.apple,
+        progressBefore: appleProgressBefore,
+        skill: result.skill,
+      });
+      sunPayoutRef.current = {
+        xp: result.xp,
+        base: result.income.base,
+        bonus: result.income.bonus,
+        playerXp,
+        playerLevel,
+        sprites,
+        storedApples: stored,
+        discardedApples: discarded,
+        mm: result.treeGrowthAwarded,
+        remainder: result.treeGrowthRemainder,
+        progressAwardPercent: appleFractionalAwardPoints({
+          progressBefore: appleProgressBefore,
+          progressAfter: result.progress.apple,
+          wholeApples: stored,
+        }),
+      };
+      productionPayoutRef.current = null;
+      return;
+    }
+    sunPayoutRef.current = null;
+    if (result.activity === "water") {
+      juiceStoreLinesRef.current = describeStoredResourceReward({
+        stored: result.stored.juice,
+        discarded: result.discarded.juice,
+        kind: "juice",
+      }).lines;
+      juiceProgressAwardRef.current = Math.max(0, Number(result.progress.juice) || 0);
+      if (result.progress.juice > 0) juiceProgressHoldRef.current = true;
+      productionPayoutRef.current = {
+        xp: result.xp,
+        base: result.income.base,
+        bonus: result.income.bonus,
+        playerXp,
+        playerLevel,
+        gearAward: 0,
+        juiceAward: result.stored.juice,
+      };
+      return;
+    }
+    juiceStoreLinesRef.current = [];
+    productionPayoutRef.current = {
+      xp: result.xp,
+      base: result.income.base,
+      bonus: result.income.bonus,
+      playerXp,
+      playerLevel,
+      gearAward: result.progress.gear > 0 ? result.progress.gear : result.stored.gears,
+      juiceAward: 0,
+    };
+  }
+
+  function presentStoredCareReward(activity: EconomyV3RootKind): boolean {
+    const result = careResultRef.current;
+    if (!tutorialDoneRef.current) return false;
+    if (!result || result.activity !== activity) return false;
+    if (!careActivityResultHasVisibleReward(result)) return false;
+    if (activity === "sun") {
+      if (!sunPayoutRef.current) return false;
+    } else if (!productionPayoutRef.current) {
+      return false;
+    }
+    careRewardPresentedRef.current = true;
+    lastCompletedActivityRef.current = activity;
+    if (activity === "sun") {
+      beginSunActivityRewards();
+    } else {
+      handleGoToProductionRewards();
+    }
+    careRewardAckRef.current = activity;
+    careRewardSawUiRef.current = false;
+    return true;
+  }
+
+  function finishCareRewardView() {
+    const activity = careRewardAckRef.current;
+    if (!activity || !tutorialDoneRef.current) return;
+    if (
+      showApplesRef.current &&
+      collectedAppleIndicesRef.current.length < appleCountRef.current
+    ) {
+      return;
+    }
+    if (showFactoryJuiceTokenRef.current || showWarehouseGearTokenRef.current) {
+      return;
+    }
+    careRewardAckRef.current = null;
+    careRewardSawUiRef.current = false;
+    void acknowledgeV3CareActivityOnce(activity);
+  }
+
+  function beginSunActivityRewards() {
+    const payout = sunPayoutRef.current;
+    if (!payout || !tutorialDone) return;
+    sunPayoutRef.current = null;
+    appleFractionalAwardPercentRef.current =
+      payout.storedApples > 0 ? 0 : payout.progressAwardPercent;
+    const cur = stateRef.current;
+    const currentMm = Math.max(0, Math.floor(Number(cur.game.treeGrowthMM) || 0));
+    const mmDelta = payout.mm;
+    pendingCareGrowthRef.current = {
+      fromMm: currentMm,
+      delta: mmDelta,
+      toMm: currentMm + mmDelta,
+      remainder: payout.remainder,
+    };
+    pendingXpRef.current = {
+      xpGained: payout.xp,
+      playerXpAbsolute: payout.playerXp,
+      newLevel: calcLevel(payout.playerXp),
+      levelUp: calcLevel(payout.playerXp) > calcLevel(cur.game.playerXP ?? 0),
+      newMM: currentMm + mmDelta,
+      newRemainder: payout.remainder,
+    };
+    const scores = {
+      water: 0,
+      sun: 0,
+      fert: 0,
+      xp: payout.xp,
+      base: payout.base,
+      bonus: payout.bonus,
+      mm: mmDelta,
+      apples: payout.storedApples,
+      visualApples: payout.sprites,
+    };
+    if (payout.storedApples === 0 && payout.discardedApples > 0) {
+      showAppleCredit(0, 2200);
+    }
+    setSessionScores(scores);
+    handleGoToRewards(scores);
+  }
+
   async function acknowledgeV3CareActivityOnce(activity: EconomyV3RootKind) {
     if (v3AckInFlightRef.current) return;
     const session = stateRef.current.game.v3Roots?.careSession;
@@ -4521,6 +5881,9 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
       // Already acknowledged (session cleared) or mismatched.
       if (session?.status == null || session?.activity == null) {
         setV3PendingAck(null);
+        careResultRef.current = null;
+        careRewardPresentedRef.current = false;
+        careRewardAckRef.current = null;
       }
       // Let the recovery effect re-arm after a wiped/stale local snapshot.
       v3RecoveredSessionRef.current = null;
@@ -4528,44 +5891,51 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
     }
     v3AckInFlightRef.current = true;
     setV3CareBusy(true);
+    const presented = careRewardPresentedRef.current;
+    let playSunRewards = false;
     try {
       const ack = await api.acknowledgeV3CareActivity(activity);
       commitState(
         applyEconomyV3RootsToState(stateRef.current, ack.v3Roots),
       );
       setV3PendingAck(null);
-      // Sun: shovel «Уход» (skip trio converge). Water/fertilizer: XP +
-      // object anim only after this shovel press — even if the cycle shovel
-      // is already ready.
+      careResultRef.current = null;
+      careRewardPresentedRef.current = false;
+      careRewardAckRef.current = null;
+      careRewardSawUiRef.current = false;
+      // The live window already played the snapshot. Tutorial still starts
+      // its own reward before this call and does not reach this branch.
       if (
+        !presented &&
         tutorialDone &&
         (activity === "water" || activity === "fertilizer")
       ) {
         handleGoToProductionRewards();
       }
-      if (shouldShowV3CareShovel(ack.v3Roots)) {
-        if (!tutorialDone && useV3) {
-          setTutorialStep("complete");
-          setShowTutorialCompletionCard(true);
-        }
-      } else if (!tutorialDone && useV3) {
-        // Free order: next step from completed set, not last activity kind.
-        const next = nextV3TutorialStepFromCompletedActivities(
-          getV3CareActivitiesCompleted(ack.v3Roots),
-        );
-        setTutorialStep(next);
-        if (next === "complete") {
-          setShowTutorialCompletionCard(true);
-        }
+      if (
+        !presented &&
+        activity === "sun" &&
+        tutorialDone &&
+        sunPayoutRef.current
+      ) {
+        playSunRewards = true;
       }
     } catch (err) {
       const friendly = formatV3CareError(err);
       setCareSyncError(friendly);
-      // Keep pending ack — do not start next activity until sync succeeds.
+      // Keep pending ack and the local snapshot until a later attempt succeeds.
       setV3PendingAck(activity);
+      const saved = careResultRef.current;
+      if (saved && saved.activity === activity && tutorialDoneRef.current) {
+        fillRewardRefsFromCareResult(saved);
+        presentStoredCareReward(activity);
+      }
     } finally {
       v3AckInFlightRef.current = false;
       setV3CareBusy(false);
+    }
+    if (playSunRewards) {
+      beginSunActivityRewards();
     }
   }
 
@@ -4578,14 +5948,6 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
     v3LiveConvergeRef.current = true;
     // Third fill already played on the activity card — skip replaying 0→target.
     skipCareFillAnimationRef.current = true;
-    // Compensation ends at gold-flask start (wait sync), not shovel.
-    // Fallback only if wait never fired (endedAt still null).
-    if (!tutorialDoneRef.current) {
-      const clock = loadTutorialCompensationClock();
-      if (clock != null && clock.endedAtMs == null) {
-        markTutorialCompensationEnded(Date.now());
-      }
-    }
     hydrateCareResultFillsFromV3Cycle(stateRef.current.game.v3Roots);
     dispatchCarePhase({ type: "all_done" });
   }
@@ -4593,12 +5955,6 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
   /** F5 / recovery only — server already ready/finished; skip converge. */
   function enterV3CareShovelUi() {
     skipCareFillAnimationRef.current = true;
-    if (!tutorialDoneRef.current) {
-      const clock = loadTutorialCompensationClock();
-      if (clock != null && clock.endedAtMs == null) {
-        markTutorialCompensationEnded(Date.now());
-      }
-    }
     hydrateCareResultFillsFromV3Cycle(stateRef.current.game.v3Roots);
     dispatchCarePhase({ type: "restore_shovel" });
   }
@@ -4715,9 +6071,6 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
       );
       if (opts?.skipUiExit) {
         // Keep sessionScores / fills for handleGoToRewards apple-count & timers.
-        if (!tutorialDone && useV3) {
-          setTutorialStep("complete");
-        }
         return true;
       }
       setSessionScores(null);
@@ -4726,11 +6079,6 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
       setFertilizerResultPct(null);
       setDisplayFillHeights(zeroDisplayFills());
       exitPostCareUiForNextCycle();
-      if (!tutorialDone && useV3) {
-        setTutorialStep("complete");
-        setShowTutorialCompletionCard(true);
-        setCareClicked(false);
-      }
       return true;
     } catch (err) {
       const friendly = formatV3CareError(err);
@@ -4758,6 +6106,26 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
     setV3CareBusy(true);
     try {
       const claimed = await api.claimV3CareCycle();
+      const cycleKey = careCycleRewardQueueKey(
+        claimed.v3Roots?.careCycle ?? snap?.careCycle,
+      );
+      const enqueueReward = shouldEnqueueCareCycleReward({
+        claimed: claimed.claimed === true,
+        alreadyClaimed: claimed.alreadyClaimed === true,
+        cycleKey,
+        seenCycleKeys: presentedCareCycleRewardKeysRef.current,
+      });
+      if (!enqueueReward) {
+        // Stored xp / growth / apples describe the old payment. Sync the
+        // cycle journal only — do not replay them onto the player or the queue.
+        const normalized =
+          normalizeEconomyV3RootsSnapshot(claimed.v3Roots) ?? claimed.v3Roots;
+        commitState(applyEconomyV3RootsToState(stateRef.current, normalized));
+        await acknowledgeV3CareCycleOnce({ skipUiExit: true });
+        setCareSyncError(null);
+        return "ok";
+      }
+      if (cycleKey) presentedCareCycleRewardKeysRef.current.add(cycleKey);
       // Freeze badge immediately — claim already wrote tree_growth_mm on server.
       deferTreeGrowthUntilSpectacleRef.current = true;
       const cur = stateRef.current;
@@ -4796,13 +6164,16 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
         progressAfter: nextAppleProgress,
       });
       const scores = sessionScoresFromV3Claim(
-        { ...claimed, apples: appleSprites },
+        { ...claimed, apples: Math.max(0, Math.floor(Number(claimed.apples) || 0)) },
         cycleForMm,
         currentMm,
       );
       const scoresForQueue = { ...scores, mm: mmDelta };
       setSessionScores(scoresForQueue);
-      const prevLevel = cur.game.playerLevel ?? 1;
+      const prevFromXp = calcLevel(cur.game.playerXP ?? 0);
+      const nextFromXp = calcLevel(
+        claimed.playerXp != null ? claimed.playerXp : (cur.game.playerXP ?? 0),
+      );
       const growthMM = currentMm + mmDelta;
       const growthRem =
         claimed.treeGrowthRemainder != null &&
@@ -4835,6 +6206,9 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
           window.setTimeout(() => setAppleProgressPulse(false), 1600);
         }
       }
+      if (tutorialDone) {
+        prevLevelRef.current = Math.max(prevLevelRef.current, nextFromXp);
+      }
       commitState(
         applyEconomyV3RootsToState(
           {
@@ -4842,7 +6216,7 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
             game: {
               ...cur.game,
               playerXP: claimed.playerXp,
-              playerLevel: claimed.playerLevel,
+              playerLevel: nextFromXp,
               pendingBaseReward: claimed.pendingBaseReward,
               pendingBonusReward: claimed.pendingBonusReward,
               totalApples: claimed.totalApples,
@@ -4862,7 +6236,7 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
       if (!tutorialDone) {
         await acknowledgeV3CareCycleOnce({ skipUiExit: true });
         const curAfter = stateRef.current;
-        // Keep pending income clear; +1 мм is applied in handleTutorialCareRewards.
+        // Tutorial claim must not replay the live reward queue.
         commitState({
           ...curAfter,
           game: {
@@ -4875,15 +6249,6 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
         pendingCareGrowthRef.current = null;
         deferTreeGrowthUntilSpectacleRef.current = false;
         setCareSyncError(null);
-        if (useV3) {
-          setTutorialStep("complete");
-          handleTutorialCareRewards(scoresForQueue, {
-            levelUp: claimed.playerLevel > prevLevel,
-            newLevel: claimed.playerLevel,
-          });
-        } else {
-          handleTutorialFinish();
-        }
         return "ok"; // claim applied even if ack failed (retry via shovel ack path)
       }
 
@@ -4892,8 +6257,8 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
       pendingXpRef.current = {
         xpGained: scoresForQueue.xp,
         playerXpAbsolute: claimed.playerXp,
-        newLevel: claimed.playerLevel,
-        levelUp: claimed.playerLevel > prevLevel,
+        newLevel: nextFromXp,
+        levelUp: nextFromXp > prevFromXp,
         newMM: growthMM,
         newRemainder: growthRem,
       };
@@ -4905,7 +6270,7 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
 
       // Existing project sequence: XP → mm → apples → income coin.
       // Runs after ack settles so pending income stays intact for the capital coin.
-      handleGoToRewards(scoresForQueue);
+      handleGoToRewards({ ...scoresForQueue, visualApples: appleSprites });
       setCareSyncError(null);
       return "ok";
     } catch (err) {
@@ -4933,11 +6298,18 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
    */
   async function handleV3CareShovelClick() {
     const snapNow = stateRef.current.game.v3Roots;
+    if (
+      isTutorialSettledCareCycle(
+        snapNow?.careCycle?.startedAt,
+        tutorialSettledCycleRef.current,
+      )
+    ) {
+      return;
+    }
     const liveTutorial =
       !tutorialDone &&
       useV3 &&
-      (tutorialStep === "complete" ||
-        showCareButton ||
+      (showCareButton ||
         resolveV3CareShovelAction(snapNow) !== "none");
     if ((!tutorialDone && !liveTutorial) || careClicked) return;
     if (
@@ -5028,33 +6400,30 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
         return;
       }
       if (shouldRenderMetelkaAsShovel(stateRef.current.game.metelkaPendingReward)) {
+        if (metelkaResultOpen) return;
         confirmMetelkaShovel();
         return;
       }
       void handleV3CareShovelClick();
       return;
     }
-    if (!tutorialDone && tutorialStep === "complete") {
-      handleTutorialFinish();
-      return;
-    }
     handleGoToRewards();
   };
 
+  // Roots refresh every few seconds while energy accrues. The key ignores
+  // that snapshot, so the 60s «Уход» wait is not pushed back.
+  const careShovelAutoKey = resolveCareShovelAutoPressKey({
+    showLegacyShovel: showCareShovelUi,
+    useV3,
+    tutorialDone,
+    v3Roots: game.v3Roots,
+    metelkaShovel: metelkaAsShovel,
+    tutorialSettledCycleStartedAt,
+  });
+
   // Same 60s auto-press pattern as apple/coin collect: if «Уход» stays up, press it.
   useEffect(() => {
-    const shovelUp =
-      showCareShovelUi ||
-      (useV3 &&
-        (shouldRenderV3SunAsShovel(game.v3Roots) ||
-          shouldRenderV3ActivityAsShovel("water", game.v3Roots, tutorialDone) ||
-          shouldRenderV3ActivityAsShovel(
-            "fertilizer",
-            game.v3Roots,
-            tutorialDone,
-          ) ||
-          metelkaAsShovel));
-    if (!shovelUp || careClicked || merging || careDiverging) {
+    if (!careShovelAutoKey || careClicked || merging || careDiverging) {
       if (careShovelAutoPressTimerRef.current) {
         clearTimeout(careShovelAutoPressTimerRef.current);
         careShovelAutoPressTimerRef.current = null;
@@ -5074,15 +6443,35 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
         careShovelAutoPressTimerRef.current = null;
       }
     };
+  }, [careShovelAutoKey, careClicked, merging, careDiverging]);
+
+  // Leftover sessions that already reached «Уход» before sun paid on finish.
+  // A new sun clears the cycle, so this does not run for the current path.
+  useEffect(() => {
+    if (!tutorialDone || suppressCareSky || skyHudClosed || viewMode !== "care") {
+      return;
+    }
+    if (
+      isTutorialSettledCareCycle(
+        game.v3Roots?.careCycle?.startedAt,
+        tutorialSettledCycleStartedAt,
+      )
+    ) {
+      return;
+    }
+    if (careClicked || merging || careDiverging) return;
+    if (resolveV3CareShovelAction(game.v3Roots) === "none") return;
+    void handleV3CareShovelClick();
   }, [
-    showCareShovelUi,
+    tutorialDone,
+    suppressCareSky,
+    skyHudClosed,
+    viewMode,
     careClicked,
     merging,
     careDiverging,
-    useV3,
     game.v3Roots,
-    tutorialDone,
-    metelkaAsShovel,
+    tutorialSettledCycleStartedAt,
   ]);
 
   /**
@@ -5297,17 +6686,11 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
     checkPendingAchievements();
   }
 
-  /** Sun burst on the tree — same beat as Care XP, after «Уход». */
+  /** Care reward beat after the activity. The tree stays still. */
   function playSunRewardAnim() {
-    animParticlesRef.current = [14, 22, 31, 40, 50, 60, 69, 78];
-    setActiveAnim("sun");
-    void treeControls.start({
-      filter: ["brightness(1)", "brightness(1.35)", "brightness(1)"],
-      scale: [1, 1.04, 1],
-      transition: { duration: 0.38, ease: "easeInOut" },
-    });
     if (animTimerRef.current) clearTimeout(animTimerRef.current);
-    animTimerRef.current = setTimeout(() => setActiveAnim(null), 2800);
+    animTimerRef.current = null;
+    setActiveAnim(null);
   }
 
   /**
@@ -5335,14 +6718,14 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
   }
 
   function playAppleProgressAward() {
-    if (!appleProgressUiHoldRef.current) return;
+    const releaseHold = appleProgressUiHoldRef.current;
     appleProgressUiHoldRef.current = false;
     const nextPct = displayAppleProgressPercent(
       stateRef.current.game.appleProgress,
     );
     setAppleProgressAnimate(true);
     requestAnimationFrame(() => {
-      setAppleProgress(nextPct);
+      if (releaseHold) setAppleProgress(nextPct);
       setAppleProgressPulse(true);
       window.setTimeout(() => {
         setAppleProgressPulse(false);
@@ -5351,22 +6734,70 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
     });
   }
 
+  function showAppleCredit(count: number, ms: number) {
+    const lines =
+      appleStoreLinesRef.current.length > 0
+        ? appleStoreLinesRef.current
+        : count > 0
+          ? [`+${count}`]
+          : [];
+    if (lines.length === 0) return;
+    appleStoreLinesRef.current = [];
+    const generation = beginRewardCredit("apple");
+    setAppleRewardLines(lines);
+    setApplePopupCount(Math.max(count, 1));
+    setShowApplePopup(true);
+    if (appleCreditTimerRef.current) {
+      clearTimeout(appleCreditTimerRef.current);
+    }
+    appleCreditTimerRef.current = setTimeout(() => {
+      appleCreditTimerRef.current = null;
+      if (rewardCreditPlaybackRef.current.generation !== generation) return;
+      if (!retireRewardCredit(generation)) return;
+      setShowApplePopup(false);
+    }, ms);
+  }
+
   function flashWarehouseGearAwardPopup(amount: number) {
     const gained = parseWarehouseGearAward(amount);
     if (!(gained > 0)) return;
+    const generation = beginRewardCredit("gear");
+    setWarehouseGearGainAnchor(measureIncomePopupAnchor());
     setWarehouseGearGainPopup(gained);
     if (warehouseGearGainTimerRef.current) {
       clearTimeout(warehouseGearGainTimerRef.current);
     }
-    warehouseGearGainTimerRef.current = setTimeout(() => {
-      setWarehouseGearGainPopup(0);
+      warehouseGearGainTimerRef.current = setTimeout(() => {
       warehouseGearGainTimerRef.current = null;
+      if (rewardCreditPlaybackRef.current.generation !== generation) return;
+      if (!retireRewardCredit(generation)) return;
+      setWarehouseGearGainPopup(0);
+      setWarehouseGearGainAnchor(null);
+      finishCareRewardView();
     }, WAREHOUSE_GEAR_GAIN_MS);
+  }
+
+  function fieldRewardKeyNow(): string | null {
+    const session = stateRef.current.game.v3Roots?.careSession;
+    return fieldRewardSessionKey(session?.activity, session?.finishedAt);
+  }
+
+  function noteCollectedFieldReward(token: {
+    apple?: number;
+    gear?: boolean;
+    juice?: boolean;
+  }) {
+    const key = fieldRewardKeyNow();
+    if (!key) return;
+    saveFieldRewardCollected(
+      rememberFieldRewardToken(loadFieldRewardCollected(), key, token),
+    );
   }
 
   function handleWarehouseGearCollect() {
     if (warehouseGearCollectedRef.current) return;
     warehouseGearCollectedRef.current = true;
+    noteCollectedFieldReward({ gear: true });
     setShowWarehouseGearToken(false);
     pulseRewardCollect("gold-coin");
     flashWarehouseGearAwardPopup(
@@ -5375,32 +6806,449 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
     playWarehouseGearProgressAward();
   }
 
-  function handleGoToProductionRewards() {
-    if (!tutorialDone) return;
-    const payout = productionPayoutRef.current;
-    productionPayoutRef.current = null;
-    const productionKind = lastCompletedActivityRef.current;
-    const gearAward = parseWarehouseGearAward(payout?.gearAward);
-    if (productionKind === "fertilizer") {
-      if (gearAward > 0) {
-        warehouseGearCollectedRef.current = false;
-        warehouseGearAwardRef.current = gearAward;
-        setWarehouseGearAward(gearAward);
-      } else {
-        playWarehouseGearProgressAward();
+  function playFactoryJuiceProgressAward() {
+    const nextPct = displayJuiceProgressPercent(
+      parseFactoryPublic(stateRef.current.game.factory).juiceProgress,
+    );
+    juiceProgressHoldRef.current = false;
+    requestAnimationFrame(() => {
+      setDisplayedJuiceProgress(nextPct);
+      setJuiceProgressPulse(true);
+      window.setTimeout(() => setJuiceProgressPulse(false), 1600);
+    });
+  }
+
+  function handleFactoryJuiceCollect() {
+    if (factoryJuiceCollectedRef.current) return;
+    factoryJuiceCollectedRef.current = true;
+    noteCollectedFieldReward({ juice: true });
+    setShowFactoryJuiceToken(false);
+    const amount = factoryJuiceAwardRef.current;
+    if (amount > 0 && !tutorialDoneRef.current) {
+      const cur = stateRef.current;
+      const stock = parseWarehousePublic(cur.game.warehouse);
+      if (stock.juice < amount) {
+        commitState(
+          applyWarehouseToState(cur, {
+            ...stock,
+            juice: stock.juice + amount,
+          }),
+        );
       }
     }
-    if (!payout) return;
+    const storedLines =
+      juiceStoreLinesRef.current.length > 0
+        ? juiceStoreLinesRef.current
+        : amount > 0
+          ? describeStoredResourceReward({
+              stored: amount,
+              discarded: 0,
+              kind: "juice",
+            }).lines
+          : [];
+    juiceStoreLinesRef.current = [];
+    const fractionalLabel =
+      amount <= 0 && storedLines.length === 0
+        ? formatFieldCollectCredit(juiceProgressAwardRef.current)
+        : "";
+    const lines = fractionalLabel ? [fractionalLabel] : storedLines;
+    if (lines.length > 0) {
+      const generation = beginRewardCredit("juice");
+      setJuiceRewardLines(lines);
+      setJuiceGainAnchor(measureFactoryJuiceCreditAnchor());
+      setJuiceGainPopup(amount > 0 ? amount : juiceProgressAwardRef.current);
+      if (juiceCreditTimerRef.current) {
+        clearTimeout(juiceCreditTimerRef.current);
+      }
+      juiceCreditTimerRef.current = window.setTimeout(() => {
+        juiceCreditTimerRef.current = null;
+        if (rewardCreditPlaybackRef.current.generation !== generation) return;
+        if (!retireRewardCredit(generation)) return;
+        setJuiceGainPopup(0);
+        setJuiceRewardLines([]);
+        setJuiceGainAnchor(null);
+        finishCareRewardView();
+      }, WAREHOUSE_GEAR_GAIN_MS);
+    }
+    playFactoryJuiceProgressAward();
+  }
 
-    setRewardCoinHost(productionKind === "fertilizer" ? "warehouse" : "tree");
-    if (productionKind === "fertilizer" || productionKind === "water") {
-      animParticlesRef.current = [14, 22, 31, 40, 50, 60, 69, 78];
-      setActiveAnim(productionKind);
-      if (animTimerRef.current) clearTimeout(animTimerRef.current);
-      animTimerRef.current = setTimeout(() => setActiveAnim(null), 2800);
+  function renderAppleWindowRewardTokens() {
+    if (rewardCoinHost !== "tree" || !showApples) return null;
+    const hasCoin = rewardWaveHasIncomeCoinRef.current;
+    return (
+      <div
+        className={`tree-apples-overlay tree-apples-overlay-active${rewardCollecting ? " tree-apples-overlay--collecting" : ""}`}
+        data-apple-window-reward="true"
+      >
+        <AnimatePresence>
+          {Array.from({ length: appleCount }, (_, i) => {
+            if (collectedAppleIndices.includes(i)) return null;
+            const isCoin = hasCoin && i === appleCount - 1;
+            const radius = isCoin
+              ? Math.round(CARE_REWARD_TOKEN_RADIUS * 1.15)
+              : CARE_REWARD_TOKEN_RADIUS;
+            const pos = warehouseRewardTokenOffset({
+              kind: isCoin ? "coin" : "apple",
+              paired: true,
+              radius,
+              appleIndex: 0,
+              coinIndex: 0,
+            });
+            const capitalClear = isCoin ? 10 : -10;
+            return (
+              <motion.div
+                key={`apple-window-reward-${i}`}
+                role="button"
+                tabIndex={0}
+                aria-label={isCoin ? "Собрать монетку дохода" : "Собрать яблоко"}
+                className={`tree-apple tree-apple-pending warehouse-reward-drop${isCoin ? " tree-apple-coin" : ""}`}
+                whileTap={{ scale: 1.12 }}
+                onClick={() => handleAppleClick(i)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" || e.key === " ") {
+                    e.preventDefault();
+                    handleAppleClick(i);
+                  }
+                }}
+                initial={{ opacity: 1, y: WAREHOUSE_REWARD_DROP_Y }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{
+                  opacity: 0,
+                  scale: 0.2,
+                  y: -56,
+                  transition: { duration: 0.42, ease: "easeIn" },
+                }}
+                transition={{
+                  duration: WAREHOUSE_REWARD_DROP_S,
+                  ease: [0.22, 0.8, 0.36, 1],
+                }}
+                style={{
+                  width: radius * 2,
+                  height: radius * 2,
+                  left: pos.left + capitalClear,
+                  top: pos.top,
+                  marginLeft: pos.marginLeft,
+                  marginTop: pos.topMargin,
+                }}
+              >
+                <TreeRewardToken kind={isCoin ? "coin" : "apple"} />
+              </motion.div>
+            );
+          })}
+        </AnimatePresence>
+      </div>
+    );
+  }
+
+  function renderWarehouseRewardTokens() {
+    if (
+      rewardCoinHost !== "warehouse" ||
+      (!showApples && !showWarehouseGearToken)
+    ) {
+      return null;
+    }
+    return (
+                  <div
+                    className={`tree-apples-overlay tree-apples-overlay-active${rewardCollecting ? " tree-apples-overlay--collecting" : ""}`}
+                    data-warehouse-reward-coin="true"
+                  >
+                    <AnimatePresence>
+                      {showWarehouseGearToken ? (
+                        <motion.div
+                          key="warehouse-gear-reward"
+                          role="button"
+                          tabIndex={0}
+                          aria-label="Собрать шестерёнку"
+                          className="tree-apple tree-apple-pending tree-apple-gear warehouse-reward-drop"
+                          data-warehouse-reward-gear="true"
+                          whileTap={{ scale: 1.12 }}
+                          onClick={handleWarehouseGearCollect}
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter" || e.key === " ") {
+                              e.preventDefault();
+                              handleWarehouseGearCollect();
+                            }
+                          }}
+                          initial={{ opacity: 1, y: WAREHOUSE_REWARD_DROP_Y }}
+                          animate={{ opacity: 1, y: 0 }}
+                          exit={{
+                            opacity: 0,
+                            scale: 0.2,
+                            y: -56,
+                            transition: { duration: 0.42, ease: "easeIn" },
+                          }}
+                          transition={{
+                            duration: WAREHOUSE_REWARD_DROP_S,
+                            ease: [0.22, 0.8, 0.36, 1],
+                          }}
+                          style={(() => {
+                            const r = CARE_REWARD_TOKEN_RADIUS;
+                            const pos = warehouseRewardTokenOffset({
+                              kind: "gear",
+                              paired: true,
+                              radius: r,
+                            });
+                            const capitalClear = -8;
+                            return {
+                              width: r * 2,
+                              height: r * 2,
+                              left: pos.left + capitalClear,
+                              top: pos.top,
+                              marginLeft: pos.marginLeft,
+                              marginTop: pos.topMargin,
+                            };
+                          })()}
+                        >
+                          <TreeRewardToken kind="gear" />
+                        </motion.div>
+                      ) : null}
+                      {showApples
+                        ? Array.from({ length: appleCount }, (_, i) => {
+                        if (collectedAppleIndices.includes(i)) return null;
+                        const r = Math.round(CARE_REWARD_TOKEN_RADIUS * 1.15);
+                        const pos = warehouseRewardTokenOffset({
+                          kind: "coin",
+                          paired: true,
+                          radius: r,
+                          coinIndex: i,
+                        });
+                        const capitalClear = 8;
+                        return (
+                          <motion.div
+                            key={`warehouse-coin-${i}`}
+                            role="button"
+                            tabIndex={0}
+                            aria-label="Собрать монетку дохода"
+                            className="tree-apple tree-apple-pending tree-apple-coin warehouse-reward-drop"
+                            whileTap={{ scale: 1.12 }}
+                            onClick={() => handleAppleClick(i)}
+                            onKeyDown={(e) => {
+                              if (e.key === "Enter" || e.key === " ") {
+                                e.preventDefault();
+                                handleAppleClick(i);
+                              }
+                            }}
+                            initial={{ opacity: 1, y: WAREHOUSE_REWARD_DROP_Y }}
+                            animate={{ opacity: 1, y: 0 }}
+                            exit={{
+                              opacity: 0,
+                              scale: 0.2,
+                              y: -56,
+                              transition: { duration: 0.42, ease: "easeIn" },
+                            }}
+                            transition={{
+                              duration: WAREHOUSE_REWARD_DROP_S,
+                              ease: [0.22, 0.8, 0.36, 1],
+                            }}
+                            style={{
+                              width: r * 2,
+                              height: r * 2,
+                              left: pos.left + capitalClear,
+                              top: pos.top,
+                              marginLeft: pos.marginLeft,
+                              marginTop: pos.topMargin,
+                            }}
+                          >
+                            <TreeRewardToken kind="coin" />
+                          </motion.div>
+                        );
+                      })
+                        : null}
+                    </AnimatePresence>
+                  </div>
+    );
+  }
+
+  function renderFactoryRewardTokens() {
+    if (rewardCoinHost !== "factory") return null;
+    if (!showApples && !showFactoryJuiceToken) return null;
+    const radius = Math.round(CARE_REWARD_TOKEN_RADIUS * 1.15);
+    return (
+      <div
+        className={`tree-apples-overlay tree-apples-overlay-active${rewardCollecting ? " tree-apples-overlay--collecting" : ""}`}
+        data-factory-reward-coin="true"
+      >
+        <AnimatePresence>
+          {showFactoryJuiceToken ? (
+            <motion.div
+              key="factory-juice-reward"
+              role="button"
+              tabIndex={0}
+              aria-label="Собрать сок"
+              className="tree-apple tree-apple-pending tree-apple-juice warehouse-reward-drop"
+              data-factory-reward-juice="true"
+              whileTap={{ scale: 1.12 }}
+              onClick={handleFactoryJuiceCollect}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" || e.key === " ") {
+                  e.preventDefault();
+                  handleFactoryJuiceCollect();
+                }
+              }}
+              initial={{ opacity: 1, y: WAREHOUSE_REWARD_DROP_Y }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{
+                opacity: 0,
+                scale: 0.2,
+                y: -56,
+                transition: { duration: 0.42, ease: "easeIn" },
+              }}
+              transition={{
+                duration: WAREHOUSE_REWARD_DROP_S,
+                ease: [0.22, 0.8, 0.36, 1],
+              }}
+              style={(() => {
+                const pos = warehouseRewardTokenOffset({
+                  kind: "gear",
+                  paired: true,
+                  radius,
+                });
+                const capitalClear = -10;
+                return {
+                  width: radius * 2,
+                  height: radius * 2,
+                  left: pos.left + capitalClear,
+                  top: pos.top,
+                  marginLeft: pos.marginLeft,
+                  marginTop: pos.topMargin,
+                };
+              })()}
+            >
+              <img
+                src={factoryJuiceArtUrl}
+                alt=""
+                draggable={false}
+                data-reward-kind="juice"
+              />
+            </motion.div>
+          ) : null}
+          {showApples
+            ? Array.from({ length: appleCount }, (_, i) => {
+                if (collectedAppleIndices.includes(i)) return null;
+                const pos = warehouseRewardTokenOffset({
+                  kind: "coin",
+                  paired: true,
+                  radius,
+                  coinIndex: i,
+                });
+                const capitalClear = 10;
+                return (
+                  <motion.div
+                    key={`factory-coin-${i}`}
+                    role="button"
+                    tabIndex={0}
+                    aria-label="Собрать монетку дохода"
+                    className="tree-apple tree-apple-pending tree-apple-coin warehouse-reward-drop"
+                    whileTap={{ scale: 1.12 }}
+                    onClick={() => handleAppleClick(i)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" || e.key === " ") {
+                        e.preventDefault();
+                        handleAppleClick(i);
+                      }
+                    }}
+                    initial={{ opacity: 1, y: WAREHOUSE_REWARD_DROP_Y }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{
+                      opacity: 0,
+                      scale: 0.2,
+                      y: -56,
+                      transition: { duration: 0.42, ease: "easeIn" },
+                    }}
+                    transition={{
+                      duration: WAREHOUSE_REWARD_DROP_S,
+                      ease: [0.22, 0.8, 0.36, 1],
+                    }}
+                    style={{
+                      width: radius * 2,
+                      height: radius * 2,
+                      left: pos.left + capitalClear,
+                      top: pos.top,
+                      marginLeft: pos.marginLeft,
+                      marginTop: pos.topMargin,
+                    }}
+                  >
+                    <TreeRewardToken kind="coin" />
+                  </motion.div>
+                );
+              })
+            : null}
+        </AnimatePresence>
+      </div>
+    );
+  }
+
+  function handleGoToProductionRewards() {
+    const tutorialWarehouse = tutorialWarehouseRewardRef.current;
+    tutorialWarehouseRewardRef.current = false;
+    const tutorialFactory = tutorialFactoryRewardRef.current;
+    tutorialFactoryRewardRef.current = false;
+    if (!tutorialDone && !tutorialWarehouse && !tutorialFactory) return;
+    if (tutorialWarehouse || tutorialFactory) setTutorialShowLevelBadge(true);
+    const rawPayout = productionPayoutRef.current;
+    productionPayoutRef.current = null;
+    const payout = {
+      xp: rawPayout?.xp ?? 0,
+      base: tutorialWarehouse || tutorialFactory ? 1 : rawPayout?.base ?? 0,
+      bonus: tutorialWarehouse || tutorialFactory ? 0 : rawPayout?.bonus ?? 0,
+      playerXp: rawPayout?.playerXp ?? 0,
+      playerLevel: rawPayout?.playerLevel ?? 1,
+      gearAward: rawPayout?.gearAward,
+      juiceAward: rawPayout?.juiceAward,
+    };
+    const productionKind = lastCompletedActivityRef.current;
+    const gearAward = parseWarehouseGearAward(payout.gearAward);
+    const juiceAward = tutorialFactory
+      ? Math.max(1, parseWarehouseGearAward(payout.juiceAward))
+      : parseWarehouseGearAward(payout.juiceAward);
+    const showJuiceToken =
+      productionKind === "water" &&
+      (juiceAward > 0 || juiceProgressHoldRef.current);
+    if (productionKind === "fertilizer") {
+      if (gearAward > 0) {
+        warehouseGearAwardRef.current = gearAward;
+        setWarehouseGearAward(gearAward);
+        if (
+          fieldRewardTokenStillDue(
+            loadFieldRewardCollected(),
+            fieldRewardKeyNow(),
+            "gear",
+          )
+        ) {
+          warehouseGearCollectedRef.current = false;
+          playWarehouseGearProgressAward();
+        } else {
+          warehouseGearCollectedRef.current = true;
+        }
+      }
+    }
+    if (productionKind === "water") {
+      factoryJuiceAwardRef.current = juiceAward;
+    }
+    if (!rawPayout) {
+      if (juiceProgressHoldRef.current) playFactoryJuiceProgressAward();
+      if (!tutorialWarehouse && !tutorialFactory) return;
     }
 
+    setRewardCoinHost(
+      productionKind === "fertilizer"
+        ? "warehouse"
+        : productionKind === "water"
+          ? "factory"
+          : "tree",
+    );
+
     if (payout.xp > 0) {
+      setSessionScores({
+        water: 0,
+        sun: 0,
+        fert: 0,
+        xp: payout.xp,
+        base: payout.base,
+        bonus: payout.bonus,
+        mm: 0,
+      });
       setXpFlashAmount(payout.xp);
       setShowXpPopup(true);
       const xpTimer = setTimeout(() => {
@@ -5429,28 +7277,158 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
         bonus: payout.bonus,
         mm: 0,
       });
-      if (productionKind === "fertilizer" && gearAward > 0) {
+      if (
+        productionKind === "fertilizer" &&
+        gearAward > 0 &&
+        fieldRewardTokenStillDue(
+          loadFieldRewardCollected(),
+          fieldRewardKeyNow(),
+          "gear",
+        )
+      ) {
         setShowWarehouseGearToken(true);
       }
+      let juicePopupArmed = false;
+      if (
+        showJuiceToken &&
+        fieldRewardTokenStillDue(
+          loadFieldRewardCollected(),
+          fieldRewardKeyNow(),
+          "juice",
+        )
+      ) {
+        factoryJuiceCollectedRef.current = false;
+        setShowFactoryJuiceToken(true);
+      } else if (showJuiceToken) {
+        factoryJuiceCollectedRef.current = true;
+      } else if (
+        productionKind === "water" &&
+        juiceStoreLinesRef.current.length > 0
+      ) {
+        const lines = juiceStoreLinesRef.current;
+        juiceStoreLinesRef.current = [];
+        const generation = beginRewardCredit("juice");
+        setJuiceRewardLines(lines);
+        setJuiceGainAnchor(measureFactoryJuiceCreditAnchor());
+        setJuiceGainPopup(1);
+        if (juiceCreditTimerRef.current) {
+          clearTimeout(juiceCreditTimerRef.current);
+        }
+        juiceCreditTimerRef.current = window.setTimeout(() => {
+          juiceCreditTimerRef.current = null;
+          if (rewardCreditPlaybackRef.current.generation !== generation) return;
+          if (!retireRewardCredit(generation)) return;
+          setJuiceGainPopup(0);
+          setJuiceRewardLines([]);
+          setJuiceGainAnchor(null);
+          finishCareRewardView();
+        }, WAREHOUSE_GEAR_GAIN_MS);
+        juicePopupArmed = true;
+      }
       const coinSlots = careRewardIncomeCoinSlots(payout.base, payout.bonus);
-      setWarehouseRewardPaired(
-        productionKind === "fertilizer" && gearAward > 0 && coinSlots > 0,
-      );
       if (coinSlots <= 0) {
-        if (gearAward > 0) scheduleTreeRewardAutoCollect();
+        if (gearAward > 0 || showJuiceToken) scheduleTreeRewardAutoCollect();
+        else if (!juicePopupArmed) finishCareRewardView();
         return;
       }
       rewardWaveHasIncomeCoinRef.current = true;
       setAppleCount(coinSlots);
       appleCountRef.current = coinSlots;
+      careAppleAwardRef.current = 0;
+      const alreadyApples = collectedFieldAppleIndices(
+        coinSlots,
+        loadFieldRewardCollected(),
+        fieldRewardKeyNow(),
+      );
+      collectedAppleIndicesRef.current = alreadyApples;
+      setCollectedAppleIndices(alreadyApples);
+      if (alreadyApples.length >= coinSlots) {
+        rewardAppleWaveActiveRef.current = false;
+        return;
+      }
       applesCreditedThisWaveRef.current = 0;
       rewardAppleWaveActiveRef.current = true;
-      collectedAppleIndicesRef.current = [];
-      setCollectedAppleIndices([]);
       setShowApples(true);
       scheduleTreeRewardAutoCollect();
     }, payout.xp > 0 ? 1600 : 200);
     growthTimeoutsRef.current.push(coinTimer);
+  }
+
+  /** After the sun apple and coin leave, open the factory speech once. */
+  function openTutorialFactoryAfterSunReward() {
+    if (!tutorialSunRewardArmedRef.current) return;
+    if (
+      tutorialNextLotBlocked({
+        rewardsVisible:
+          showApplesRef.current ||
+          showFactoryJuiceTokenRef.current ||
+          showWarehouseGearTokenRef.current,
+        rewardAnimating: rewardCreditPlaybackRef.current.kind != null,
+        pendingReward:
+          (stateRef.current.game.pendingBaseReward ?? 0) > 0 ||
+          (stateRef.current.game.pendingBonusReward ?? 0) > 0,
+      })
+    ) {
+      return;
+    }
+    tutorialSunRewardArmedRef.current = false;
+    setFactorySpeechIndex((index) => (index >= 0 ? index : 0));
+  }
+
+  /** Stage-8 sun catch: one apple token and one coin. The click credits three apples. XP matches the gear activity. */
+  function handleGoToTutorialAppleRewards() {
+    unfreezeTutorialTreeClock();
+    // Factory building waits until this apple and coin are collected.
+    tutorialSunRewardArmedRef.current = true;
+    lastCompletedActivityRef.current = "sun";
+    const rawPayout = productionPayoutRef.current;
+    productionPayoutRef.current = null;
+    const xp = Math.max(0, Math.floor(rawPayout?.xp ?? 0));
+    const playerXp = Math.max(0, Math.floor(rawPayout?.playerXp ?? 0));
+    const playerLevel = Math.max(1, Math.floor(rawPayout?.playerLevel ?? 1));
+    setTutorialShowLevelBadge(true);
+    setRewardCoinHost("tree");
+    applePresentationOnlyRef.current = false;
+    careAppleAwardRef.current = 3;
+    applesCreditedThisWaveRef.current = 0;
+    rewardWaveHasIncomeCoinRef.current = true;
+    rewardAppleWaveActiveRef.current = true;
+    setAppleCount(2);
+    appleCountRef.current = 2;
+    collectedAppleIndicesRef.current = [];
+    setCollectedAppleIndices([]);
+    setFlyingAppleIndices([]);
+    setShowApples(true);
+    setSkyHudClosed(true);
+    setFieldMode("care");
+    setSessionScores({
+      water: 0,
+      sun: 0,
+      fert: 0,
+      xp,
+      base: 1,
+      bonus: 0,
+      mm: 0,
+    });
+    if (xp > 0) {
+      setXpFlashAmount(xp);
+      setShowXpPopup(true);
+      const xpTimer = setTimeout(() => {
+        const cur = stateRef.current;
+        commitState({
+          ...cur,
+          game: {
+            ...cur.game,
+            playerXP: playerXp || (cur.game.playerXP ?? 0) + xp,
+            playerLevel: playerLevel || cur.game.playerLevel,
+          },
+        });
+        setXpGainAmount(xp);
+        setShowXpPopup(false);
+      }, 1400);
+      growthTimeoutsRef.current.push(xpTimer);
+    }
+    scheduleTreeRewardAutoCollect();
   }
 
   /**
@@ -5467,6 +7445,8 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
       bonus: number;
       mm: number;
       apples?: number;
+      /** Tokens to show when no whole apple was stored. */
+      visualApples?: number;
     } | null,
   ) {
     // Hard gate: Tutorial exit / completion must never start this queue.
@@ -5493,8 +7473,15 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
       scores?.base ?? 0,
       scores?.bonus ?? 0,
     );
+    const visualHint = Math.max(
+      0,
+      Math.floor(Number(scoresOverride?.visualApples) || 0),
+    );
     rewardWaveHasIncomeCoinRef.current = coinSlots > 0;
-    const newAppleCount = redApples + coinSlots;
+    careAppleAwardRef.current = redApples;
+    const visualReds = redApples > 0 ? 1 : visualHint > 0 ? 1 : 0;
+    applePresentationOnlyRef.current = redApples <= 0 && visualReds > 0;
+    const newAppleCount = visualReds + coinSlots;
     setAppleCount(newAppleCount);
     appleCountRef.current = newAppleCount;
     applesCreditedThisWaveRef.current = 0;
@@ -5561,13 +7548,23 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
       }
 
       // Яблоки и монетка после вспышки +мм (доход — при сборе монетки).
+      // The activity already closed the object window. Tokens fall on the field.
       const appleTimer = setTimeout(() => {
         setShowGrowthAnim(false);
-        collectedAppleIndicesRef.current = [];
-        setCollectedAppleIndices([]);
+        const alreadyApples = collectedFieldAppleIndices(
+          appleCountRef.current,
+          loadFieldRewardCollected(),
+          fieldRewardKeyNow(),
+        );
+        collectedAppleIndicesRef.current = alreadyApples;
+        setCollectedAppleIndices(alreadyApples);
         applesCreditedThisWaveRef.current = 0;
-        if (appleCountRef.current <= 0) {
+        if (
+          appleCountRef.current <= 0 ||
+          alreadyApples.length >= appleCountRef.current
+        ) {
           rewardAppleWaveActiveRef.current = false;
+          if (appleCountRef.current <= 0) finishCareRewardView();
           return;
         }
         rewardAppleWaveActiveRef.current = true;
@@ -5589,20 +7586,23 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
     const xpTimer = setTimeout(() => {
       if (px) {
         const cur = stateRef.current;
+        const nextXp =
+          px.playerXpAbsolute !== undefined
+            ? px.playerXpAbsolute
+            : (cur.game.playerXP ?? 0) + px.xpGained;
+        const nextLevel = calcLevel(nextXp);
+        prevLevelRef.current = Math.max(prevLevelRef.current, nextLevel);
         commitState({
           ...cur,
           game: {
             ...cur.game,
-            playerXP:
-              px.playerXpAbsolute !== undefined
-                ? px.playerXpAbsolute
-                : (cur.game.playerXP ?? 0) + px.xpGained,
-            playerLevel: px.newLevel ?? cur.game.playerLevel,
+            playerXP: nextXp,
+            playerLevel: nextLevel,
             xpHistory: (px.xpHistory as typeof cur.game.xpHistory) ?? cur.game.xpHistory,
           },
         });
         if (scores && scores.xp > 0) setXpGainAmount(scores.xp);
-        if (px.levelUp && px.newLevel) setLevelUpData({ level: px.newLevel });
+        if (px.levelUp && nextLevel) setLevelUpData({ level: nextLevel });
       }
       setShowXpPopup(false);
       playGrowthThenRewards();
@@ -5654,10 +7654,105 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
 
   async function handleMinigameComplete(type: GameType, skillScore: number, count: number) {
     setActiveMinigame(null);
+    const tutorialWarehouseGear =
+      !tutorialDoneRef.current &&
+      tutorialStep === "plant-sprout" &&
+      type === "fertilizer";
+    const tutorialAppleSun =
+      !tutorialDoneRef.current &&
+      tutorialStep === "plant-sprout" &&
+      type === "sun" &&
+      warehouseTourPhase === "done" &&
+      appleSpeechIndex === 2;
+    const tutorialFactoryWater =
+      !tutorialDoneRef.current &&
+      tutorialStep === "plant-sprout" &&
+      type === "water" &&
+      warehouseTourPhase === "done" &&
+      factoryBuildStep &&
+      factorySpeechIndex === 2;
+    if (tutorialAppleSun) tutorialSunRewardArmedRef.current = true;
+    const yardSpeechWasWaiting = dvorishcheSpeechIndex < 0;
+    if (tutorialFactoryWater) {
+      tutorialFactoryJuiceShownRef.current = true;
+      tutorialFactoryRewardRef.current = true;
+      // Stay on the juice speech until the reward is actually collected.
+      // The yard line opens from the collected-reward effect.
+      setTutorialShowLevelBadge(true);
+      setSuppressCareSky(true);
+      setFieldMode("care");
+      setSkyHudClosed(true);
+    }
+    if (tutorialWarehouseGear) {
+      setTutorialShowLevelBadge(true);
+      resumeTutorialWarehouseClock(farmCapital.storage);
+      tutorialWarehouseRewardRef.current = true;
+      setSuppressCareSky(true);
+      setWarehouseStockOpen(false);
+      clearWarehouseCapacityGain();
+      setFieldMode("care");
+      setSkyHudClosed(true);
+    }
+    if (tutorialDoneRef.current) setSkyHudClosed(true);
     const safe = coerceMinigameSkillScore(skillScore);
     if (type === "water")      waterScoreRef.current = safe;
     if (type === "sun")        sunScoreRef.current = safe;
     if (type === "fertilizer") fertilizerScoreRef.current = safe;
+    // The speech tutorial stays on Max's lines. The old care sequence
+    // (result fill, «удобрение пройдено», completion card) must not start.
+    if (!tutorialDoneRef.current && tutorialStep === "plant-sprout") {
+      if (useV3RootsUi) {
+        const session = stateRef.current.game.v3Roots?.careSession;
+        const isV3Activity =
+          session != null &&
+          session.activity === type &&
+          (session.status === "active" || session.status === "completed");
+        if (isV3Activity && session.status === "completed") {
+          setV3PendingAck(type);
+          if (shouldAutoAckV3CareActivity(type, false)) {
+            window.setTimeout(() => {
+              void acknowledgeV3CareActivityOnce(type);
+            }, 0);
+          }
+        } else if (isV3Activity) {
+          const skill = minigameScoreToV3Skill(safe);
+          const finished = await finishV3CareActivityWithSkill(type, skill, safe, count, {
+            skipResultFill: true,
+            fixedTutorialReward: tutorialAppleSun || tutorialFactoryWater,
+          });
+          if (type === "fertilizer" && tutorialWarehouseRewardRef.current) {
+            if (finished) {
+              handleGoToProductionRewards();
+              setWarehouseTourPhase("redistribute");
+              setRedistributeSpeechIndex(V3_TUTORIAL_GEAR_REWARD_INDEX);
+            } else {
+              tutorialWarehouseRewardRef.current = false;
+            }
+          }
+          if (tutorialAppleSun && finished) {
+            handleGoToTutorialAppleRewards();
+          }
+          if (tutorialFactoryWater && finished) {
+            handleGoToProductionRewards();
+          } else if (tutorialFactoryRewardRef.current) {
+            tutorialFactoryRewardRef.current = false;
+            if (tutorialFactoryWater) {
+              tutorialFactoryJuiceShownRef.current = false;
+              if (yardSpeechWasWaiting) setDvorishcheSpeechIndex(-1);
+            }
+          }
+        }
+      }
+      if (tutorialWarehouseRewardRef.current) {
+        tutorialWarehouseRewardRef.current = false;
+      }
+      if (tutorialFactoryRewardRef.current) {
+        tutorialFactoryRewardRef.current = false;
+        tutorialFactoryJuiceShownRef.current = false;
+        if (tutorialFactoryWater && yardSpeechWasWaiting) setDvorishcheSpeechIndex(-1);
+      }
+      return;
+    }
     const pct = activityResultFillPercent(safe);
     lastCompletedActivityRef.current = type;
     if (type === "water")      setWaterResultPct(pct);
@@ -5680,26 +7775,6 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
 
     console.log({ waterScore, sunScore, fertilizerScore, skillScore: combined });
 
-    // Tutorial: legacy = local-only; v3 = real Care finish/ack (fall through).
-    if (!tutorialDone) {
-      if (!(useV3RootsUi && isV3TutorialLiveCareStep(tutorialStep))) {
-        if (type === "water") {
-          setTutorialStep("sun-intro");
-          setActiveMinigame(null);
-        } else if (type === "sun") {
-          setTutorialStep("fertilizer-intro");
-          setActiveMinigame(null);
-        } else {
-          setActiveMinigame(null);
-          setTutorialStep("complete");
-          setShowTutorialCompletionCard(true);
-          skipCareFillAnimationRef.current = false;
-          dispatchCarePhase({ type: "all_done" });
-        }
-        return;
-      }
-      // v3 tutorial continues into finishV3CareActivity below.
-    }
 
     // Economy v3 Care activity: finish → fill → acknowledge.
     // Never call v2 Care / session / energy spend on this path.
@@ -5728,11 +7803,6 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
             fillRevealCancelRef.current = null;
           });
           setV3PendingAck(type);
-          if (shouldAutoAckV3CareActivity(type, tutorialDoneRef.current)) {
-            window.setTimeout(() => {
-              void acknowledgeV3CareActivityOnce(type);
-            }, 1000);
-          }
           return;
         }
         const skill = minigameScoreToV3Skill(safe);
@@ -5882,24 +7952,34 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
     if (claiming || (pbNow <= 0 && pbonNow <= 0)) return;
     setClaiming(true);
     try {
-      const incomeObject = farmActivityIncomeObjectForFieldMode(viewMode);
+      const incomeObject =
+        rewardCoinHost === "warehouse"
+          ? "storage"
+          : rewardCoinHost === "factory"
+            ? "juice"
+            : farmActivityIncomeObjectForFieldMode(viewMode);
       const result = await api.claimAll(applesCollected, incomeObject);
       const total = result.totalAmount ?? 0;
       const cur = stateRef.current;
       const today = new Date().toLocaleDateString("ru-RU");
       // Вставляем новые записи в НАЧАЛО массива (поддерживаем DESC-порядок как в БД).
       // Бонус идёт первым — у него выше id в таблице (вставляется после base).
-      const newEntries: { date: string; amount: number; type: "base" | "bonus" }[] = [];
+      const newEntries: {
+        date: string;
+        amount: number;
+        type: "base" | "bonus";
+        source: IncomeHistorySource;
+      }[] = [];
       if ((result.bonusAmount ?? 0) > 0)
-        newEntries.push({ date: today, amount: result.bonusAmount, type: "bonus" });
+        newEntries.push({ date: today, amount: result.bonusAmount, type: "bonus", source: incomeObject });
       if ((result.baseAmount ?? 0) > 0)
-        newEntries.push({ date: today, amount: result.baseAmount, type: "base" });
+        newEntries.push({ date: today, amount: result.baseAmount, type: "base", source: incomeObject });
       const newHistory = [...newEntries, ...cur.history];
       // Money + apples only. Tree mm is applied on the +мм accrual beat
       // (handleGoToRewards) — never with the income coin / claimAll.
       // Prefer server absolute apple total after claim — but never jump the
       // basket while red apples are still on the tree (coin-first path).
-      const redsInWave = Math.max(0, appleCountRef.current - 1);
+      const redsInWave = careRewardRedCount();
       const waveStillCollecting =
         rewardAppleWaveActiveRef.current &&
         applesCreditedThisWaveRef.current < redsInWave;
@@ -5975,6 +8055,7 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
       bonus: number;
       total: number;
       kind: "activity" | "excess" | "metelka" | "tutorial";
+      source: IncomeHistorySource | null;
     }[] = [];
     let i = 0;
     while (i < items.length) {
@@ -5991,6 +8072,7 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
           bonus: 0,
           total: item.amount,
           kind: "tutorial",
+          source: incomeHistorySourceFromRow(item),
         });
         i += 1;
         continue;
@@ -6007,6 +8089,10 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
           bonus: type === "bonus" ? item.amount : next.amount,
           total: item.amount + next.amount,
           kind: "activity",
+          source: mergeIncomeHistorySources(
+            incomeHistorySourceFromRow(item),
+            incomeHistorySourceFromRow(next),
+          ),
         });
         i += 2;
         continue;
@@ -6023,6 +8109,10 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
           bonus: type === "excess_bonus" ? item.amount : next.amount,
           total: item.amount + next.amount,
           kind: "excess",
+          source: mergeIncomeHistorySources(
+            incomeHistorySourceFromRow(item),
+            incomeHistorySourceFromRow(next),
+          ),
         });
         i += 2;
         continue;
@@ -6035,6 +8125,7 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
           bonus: type === "bonus" ? item.amount : 0,
           total: item.amount,
           kind: "activity",
+          source: incomeHistorySourceFromRow(item),
         });
       } else if (type === "metelka") {
         sessions.push({
@@ -6043,6 +8134,7 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
           bonus: 0,
           total: item.amount,
           kind: "metelka",
+          source: incomeHistorySourceFromRow(item),
         });
       } else {
         sessions.push({
@@ -6051,25 +8143,273 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
           bonus: type === "excess_bonus" ? item.amount : 0,
           total: item.amount,
           kind: "excess",
+          source: incomeHistorySourceFromRow(item),
         });
       }
       i += 1;
     }
+    sessions.reverse();
     return sessions;
   })();
 
+  const fertilizerRootSeconds = Math.max(
+    0,
+    Number(game.v3Roots?.roots?.fertilizer?.seconds) || 0,
+  );
+  const fertilizerReserveSeconds = Math.max(
+    0,
+    Number(game.v3Roots?.reserves?.fertilizer?.seconds) || 0,
+  );
+  const tutorialWarehouseAccel =
+    !tutorialDone &&
+    tutorialStep === "plant-sprout" &&
+    warehouseTourPhase === "redistribute" &&
+    redistributeSpeechIndex === V3_TUTORIAL_ROCKET_SPEECH_INDEX;
+  const tutorialSunCareDone =
+    game.v3Roots?.careCycle?.activities?.sun?.completed === true;
+  const tutorialAppleAccel =
+    !tutorialDone &&
+    tutorialStep === "plant-sprout" &&
+    warehouseTourPhase === "done" &&
+    tutorialTreeBuilt &&
+    appleSpeechIndex === 2 &&
+    !tutorialSunCareDone;
+  const tutorialFactoryAccel =
+    !tutorialDone &&
+    tutorialStep === "plant-sprout" &&
+    warehouseTourPhase === "done" &&
+    factoryBuildStep &&
+    factorySpeechIndex === 2;
+  const tutorialYardAccel =
+    !tutorialDone &&
+    tutorialStep === "plant-sprout" &&
+    warehouseTourPhase === "done" &&
+    dvorishcheBuildStep &&
+    dvorishcheSpeechIndex === V3_TUTORIAL_YARD_ACTION_INDEX;
+  const tutorialGearBrief =
+    !tutorialDone &&
+    tutorialStep === "plant-sprout" &&
+    warehouseTourPhase === "redistribute" &&
+    redistributeSpeechIndex === V3_TUTORIAL_GEAR_BRIEF_INDEX &&
+    !activeMinigame &&
+    !tutorialObjectWindowOpen;
+  const tutorialGearReward =
+    !tutorialDone &&
+    tutorialStep === "plant-sprout" &&
+    warehouseTourPhase === "redistribute" &&
+    redistributeSpeechIndex === V3_TUTORIAL_GEAR_REWARD_INDEX &&
+    !activeMinigame &&
+    !tutorialObjectWindowOpen;
+  const sunRootSeconds = Math.max(
+    0,
+    Number(game.v3Roots?.roots?.sun?.seconds) || 0,
+  );
+  const sunReserveSeconds = Math.max(
+    0,
+    Number(game.v3Roots?.reserves?.sun?.seconds) || 0,
+  );
+  const waterRootSeconds = Math.max(
+    0,
+    Number(game.v3Roots?.roots?.water?.seconds) || 0,
+  );
+  const waterReserveSeconds = Math.max(
+    0,
+    Number(game.v3Roots?.reserves?.water?.seconds) || 0,
+  );
+  // The intro used to leave exactly 5s or 10s on water. Those cells are not
+  // factory energy. Rocket rows and later clock seconds are larger or collected.
+  const factoryRootSeconds =
+    !tutorialDone &&
+    waterReserveSeconds === 0 &&
+    (waterRootSeconds === 5 || waterRootSeconds === 10)
+      ? 0
+      : waterRootSeconds;
+  const energyOutlineTones = tutorialDone
+    ? {
+        tree: resolveObjectEnergyOutline(
+          objectEnergyStockSeconds(sunRootSeconds, sunReserveSeconds),
+          energyFormedWithCapital(
+            game.v3Roots?.roots?.sun?.origin,
+            game.v3Roots?.reserves?.sun?.origin,
+          ),
+        ),
+        warehouse: resolveObjectEnergyOutline(
+          objectEnergyStockSeconds(
+            fertilizerRootSeconds,
+            fertilizerReserveSeconds,
+          ),
+          energyFormedWithCapital(
+            game.v3Roots?.roots?.fertilizer?.origin,
+            game.v3Roots?.reserves?.fertilizer?.origin,
+          ),
+        ),
+        factory: resolveObjectEnergyOutline(
+          objectEnergyStockSeconds(factoryRootSeconds, waterReserveSeconds),
+          energyFormedWithCapital(
+            game.v3Roots?.roots?.water?.origin,
+            game.v3Roots?.reserves?.water?.origin,
+          ),
+        ),
+        dvorishche: resolveYardEnergyOutline(
+          objectEnergyStockSeconds(
+            yardEnergyCloud.cellSeconds,
+            yardEnergyCloud.reserveSeconds,
+          ),
+        ),
+      }
+    : undefined;
+  // Cells show root energy. «Накоплено» shows the reserve after a cell click.
+  const warehouseRoots = game.v3Roots;
+  const careWindowBusy = v3CareBusy || actionLoading;
+  const warehouseActivate = resolveV3CareWindowActivate({
+    activity: "fertilizer",
+    v3Roots: warehouseRoots,
+    busy: careWindowBusy,
+    tutorialLocked:
+      useV3 &&
+      !tutorialWarehouseAccel &&
+      isV3TutorialActivitiesInteractionLocked(tutorialStep, tutorialDone),
+    excess: game.v2Excess,
+    tutorialDone,
+  });
+  const appleActivate = resolveV3CareWindowActivate({
+    activity: "sun",
+    v3Roots: warehouseRoots,
+    busy: careWindowBusy,
+    tutorialLocked:
+      useV3 &&
+      !tutorialAppleAccel &&
+      isV3TutorialActivitiesInteractionLocked(tutorialStep, tutorialDone),
+    excess: game.v2Excess,
+    tutorialDone,
+  });
+  const showAppleWindow =
+    viewMode === "care" &&
+    (tutorialDone || tutorialTreeBuilt) &&
+    !suppressCareSky;
+  const factoryActivate = resolveV3CareWindowActivate({
+    activity: "water",
+    v3Roots: warehouseRoots,
+    busy: factoryFillBusy || factoryChargeAnimating || careWindowBusy,
+    tutorialLocked:
+      useV3 &&
+      !tutorialFactoryAccel &&
+      isV3TutorialActivitiesInteractionLocked(tutorialStep, tutorialDone),
+    excess: game.v2Excess,
+    tutorialDone,
+    factoryLoadedApples: factory.loadedApples,
+    factoryStage: factory.stage,
+  });
+  const factoryFillDisabled =
+    factoryFillBusy ||
+    factoryChargeAnimating ||
+    v3CareBusy ||
+    actionLoading ||
+    warehouseRoots == null ||
+    isV3CareSessionBlocking(warehouseRoots) ||
+    !canFillFactory({
+      factory,
+      warehouseApples: warehouse.apples,
+      locked: warehouseRoots != null && isV3CareSessionBlocking(warehouseRoots),
+      busy: factoryFillBusy || v3CareBusy || actionLoading,
+    });
+  const warehouseFull = warehouseIsFull(warehouse.used, warehouse.capacity);
+  const showFactoryWindow =
+    viewMode === "factory" &&
+    (tutorialDone || factoryBuildStep) &&
+    !suppressCareSky;
+  const showDvorishcheWindow =
+    viewMode === "dvorishche" &&
+    (tutorialDone || dvorishcheBuildStep) &&
+    !suppressCareSky;
+  const buildPlotsLocked = !tutorialDone && tutorialStep === "plant-sprout";
+  const showVaultOnField = tutorialDone || vaultPlaced;
+  const buildStubIds = [
+    ...(buildPlotsLocked
+      ? (sproutPlanted
+          ? (["factory", "warehouse", "dvorishche"] as const)
+          : (["tree", "factory", "warehouse", "dvorishche"] as const)
+        ).filter(
+          (id) =>
+            (id !== "warehouse" || !warehousePlaced) &&
+            (id !== "factory" || !factoryBuildStep) &&
+            (id !== "dvorishche" || !dvorishcheBuildStep),
+        )
+      : []),
+    ...(!showVaultOnField ? (["vault"] as const) : []),
+  ];
+
   const avgPercent = computeAverageIncomePercent(sessionHistory);
+  const tutorialHighlights = resolveTutorialHighlights({
+    tutorialDone,
+    tutorialStep,
+    speechCovered: tutorialSpeechCovered,
+    farmerSpeechIndex,
+    warehouseTourPhase,
+    warehouseTourIndex,
+    redistributeSpeechIndex,
+    appleSpeechIndex,
+    factorySpeechIndex,
+    dvorishcheSpeechIndex,
+    tutorialTreeBuilt,
+    vaultPlaced,
+    warehousePlaced,
+    factoryBuildStep,
+    dvorishcheBuildStep,
+    sproutPlanted,
+    appleTreeStep,
+    showWarehouseGearToken,
+    showApples,
+    showFactoryJuiceToken,
+    pendingReward:
+      (game.pendingBaseReward ?? 0) > 0 ||
+      (game.pendingBonusReward ?? 0) > 0,
+    stage4VaultClosed,
+    stage7CapitalMoved,
+    stage7WarehouseOpened,
+    stage8CapitalMoved: (Number(farmCapital.tree) || 0) > 0,
+    stage8TreeOpened,
+    stage9FactoryFunded: (Number(farmCapital.juice) || 0) > 0,
+    factoryCareDone:
+      game.v3Roots?.careCycle?.activities?.water?.completed === true,
+    viewMode,
+    skyClosed: skyHudClosed,
+    accelWarehouse: tutorialWarehouseAccel,
+    accelApple: tutorialAppleAccel,
+    accelFactory: tutorialFactoryAccel,
+    accelYard: tutorialYardAccel,
+    warehouseBoostLanded:
+      warehouseBoostLanded ||
+      fertilizerRootSeconds >= V3_VISUAL_SCALE_SECONDS,
+    appleBoostLanded:
+      appleBoostLanded || sunRootSeconds >= V3_VISUAL_SCALE_SECONDS,
+    factoryBoostLanded:
+      factoryBoostLanded || waterRootSeconds >= V3_VISUAL_SCALE_SECONDS,
+    yardBoostLanded: tutorialYardCellSeconds != null,
+    factoryRocketUsed,
+    factoryRootSeconds,
+    factoryChargeReady:
+      factoryCoveredSeconds(factory.loadedApples, factory.stage) >=
+      V3_CARE_PLAYABLE_MIN_SECONDS,
+  });
 
   return (
-    <div className={`game-page${!tutorialDone ? " game-page-tutorial" : ""}`}>
+    <div
+      className={`game-page${!tutorialDone ? " game-page-tutorial" : ""}${
+        tutorialGearBrief ? " tutorial-gear-brief" : ""
+      }${tutorialGearReward ? " tutorial-gear-reward" : ""}`}
+      style={{ ["--tutorial-farewell" as string]: `${TUTORIAL_FAREWELL_MS}ms` }}
+    >
       {/* PLAY FIELD — full-bleed sky; gear floats top-right (no top nav bar) */}
       <div
-        className={`game-area${
+        className={`game-area kapitsa-stage${
           useUndergroundRootsScene ? " game-area--v2-mocks" : ""
         }${useV3RootsUi ? " game-area--v3-roots" : ""}${
           undergroundRootsMasked ? " game-area--underground-masked" : ""
         }${rewardCollecting ? " game-area--reward-collecting" : ""        }${
-          excessCleaning ? " game-area--metelka-cleaning" : ""
+          metelkaFieldOnly ? " game-area--metelka-cleaning" : ""
+        }${
+          excessCleaning ? " game-area--metelka-play" : ""
         }`}
         ref={gameAreaRef}
         data-field-layout={fieldLayout}
@@ -6084,189 +8424,167 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
           } as CSSProperties
         }
         data-field-mode={viewMode}
+        data-warehouse-tour={warehouseTourBeat ?? undefined}
+        data-apple-window={showAppleWindow ? "true" : undefined}
+        data-factory-window={showFactoryWindow ? "true" : undefined}
+        data-dvorishche-window={showDvorishcheWindow ? "true" : undefined}
         data-excess-ledger-grey={excessUiGrey ? "true" : undefined}
         data-underground-masked={
           undergroundRootsMasked ? "true" : undefined
         }
         data-reward-collecting={rewardCollecting ? "true" : undefined}
       >
-        {/* Settings gear: only after tutorial. */}
-        {tutorialDone && (
-        <div className="game-top-controls" data-field-settings="true">
-          <div ref={settingsRef} className="game-gear-wrap">
-            <button
-              type="button"
-              className="game-gear-btn"
-              data-settings-gear="true"
-              onClick={() => setShowSettings(s => !s)}
-              title="Настройки"
-            >
-              <Settings size={14} strokeWidth={2.25} />
-            </button>
-            <AnimatePresence>
-              {showSettings && (
-                <motion.div
-                  className="game-settings-dropdown"
-                  data-settings-dropdown="true"
-                  initial={{ opacity: 0, y: -6, scale: 0.97 }}
-                  animate={{ opacity: 1, y: 0, scale: 1 }}
-                  exit={{ opacity: 0, y: -6, scale: 0.97 }}
-                  transition={{ duration: 0.15 }}
-                >
-                  <SettingsWidget
-                    onClose={() => setShowSettings(false)}
-                    onOpenDailyReward={() => { setShowSettings(false); setShowStreakWidget(true); }}
-                    dailyAvailable={localStorage.getItem("streak_widget_date") !== localCalendarDateISO()}
-                  />
-                </motion.div>
-              )}
-            </AnimatePresence>
-          </div>
-        </div>
-        )}
-        {tutorialDone && (
-          <>
-            <span className="game-beta-floating game-beta-floating--left">
-              {APP_VERSION}
-            </span>
-            <span
-              className="game-beta-floating game-beta-floating--right"
-              title={`Коммит ${APP_GIT_SHA}`}
-            >
-              {APP_GIT_SHA}
-            </span>
-          </>
-        )}
+        <div className="field-world" data-field-world="true">
+        <div className="field-world-scale" data-field-world-scale="true">
         <GameAreaBg />
         <FieldPathLayer />
-        <FieldIsoTileLayer />
+        <FieldIsoTileLayer
+          hiddenIds={[
+            ...buildStubIds,
+            ...(tutorialBuild?.phase === "constructing" ? [tutorialBuild.id] : []),
+          ]}
+          highlightIds={tutorialHighlights.fieldPads}
+          stillHighlightIds={
+            tutorialHighlights.rocketPad ? [tutorialHighlights.rocketPad] : []
+          }
+          energyTones={energyOutlineTones}
+          revealIds={[
+            ...(vaultAppear ? (["vault"] as const) : []),
+            ...(warehouseAppear ? (["warehouse"] as const) : []),
+            ...(treeAppear ? (["tree"] as const) : []),
+            ...(factoryAppear ? (["factory"] as const) : []),
+            ...(dvorishcheAppear ? (["dvorishche"] as const) : []),
+          ]}
+          revealStyles={{
+            ...(vaultAppear && vaultAppearStyle
+              ? { vault: vaultAppearStyle }
+              : {}),
+            ...(warehouseAppear && warehouseAppearStyle
+              ? { warehouse: warehouseAppearStyle }
+              : {}),
+            ...(treeAppear && treeAppearStyle
+              ? { tree: treeAppearStyle }
+              : {}),
+            ...(factoryAppear && factoryAppearStyle
+              ? { factory: factoryAppearStyle }
+              : {}),
+            ...(dvorishcheAppear && dvorishcheAppearStyle
+              ? { dvorishche: dvorishcheAppearStyle }
+              : {}),
+          }}
+        />
+        <FieldGrass />
         <FieldLogs />
         <FieldStumps />
         <FieldRocks />
+        <FieldFences />
         <FieldStubLots />
+        {buildStubIds.length > 0 ? (
+          <FieldBuildStubs
+            ids={buildStubIds}
+            highlightVault={tutorialHighlights.buildVault}
+            onBuildVault={() => {
+              if (vaultPlaced || tutorialBuildRef.current) return;
+              setVaultPlaced(true);
+              startTutorialBuild("vault");
+            }}
+            highlightWarehouse={tutorialHighlights.buildWarehouse}
+            onBuildWarehouse={() => {
+              if (warehousePlaced || tutorialBuildRef.current) return;
+              markTutorialWarehouseBuilt();
+              setWarehousePlaced(true);
+              startTutorialBuild("warehouse");
+            }}
+            onPlantTree={
+              appleTreeStep &&
+              buildLotArrived.tree &&
+              !sproutPlanted &&
+              !showWarehouseGearToken &&
+              !showApples &&
+              !tutorialNextLotBlocked({
+                rewardsVisible: showFactoryJuiceToken,
+                rewardAnimating: rewardCreditKind != null,
+                pendingReward:
+                  (game.pendingBaseReward ?? 0) > 0 ||
+                  (game.pendingBonusReward ?? 0) > 0,
+              })
+                ? () => {
+                    void handlePlantSprout();
+                  }
+                : undefined
+            }
+            highlightTree={tutorialHighlights.buildTree && buildLotArrived.tree}
+            highlightFactory={
+              tutorialHighlights.buildFactory && buildLotArrived.factory
+            }
+            onBuildFactory={() => {
+              if (factoryBuildStep || tutorialBuildRef.current) return;
+              if (factorySpeechIndex < 0 || !buildLotArrived.factory) return;
+              if (
+                tutorialNextLotBlocked({
+                  rewardsVisible:
+                    showApples ||
+                    showFactoryJuiceToken ||
+                    showWarehouseGearToken,
+                  rewardAnimating: rewardCreditKind != null,
+                  pendingReward:
+                    (game.pendingBaseReward ?? 0) > 0 ||
+                    (game.pendingBonusReward ?? 0) > 0,
+                })
+              ) {
+                return;
+              }
+              markTutorialFactoryBuilt();
+              setFactoryBuildStep(true);
+              startTutorialBuild("factory");
+            }}
+            highlightDvorishche={
+              tutorialHighlights.buildYard && buildLotArrived.dvorishche
+            }
+            onBuildDvorishche={() => {
+              if (dvorishcheBuildStep) return;
+              if (tutorialBuildRef.current) return;
+              if (dvorishcheSpeechIndex < 0 || !buildLotArrived.dvorishche) return;
+              if (showApples || showFactoryJuiceToken) return;
+              if (rewardCreditKind != null) return;
+              if ((game.pendingBaseReward ?? 0) > 0) return;
+              if ((game.pendingBonusReward ?? 0) > 0) return;
+              setDvorishcheBuildStep(true);
+              startTutorialBuild("dvorishche");
+            }}
+            arrivingIds={(
+              ["tree", "factory", "dvorishche"] as const
+            ).filter((id) => {
+              const arrived =
+                id === "tree" || id === "factory" || id === "dvorishche"
+                  ? buildLotArrived[id]
+                  : true;
+              return buildStubIds.includes(id) && !arrived;
+            })}
+            onArrived={(id) => {
+              if (id !== "tree" && id !== "factory" && id !== "dvorishche") return;
+              setBuildLotArrived((current) =>
+                current[id] ? current : { ...current, [id]: true },
+              );
+            }}
+            plantBusy={plantSproutBusy}
+          />
+        ) : null}
+        {tutorialBuild?.phase === "constructing" || tutorialBuild?.phase === "revealing" ? (
+          <FieldBuildProgress id={tutorialBuild.id} animate={tutorialBuild.phase === "constructing"} progress={tutorialBuild.phase === "revealing" ? 1 : 0} fadeOut={tutorialBuild.phase === "revealing"} />
+        ) : null}
         <FieldLanterns />
         <FieldGroveTrees />
         <Mountain />
         <Pier />
-        {/* Utility buttons — top-left. Level HUD is centered separately. */}
-        <div className="field-level-host" data-field-level-host="true">
-          {tutorialDone ? (
-            <>
-              <button
-                type="button"
-                className="game-gear-btn field-level-stages-btn"
-                data-tree-stages-btn="true"
-                aria-label="Стадии развития"
-                title="Стадии дерева и склада"
-                onClick={() => setShowTreeInfo(true)}
-              >
-                <Layers3 size={14} strokeWidth={2.25} />
-              </button>
-              <button
-                type="button"
-                className="game-gear-btn field-level-rating-btn"
-                data-field-rating-btn="true"
-                aria-label="Рейтинг"
-                title="Рейтинг"
-                onClick={() => setShowXpHistory(true)}
-              >
-                <Trophy size={14} strokeWidth={2.25} />
-              </button>
-              <button
-                type="button"
-                className="game-gear-btn field-level-vault-btn"
-                data-field-vault-btn="true"
-                aria-label="Сейф"
-                title="Сейф"
-                onClick={() => setShowVaultCapitalHelp(true)}
-              >
-                <VaultSafeIcon size={14} strokeWidth={2.25} />
-              </button>
-              <button
-                type="button"
-                className="game-gear-btn field-level-history-btn"
-                data-field-history-btn="true"
-                aria-label="История начислений"
-                title="История начислений"
-                onClick={() => {
-                  setShowDepositInfo(true);
-                  setHistoryNotif(false);
-                }}
-              >
-                <ScrollText size={14} strokeWidth={2.25} />
-                {historyNotif ? (
-                  <span className="field-level-history-notif" aria-hidden="true" />
-                ) : null}
-              </button>
-              <button
-                type="button"
-                className="game-gear-btn field-level-achievements-btn"
-                data-field-achievements-btn="true"
-                aria-label="Достижения"
-                title="Достижения"
-                onClick={() => setShowAchievements(true)}
-              >
-                <Medal size={14} strokeWidth={2.25} />
-                {hasPendingAchievements ? (
-                  <span className="ach-fire-dot" aria-hidden="true" />
-                ) : null}
-              </button>
-            </>
-          ) : null}
-        </div>
-        {/* Level HUD — top-center of the play field. */}
-        <div className="field-level-badge-stack" data-field-level-badge-stack="true">
-          {tutorialDone || tutorialShowLevelBadge || tutorialShowAppleBadge ? (
-            <LevelWidget
-              level={game.playerLevel ?? 1}
-              totalXP={game.playerXP ?? 0}
-              xpGain={xpGainAmount}
-              onClick={() => setShowLevelModal(true)}
-            />
-          ) : (
-            <div
-              className="lvl-badge-slot"
-              data-level-badge-slot="true"
-              aria-hidden="true"
-            />
-          )}
-          <AnimatePresence>
-            {showXpPopup &&
-              ((sessionScores != null && sessionScores.xp > 0) ||
-                (xpFlashAmount != null && xpFlashAmount > 0)) && (
-              <motion.div
-                className="field-level-xp-popup topbar-reward-popup-xp"
-                data-field-level-xp-popup="true"
-                initial={{ opacity: 0, y: 6, scale: 0.85, x: "-50%" }}
-                animate={{ opacity: 1, y: 0, scale: 1, x: "-50%" }}
-                exit={{ opacity: 0, y: -4, scale: 0.85, x: "-50%" }}
-                transition={{ duration: 0.22, ease: "easeOut" }}
-              >
-                <motion.span
-                  className="xp-popup-icon"
-                  data-xp-popup-star="true"
-                  aria-hidden="true"
-                  initial={{ scale: 0.5, rotate: -15 }}
-                  animate={{ scale: 1, rotate: 0 }}
-                  transition={{ duration: 0.28, ease: [0.34, 1.56, 0.64, 1] }}
-                >
-                  <Star size={16} strokeWidth={2.2} fill="currentColor" />
-                </motion.span>
-                <span className="xp-popup-label">
-                  +{(sessionScores?.xp ?? xpFlashAmount) ?? 0} оп
-                </span>
-              </motion.div>
-            )}
-          </AnimatePresence>
-        </div>
-        {/* Vault: hidden on welcome / plant; appears from capital-transfer on. */}
-        {(tutorialDone ||
-          (tutorialStep != null &&
-            tutorialStep !== "welcome" &&
-            tutorialStep !== "plant-sprout")) && (
+        {/* Vault appears after the tutorial, or once it has been placed. */}
+        {showVaultOnField && (
           <div
-            className="vault-field-host"
+            className={`vault-field-host${
+              collectingMetelkaCoin ? " vault-field-host--metelka-income" : ""
+            }`}
             data-vault-field-host="true"
+            style={vaultAppearStyle}
             {...fieldIsoHostAttrs("vault")}
           >
             <IsoAnchorMarker objectId="vault" />
@@ -6275,22 +8593,13 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
               totalCapital={
                 vaultBalance + Math.max(0, Number(balances.balance) || 0)
               }
-              dragEnabled={
-                !tutorialDone &&
-                tutorialStep === "capital-transfer" &&
-                capitalTransferPhase === "drag-vault" &&
-                sproutPlanted &&
-                !vaultTransferBusy
-              }
-              onDragActiveChange={(active) => {
-                setVaultCapitalDragging(active);
-                setCoinDropTargetActive(active);
-              }}
-              onTransfer={() => {
-                void handleVaultCapitalTransfer();
-              }}
               onClick={
-                tutorialDone && canEnterVault(tutorialDone)
+                (tutorialDone && canEnterVault(tutorialDone)) ||
+                (tutorialStep === "plant-sprout" &&
+                  vaultPlaced &&
+                  !tutorialGearBrief &&
+                  (farmerSpeechIndex >= 2 ||
+                    warehouseTourPhase === "redistribute"))
                   ? () => enterFieldMode("vault")
                   : undefined
               }
@@ -6298,8 +8607,13 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
           </div>
         )}
         <Dvorishche
+          plotLocked={buildPlotsLocked && !dvorishcheBuildStep}
+          hostStyle={dvorishcheAppearStyle}
           onClick={
-            tutorialDone && canEnterDvorishche(tutorialDone)
+            (tutorialDone && canEnterDvorishche(tutorialDone)) ||
+            (!tutorialDone &&
+              dvorishcheBuildStep &&
+              tutorialStep === "plant-sprout")
               ? () => enterFieldMode("dvorishche")
               : undefined
           }
@@ -6309,9 +8623,10 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
                 <MetelkaRewardCoin
                   key="metelka-reward-coin"
                   placement="dvorishche"
-                  radius={Math.round(APPLE_SIZES[0] * 1.3)}
+                  radius={Math.round(CARE_REWARD_TOKEN_RADIUS * 1.15)}
                   claiming={metelkaClaimBusy}
                   error={metelkaClaimError}
+                  flyTo={metelkaCoinFlight}
                   onClaim={() => {
                     pulseRewardCollect("stone-coin");
                     handleClaimMetelkaPendingReward();
@@ -6321,233 +8636,55 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
             </AnimatePresence>
           }
         />
-        {(tutorialDone || tutorialShowAppleBadge) && (
+        {(tutorialDone || tutorialShowAppleBadge || buildPlotsLocked) && (
           <AppleBasket
+            plotLocked={buildPlotsLocked && !warehousePlaced}
+            hostStyle={warehouseAppearStyle}
             capital={farmCapital.storage}
             stage={warehouse.stage}
             dropHighlight={appleDropTargetActive}
             onWarehouseClick={
-              tutorialDone && canEnterWarehouse(tutorialDone)
+              (tutorialDone && canEnterWarehouse(tutorialDone)) ||
+              (tutorialStep === "plant-sprout" &&
+                warehousePlaced &&
+                !tutorialGearBrief &&
+                (warehouseTourPhase === "ready" ||
+                  warehouseTourPhase === "redistribute" ||
+                  tutorialTreeBuilt ||
+                  (warehouseTourPhase === "idle" &&
+                    farmerSpeechIndex >=
+                      V3_TUTORIAL_FARMER_SPEECH.length - 1)))
                 ? () => enterFieldMode("warehouse")
                 : undefined
             }
             coin={
               <AnimatePresence>
-                {rewardCoinHost === "warehouse" &&
-                (showApples || showWarehouseGearToken) ? (
-                  <div
-                    className={`tree-apples-overlay tree-apples-overlay-active${rewardCollecting ? " tree-apples-overlay--collecting" : ""}`}
-                    data-warehouse-reward-coin="true"
-                  >
-                    <AnimatePresence>
-                      {showWarehouseGearToken ? (
-                        <motion.div
-                          key="warehouse-gear-reward"
-                          role="button"
-                          tabIndex={0}
-                          aria-label="Собрать шестерёнку"
-                          className="tree-apple tree-apple-pending tree-apple-gear"
-                          data-warehouse-reward-gear="true"
-                          whileTap={{ scale: 1.12 }}
-                          onClick={handleWarehouseGearCollect}
-                          onKeyDown={(e) => {
-                            if (e.key === "Enter" || e.key === " ") {
-                              e.preventDefault();
-                              handleWarehouseGearCollect();
-                            }
-                          }}
-                          initial={{ opacity: 0, scale: 0 }}
-                          animate={{ opacity: 1, scale: 1 }}
-                          exit={{
-                            opacity: 0,
-                            scale: 0.2,
-                            y: -56,
-                            transition: { duration: 0.42, ease: "easeIn" },
-                          }}
-                          transition={{
-                            duration: 0.5,
-                            type: "spring",
-                            stiffness: 220,
-                            damping: 15,
-                          }}
-                          style={(() => {
-                            const r = Math.round(CARE_REWARD_TOKEN_RADIUS * 1.15);
-                            const pos = warehouseRewardTokenOffset({
-                              kind: "gear",
-                              paired: warehouseRewardPaired,
-                              radius: r,
-                            });
-                            return {
-                              width: r * 2,
-                              height: r * 2,
-                              left: pos.left,
-                              top: pos.top,
-                              marginLeft: pos.marginLeft,
-                              marginTop: pos.topMargin,
-                            };
-                          })()}
-                        >
-                          <TreeRewardToken kind="gear" />
-                        </motion.div>
-                      ) : null}
-                      {showApples
-                        ? Array.from({ length: appleCount }, (_, i) => {
-                        if (collectedAppleIndices.includes(i)) return null;
-                        const r = Math.round(CARE_REWARD_TOKEN_RADIUS * 1.15);
-                        const pos = warehouseRewardTokenOffset({
-                          kind: "coin",
-                          paired: warehouseRewardPaired,
-                          radius: r,
-                          coinIndex: i,
-                        });
-                        return (
-                          <motion.div
-                            key={`warehouse-coin-${i}`}
-                            role="button"
-                            tabIndex={0}
-                            aria-label="Собрать монетку дохода"
-                            className="tree-apple tree-apple-pending tree-apple-coin"
-                            whileTap={{ scale: 1.12 }}
-                            onClick={() => handleAppleClick(i)}
-                            onKeyDown={(e) => {
-                              if (e.key === "Enter" || e.key === " ") {
-                                e.preventDefault();
-                                handleAppleClick(i);
-                              }
-                            }}
-                            initial={{ opacity: 0, scale: 0 }}
-                            animate={{ opacity: 1, scale: 1 }}
-                            custom={{
-                              manual: flyingAppleIndices.includes(i),
-                              coin: true,
-                            }}
-                            variants={{
-                              // Warehouse is right of the trunk — coin flies to the chest.
-                              exit: ({
-                                manual,
-                              }: {
-                                manual: boolean;
-                                coin: boolean;
-                              }) =>
-                                manual
-                                  ? {
-                                      opacity: 0,
-                                      scale: 0.2,
-                                      y: 72,
-                                      x: -20,
-                                      transition: { duration: 0.42, ease: "easeIn" },
-                                    }
-                                  : {
-                                      opacity: 0,
-                                      scale: 0,
-                                      transition: { duration: 0.22 },
-                                    },
-                            }}
-                            exit="exit"
-                            transition={{
-                              delay: i * 0.35,
-                              duration: 0.5,
-                              type: "spring",
-                              stiffness: 220,
-                              damping: 15,
-                            }}
-                            style={{
-                              width: r * 2,
-                              height: r * 2,
-                              left: pos.left,
-                              top: pos.top,
-                              marginLeft: pos.marginLeft,
-                              marginTop: pos.topMargin,
-                            }}
-                          >
-                            <TreeRewardToken kind="coin" />
-                          </motion.div>
-                        );
-                      })
-                        : null}
-                    </AnimatePresence>
-                  </div>
-                ) : null}
+                {renderWarehouseRewardTokens()}
               </AnimatePresence>
             }
-            overlay={
-              activeAnim === "fertilizer" ? (
-                <div
-                  className="field-object-anim-layer field-object-anim-layer--warehouse"
-                  data-field-anim="fertilizer"
-                >
-                  {animParticlesRef.current.map((left, i) => (
-                    <div
-                      key={i}
-                      className="fertilizer-particle"
-                      style={{
-                        left: `${left}%`,
-                        animationDelay: `${i * 0.09}s`,
-                      }}
-                    />
-                  ))}
-                </div>
-              ) : null
-            }
-            popup={
-              <div className="apple-basket-popup-slot" aria-hidden={!showApplePopup}>
-                <AnimatePresence>
-                  {showApplePopup && applePopupCount > 0 && (
-                    <motion.div
-                      className="apple-basket-popup"
-                      data-apple-basket-popup="true"
-                      initial={{ opacity: 0, y: 6 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      exit={{ opacity: 0, y: -4 }}
-                      transition={{ duration: 0.22, ease: "easeOut" }}
-                    >
-                      <span className="apple-popup-icon" aria-hidden="true">
-                        <svg width="14" height="16" viewBox="-1 -1 15 17" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-                          <path d="M6.5 4C6.5 4 7 2 9 1" />
-                          <path d="M6.5 4.5C3.5 4.5 1 7 1 10C1 12.5 2.5 14 4.5 14C5.5 14 6 13.5 6.5 13.5C7 13.5 7.5 14 8.5 14C10.5 14 12 12.5 12 10C12 7 9.5 4.5 6.5 4.5Z" fill="currentColor" />
-                        </svg>
-                      </span>
-                      <span className="apple-popup-label">+{applePopupCount} ябл</span>
-                    </motion.div>
-                  )}
-                </AnimatePresence>
-              </div>
-            }
+            overlay={null}
           />
         )}
-        {(tutorialDone || tutorialShowAppleBadge) && (
+        {(tutorialDone || tutorialShowAppleBadge || buildPlotsLocked) && (
           <Factory
+            plotLocked={buildPlotsLocked && !factoryBuildStep}
+            hostStyle={factoryAppearStyle}
             capital={farmCapital.juice}
             stage={factory.stage}
             onClick={
-              tutorialDone && canEnterFactory(tutorialDone)
+              (tutorialDone && canEnterFactory(tutorialDone)) ||
+              (!tutorialDone &&
+                factoryBuildStep &&
+                tutorialStep === "plant-sprout")
                 ? () => enterFieldMode("factory")
                 : undefined
             }
-            overlay={
-              activeAnim === "water" ? (
-                <div
-                  className="field-object-anim-layer field-object-anim-layer--factory"
-                  data-field-anim="water"
-                >
-                  {animParticlesRef.current.map((left, i) => (
-                    <div
-                      key={i}
-                      className="water-drop"
-                      style={{
-                        left: `${left}%`,
-                        animationDelay: `${i * 0.09}s`,
-                      }}
-                    />
-                  ))}
-                  <div className="water-ripple" />
-                </div>
-              ) : null
-            }
+            coin={renderFactoryRewardTokens()}
           />
         )}
         {excessCleaning && (
           <>
+            {!metelkaPlayClosed ? (
             <ExcessCleaningWebLayer
               session={game.v2Excess?.session}
               clearsEnabled={!excessResultPending && !metelkaFinishError}
@@ -6591,6 +8728,12 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
                 }
               }}
               onExcessApplied={(excess) => {
+                if (
+                  excessCancelHoldRef.current ||
+                  metelkaPlayerCloseRef.current
+                ) {
+                  return;
+                }
                 const normalized = normalizeV2Excess(excess);
                 commitState(
                   applyEconomyV2ExcessDebugToState(stateRef.current, {
@@ -6605,7 +8748,10 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
                 requestMetelkaFinishFromState(normalized);
               }}
             />
-            <ExcessCleaningTimer session={game.v2Excess?.session} />
+            ) : null}
+            {!metelkaPlayClosed ? (
+              <ExcessCleaningTimer session={game.v2Excess?.session} />
+            ) : null}
             {metelkaFinishError ? (
               <div
                 data-metelka-finish-error="true"
@@ -6614,7 +8760,7 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
                   left: 12,
                   right: 12,
                   bottom: 72,
-                  zIndex: 40,
+                  zIndex: 270,
                   padding: "8px 10px",
                   borderRadius: 8,
                   background: "rgba(30, 10, 10, 0.92)",
@@ -6631,9 +8777,7 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
                     onClick={() => {
                       setMetelkaFinishError(null);
                       excessFinishGuardRef.current.clearLastError();
-                      requestMetelkaFinishFromState(
-                        stateRef.current.game.v2Excess,
-                      );
+                      void handleCloseMetelka();
                     }}
                     style={{
                       border: "1px solid #f38ba8",
@@ -6658,11 +8802,490 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
             <UndergroundSoilArt />
           </div>
         )}
+        {useV2MockRootsLayer && <EconomyV2MockLayer />}
+        <div
+          className={`game-tree-wrap${showGrowthAnim ? " tree-growing" : ""}${
+            !sproutPlanted ? " game-tree-wrap--no-sprout" : ""
+          }${buildPlotsLocked && !sproutPlanted ? " game-tree-wrap--stub" : ""}`}
+          data-tree-stage={currentStage}
+          data-sprout-planted={sproutPlanted ? "true" : "false"}
+          style={treeAppearStyle}
+          {...fieldIsoHostAttrs("tree")}
+        >
+          <IsoAnchorMarker objectId="tree" />
+          {sproutPlanted ? (
+          <motion.div
+            className="tree-sprout-rise"
+            data-sprout-rising={sproutRising ? "true" : "false"}
+            initial={sproutRising ? SPROUT_PLANT_RISE_HIDDEN : false}
+            animate={sproutPlantRiseAnimate(sproutRising)}
+            transition={
+              sproutRising ? SPROUT_PLANT_RISE_TRANSITION : { duration: 0 }
+            }
+            onAnimationComplete={() => setSproutRising(false)}
+            style={{ display: "inline-block" }}
+          >
+          <div style={{ display: "inline-block" }}>
+            <button
+              type="button"
+              className={`tree-wrapper${
+                tutorialDone || tutorialTreeBuilt
+                  ? " tree-wrapper--hit"
+                  : " tree-wrapper--tutorial-locked"
+              }`}
+              data-tree-hud-hit={tutorialDone || tutorialTreeBuilt ? "true" : "false"}
+              data-tree-tutorial-locked={
+                tutorialDone || tutorialTreeBuilt ? undefined : "true"
+              }
+              aria-label="Ряд активности"
+              aria-disabled={tutorialDone || tutorialTreeBuilt ? undefined : true}
+              onClick={() => {
+                if (!tutorialDone && !tutorialTreeBuilt) return;
+                if (showApples || metelkaCoinVisible) return;
+                if (excessCleaning) return;
+                enterFieldMode("care");
+              }}
+            >
+              {/* Sync crossfade in a fixed box — no mode=wait empty trunk. */}
+              <div className="tree-stage-swap" data-tree-stage-swap="true">
+                <AnimatePresence initial={false}>
+                  <motion.div
+                    key={currentStage}
+                    className="tree-stage-layer"
+                    initial={
+                      skipTreeStageEnter ? false : { scale: 0.94, opacity: 0 }
+                    }
+                    animate={{ scale: 1, opacity: 1 }}
+                    exit={{ scale: 1.04, opacity: 0 }}
+                    transition={
+                      skipTreeStageEnter
+                        ? { duration: 0 }
+                        : {
+                            duration: TREE_STAGE_CROSSFADE_S,
+                            ease: "easeInOut",
+                          }
+                    }
+                  >
+                    <AppleTreeStage1Art />
+                  </motion.div>
+                </AnimatePresence>
+              </div>
+              {tutorialDone || tutorialTreeBuilt ? (
+                <FieldObjectCapital amount={farmCapital.tree} />
+              ) : null}
+            </button>
+          </div>
+          </motion.div>
+          ) : null}
+          {/* 8G: exclusive roots — v3 mounts beside underground (above); fallback → RootEnergyLayer only. */}
+          {!useV3RootsUi &&
+            ENABLE_ECONOMY_V2_ROOT_COLLECTION && (
+              <MotionConfig reducedMotion="never">
+              <motion.div
+                className="v2-root-layer-wipe"
+                data-v2-roots-masked={
+                  undergroundRootsMasked ? "true" : "false"
+                }
+                initial={false}
+                animate={undergroundRootsWipeAnimate(undergroundRootsMasked)}
+                transition={UNDERGROUND_ROOTS_WIPE_TRANSITION}
+                style={{
+                  pointerEvents: undergroundRootsMasked ? "none" : undefined,
+                }}
+              >
+                <RootEnergyLayer
+                  roots={game.v2Roots}
+                  energySeconds={Number(game.v2EnergySeconds) || 0}
+                  capital={balances.balance}
+                  tutorialDone={tutorialDone}
+                  hideEnergyTimer={excessCleaning}
+                  onRootsChange={(roots, energySeconds) => {
+                    commitState({
+                      ...stateRef.current,
+                      game: {
+                        ...stateRef.current.game,
+                        v2Roots: roots,
+                        v2EnergySeconds: energySeconds,
+                      },
+                    });
+                  }}
+                  onRefreshState={recoverCareFromServer}
+                  onError={(msg) => setCareSyncError(msg)}
+                />
+              </motion.div>
+              </MotionConfig>
+            )}
+          {activeAnim === "sun" && (
+            <div className="tree-anim-layer">
+              <div className="light-glow" />
+              <div className="light-rays" />
+            </div>
+          )}
+          <AnimatePresence>
+            {showApples && rewardCoinHost === "tree" && (
+              <div
+                className={`tree-apples-overlay tree-apples-overlay-active${rewardCollecting ? " tree-apples-overlay--collecting" : ""}`}
+                style={{ width: STAGE_DIMS[currentStage][0], height: STAGE_DIMS[currentStage][1] }}
+              >
+                <div
+                  className="tree-reward-coin-slot tree-reward-coin-slot--base"
+                  data-tree-reward-slot="true"
+                >
+                <AnimatePresence>
+                  {Array.from({ length: appleCount }, (_, i) => {
+                    if (collectedAppleIndices.includes(i)) return null;
+                    const isCoin =
+                      rewardWaveHasIncomeCoinRef.current &&
+                      i === appleCount - 1;
+                    const baseR = CARE_REWARD_TOKEN_RADIUS;
+                    const r = isCoin ? Math.round(baseR * 1.15) : baseR;
+                    const pos = warehouseRewardTokenOffset({
+                      kind: isCoin ? "coin" : "apple",
+                      paired: true,
+                      radius: r,
+                      appleIndex: 0,
+                      coinIndex: 0,
+                    });
+                    const capitalClear = isCoin ? 10 : -10;
+                    return (
+                      <motion.div
+                        key={i}
+                        role="button"
+                        tabIndex={0}
+                        aria-label={isCoin ? "Собрать монетку дохода" : "Собрать яблоко"}
+                        className={`tree-apple tree-apple-pending warehouse-reward-drop${isCoin ? " tree-apple-coin" : ""}`}
+                        whileTap={{ scale: 1.12 }}
+                        onClick={() => handleAppleClick(i)}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter" || e.key === " ") {
+                            e.preventDefault();
+                            handleAppleClick(i);
+                          }
+                        }}
+                        initial={{ opacity: 1, y: WAREHOUSE_REWARD_DROP_Y }}
+                        animate={{ opacity: 1, y: 0 }}
+                        exit={{
+                          opacity: 0,
+                          scale: 0.2,
+                          y: -56,
+                          transition: { duration: 0.42, ease: "easeIn" },
+                        }}
+                        transition={{
+                          duration: WAREHOUSE_REWARD_DROP_S,
+                          ease: [0.22, 0.8, 0.36, 1],
+                        }}
+                        style={{
+                          width: r * 2,
+                          height: r * 2,
+                          left: pos.left + capitalClear,
+                          top: pos.top,
+                          marginLeft: pos.marginLeft,
+                          marginTop: pos.topMargin,
+                        }}
+                      >
+                        <TreeRewardToken kind={isCoin ? "coin" : "apple"} />
+                      </motion.div>
+                    );
+                  })}
+                </AnimatePresence>
+                </div>
+              </div>
+            )}
+          </AnimatePresence>
+
+          {/* Above canopy: +N мм — gap follows STAGE_DIMS per stage. */}
+          {showMmPopup && mmPopupAmount > 0 && (
+            <div
+              className="growth-side-host"
+              data-growth-side-host="true"
+              data-growth-above-stage={currentStage}
+              style={
+                {
+                  ["--growth-above-bottom" as string]: `${growthAboveHostBottomPx(currentStage)}px`,
+                } as CSSProperties
+              }
+            >
+              <AnimatePresence mode="wait" initial={false}>
+                <motion.div
+                  key="growth-mm-accrual"
+                  className="growth-timer-row growth-mm-accrual"
+                  data-tree-growth-mm-popup="true"
+                  {...REWARD_CREDIT_FLOAT}
+                >
+                  <span className="growth-timer-leaf" aria-hidden="true">
+                    <img
+                      className="growth-mm-art"
+                      src={creditGrowthArtUrl}
+                      alt=""
+                      draggable={false}
+                    />
+                  </span>
+                  <span className="growth-mm-accrual-label growth-timer-time">
+                    +{mmPopupAmount} мм
+                  </span>
+                </motion.div>
+              </AnimatePresence>
+            </div>
+          )}
+        </div>
+        <IsoGridOverlay />
+        <MountainDebugOverlay cameraX={fieldCameraX} cameraY={fieldCameraY} />
+        </div>
+        </div>
+        <div className="field-hud" data-field-hud="true">
+        {excessCleaning && !metelkaPlayClosed ? (
+          <button
+            type="button"
+            className="juice-activity-close metelka-play-close"
+            aria-label="Закрыть"
+            data-excess-cleaning-close="true"
+            onClick={() => {
+              void handleCloseMetelka();
+            }}
+          />
+        ) : null}
+        {/* Settings gear: first tutorial step and the main game. */}
+        <div className="game-top-controls" data-field-settings="true">
+          {showSettings && !tutorialDone ? (
+            <div
+              className="tutorial-settings-catch"
+              onPointerDown={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                setShowSettings(false);
+              }}
+            />
+          ) : null}
+          <div ref={settingsRef} className="game-gear-wrap">
+            <button
+              type="button"
+              className="game-gear-btn"
+              data-settings-gear="true"
+            onClick={() => {
+              if (showSettings) {
+                setShowSettings(false);
+                return;
+              }
+              closeDebugPanel();
+              if (tutorialDone) {
+                closeObjectWindowForInterface();
+                closeInterfaceWindows();
+              }
+              setShowSettings(true);
+            }}
+              title="Настройки"
+            >
+              <img
+                className="game-settings-gear-art"
+                src={settingsGearArtUrl}
+                alt=""
+                draggable={false}
+              />
+              {tutorialDone && visitRewardNotice ? <HudNoticeOutline /> : null}
+            </button>
+            {debugCut ? null : (
+            <AnimatePresence>
+              {showSettings && (
+                <motion.div
+                  className="game-settings-dropdown"
+                  data-settings-dropdown="true"
+                  initial={{ opacity: 0, y: -6, scale: 0.97 }}
+                  animate={{ opacity: 1, y: 0, scale: 1 }}
+                  exit={{ opacity: 0, y: -6, scale: 0.97 }}
+                  transition={{ duration: 0.15 }}
+                >
+                  <SettingsWidget
+                    onClose={() => setShowSettings(false)}
+                    onOpenDailyReward={() => {
+                      closeDebugPanel();
+                      setShowSettings(false);
+                      setShowStreakWidget(true);
+                    }}
+                    dailyAvailable={visitRewardNotice}
+                    showDailyReward={tutorialDone}
+                  />
+                </motion.div>
+              )}
+            </AnimatePresence>
+            )}
+          </div>
+        </div>
+        {/* Total capital — top-left. Level stays top-center. */}
+        {tutorialDone ||
+        tutorialShowLevelBadge ||
+        tutorialShowAppleBadge ||
+        (tutorialStep === "plant-sprout" && farmerSpeechIndex >= 1) ? (
+          <div
+            className={`field-capital-total${
+              !tutorialDone && tutorialStep === "plant-sprout" && farmerSpeechIndex >= 1
+                ? " field-capital-total--reveal"
+                : ""
+            }`}
+            data-field-capital-total="true"
+            aria-label={`Общий капитал ${formatFarmCapitalAmount(farmCapital.total)}`}
+          >
+            <img
+              className="field-capital-total-art"
+              src={capitalTotalBannerUrl}
+              alt=""
+              draggable={false}
+            />
+            <span className="field-caption-value">
+              {formatFarmCapitalAmount(farmCapital.total)}
+            </span>
+            {tutorialHighlights.capitalPlaque ? (
+              <span
+                className="field-capital-total-hint"
+                data-tutorial-capital-hint="true"
+                aria-hidden="true"
+              />
+            ) : null}
+          </div>
+        ) : null}
+        {/* Level HUD — top-center of the play field. */}
+        <div className="field-level-badge-stack" data-field-level-badge-stack="true">
+          {tutorialLevelHudVisible({
+            tutorialDone,
+            sessionReveal: tutorialShowLevelBadge || tutorialShowAppleBadge,
+            playerXp: game.playerXP,
+          }) ? (
+            <LevelWidget
+              level={game.playerLevel ?? 1}
+              totalXP={game.playerXP ?? 0}
+              xpGain={xpGainAmount}
+              onClick={() => {
+                closeDebugPanel();
+                closeObjectWindowForInterface();
+                closeInterfaceWindows();
+                setShowLevelModal(true);
+              }}
+            >
+          <AnimatePresence>
+            {showXpPopup &&
+              ((sessionScores != null && sessionScores.xp > 0) ||
+                (xpFlashAmount != null && xpFlashAmount > 0)) && (
+              <motion.div
+                className="field-level-xp-popup topbar-reward-popup-xp"
+                data-field-level-xp-popup="true"
+                {...REWARD_CREDIT_FLOAT}
+              >
+                <span className="xp-popup-label reward-credit-xp-label">
+                  <span
+                    className="reward-credit-xp-icon"
+                    data-xp-popup-star="true"
+                    aria-hidden="true"
+                    style={{
+                      width: 14,
+                      height: 14,
+                      minWidth: 14,
+                      flex: "0 0 14px",
+                      backgroundImage: `url(${creditXpArtUrl})`,
+                      backgroundSize: "contain",
+                      backgroundRepeat: "no-repeat",
+                      backgroundPosition: "center",
+                    }}
+                  />
+                  +{(xpFlashAmount != null && xpFlashAmount > 0
+                    ? xpFlashAmount
+                    : sessionScores?.xp ?? 0)} оп
+                </span>
+              </motion.div>
+            )}
+          </AnimatePresence>
+            </LevelWidget>
+          ) : (
+            <div
+              className="lvl-badge-slot"
+              data-level-badge-slot="true"
+              aria-hidden="true"
+            />
+          )}
+        </div>
+        {tutorialDone || tutorialLeave ? (
+          <button
+            type="button"
+            className={`game-gear-btn field-level-guide-btn${
+              tutorialLeave ? " field-hud-reveal" : ""
+            }`}
+            data-field-guide-btn="true"
+            aria-label="Справочник"
+            title="Справочник"
+            onClick={() => {
+              closeDebugPanel();
+              closeObjectWindowForInterface();
+              closeInterfaceWindows();
+              setShowFieldGuide(true);
+            }}
+          >
+            <img className="game-hud-art" src={hudBookArtUrl} alt="" draggable={false} />
+          </button>
+        ) : null}
+        <div className="field-level-host" data-field-level-host="true">
+          {tutorialDone || tutorialLeave ? (
+            <>
+              <button
+                type="button"
+                className={`game-gear-btn field-level-history-btn${
+                  tutorialLeave ? " field-hud-reveal" : ""
+                }`}
+                data-field-history-btn="true"
+                aria-label="История начислений"
+                title="История начислений"
+                onClick={() => {
+                  closeDebugPanel();
+                  closeObjectWindowForInterface();
+                  closeInterfaceWindows();
+                  setShowDepositInfo(true);
+                  setHistoryNotif(false);
+                }}
+              >
+                <img className="game-hud-art" src={hudScrollArtUrl} alt="" draggable={false} />
+                {historyNotif ? <HudNoticeOutline /> : null}
+              </button>
+              <button
+                type="button"
+                className={`game-gear-btn field-level-rating-btn${
+                  tutorialLeave ? " field-hud-reveal" : ""
+                }`}
+                data-field-rating-btn="true"
+                aria-label="Рейтинг"
+                title="Рейтинг"
+                onClick={() => {
+                  closeDebugPanel();
+                  closeObjectWindowForInterface();
+                  closeInterfaceWindows();
+                  setShowXpHistory(true);
+                }}
+              >
+                <img className="game-hud-art" src={hudTrophyArtUrl} alt="" draggable={false} />
+              </button>
+              <button
+                type="button"
+                className={`game-gear-btn field-level-achievements-btn${
+                  tutorialLeave ? " field-hud-reveal" : ""
+                }`}
+                data-field-achievements-btn="true"
+                aria-label="Достижения"
+                title="Достижения"
+                onClick={() => {
+                  closeDebugPanel();
+                  closeObjectWindowForInterface();
+                  closeInterfaceWindows();
+                  setShowAchievements(true);
+                }}
+              >
+                <img className="game-hud-art" src={hudMedalArtUrl} alt="" draggable={false} />
+                {hasPendingAchievements ? <HudNoticeOutline /> : null}
+              </button>
+            </>
+          ) : null}
+        </div>
         {/*
           Sky row: flask → energy cells → activity (chest only in tutorial).
           Hidden until the sprout is planted.
         */}
-        {useV3RootsUi && sproutPlanted && (
+        {useV3RootsUi &&
+        (sproutPlanted || viewMode === "vault" || tutorialWarehouseOpen) && (
           <div
             className="v3-sky-row"
             data-v3-sky-row="true"
@@ -6672,9 +9295,9 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
             data-v3-sky-no-chest={showSkyChest ? "false" : "true"}
             style={
               {
-                "--v3-flask-capital": skyChromeAccent,
-                "--v3-flask-rim": skyChromeAccent,
-                "--v3-flask-ink": skyChromeAccent,
+                "--v3-flask-capital": flaskChrome,
+                "--v3-flask-rim": flaskChrome,
+                "--v3-flask-ink": flaskChrome,
               } as React.CSSProperties
             }
           >
@@ -6685,14 +9308,237 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
               viewMode === "warehouse" && warehouseStockOpen ? "stock" : "play"
             }
             initial={false}
-            animate={skyHudCloseAnimate(skyHudClosed)}
-            transition={SKY_HUD_CLOSE_TRANSITION}
+            animate={
+              skyHiddenInstant && skyHudClosed
+                ? { opacity: 0, scale: 0.96, clipPath: "none" }
+                : skyHudCloseAnimate(skyHudClosed)
+            }
+            transition={
+              (skyHiddenInstant && skyHudClosed) || suppressCareSky
+                ? { duration: 0 }
+                : SKY_HUD_CLOSE_TRANSITION
+            }
             style={{
               pointerEvents: skyHudClosed ? "none" : undefined,
+              ...(skyHiddenInstant && skyHudClosed
+                ? { opacity: 0, visibility: "hidden" as const }
+                : {}),
             }}
+            data-debug-sky-cut={
+              skyHiddenInstant && skyHudClosed ? "true" : "false"
+            }
           >
-          <SkyEconomyCloud />
-          {skyObjectTitle ? (
+          {viewMode !== "vault" && !suppressCareSky ? <SkyEconomyCloud /> : null}
+          {showDvorishcheWindow ? (
+            <DvorishcheWindow
+              onClose={() => {
+                if (excessCleaning) {
+                  void handleCloseMetelka();
+                  return;
+                }
+                if (!tutorialDone && tutorialStep === "plant-sprout") {
+                  setSuppressCareSky(true);
+                  setFieldMode("care");
+                  setSkyHudClosed(true);
+                  return;
+                }
+                setSkyHudClosed(true);
+              }}
+              excess={game.v2Excess}
+              reserveSeconds={metelkaReserveSeconds}
+              accumulatedSeconds={
+                excessCleaning ? 0 : metelkaDisplaySeconds
+              }
+              elapsedMs={excessLiveElapsedMs}
+              transferring={excessTransferring}
+              holdSeconds={excessTransferHoldSeconds}
+              transferEnabled={
+                (tutorialYardCellSeconds != null &&
+                  tutorialYardCellSeconds >= 1) ||
+                canTransferDvorishcheExcess({
+                  remainingSeconds: dvorishcheColumnRemainingSeconds(
+                    game.v2Excess,
+                    metelkaReserveSeconds,
+                    excessLiveElapsedMs,
+                  ),
+                  cleaning: excessCleaning,
+                  busy: actionLoading,
+                })
+              }
+              onCollectCell={(seconds) =>
+                transferDvorishcheExcessToMetelka(seconds)
+              }
+              cleaning={excessCleaning}
+              activateDisabled={
+                actionLoading || (!tutorialDone && !tutorialYardAccel)
+              }
+              tutorialBoost={
+                tutorialYardAccel && tutorialYardCellSeconds == null
+                  ? "ready"
+                  : null
+              }
+              onTutorialBoost={() => {
+                tutorialYardCellSecondsRef.current = 25;
+                setTutorialYardCellSeconds(25);
+                saveTutorialYardCellSeconds(25);
+              }}
+              tutorialCellSeconds={tutorialYardCellSeconds}
+              highlightEnergy={tutorialHighlights.energyGuide === "yard"}
+              highlightActivate={tutorialHighlights.yardActivate}
+              onActivate={() => {
+                void handleStartMetelka();
+              }}
+              shovelPending={false}
+              onShovel={() => confirmMetelkaShovel()}
+              result={
+                excessResultPending ? game.v2Excess?.result ?? null : null
+              }
+              resultBusy={excessAckBusy}
+              onResultContinue={() => void handleAcknowledgeExcessResult()}
+            />
+          ) : null}
+          {showFactoryWindow ? (
+            <FactoryWindow
+              title={skyObjectTitle ?? "Завод I"}
+              investedLabel={formatFarmCapitalAmount(farmCapital.juice)}
+              investedAmount={farmCapital.juice}
+              onClose={() => {
+                if (!tutorialDone && tutorialStep === "plant-sprout") {
+                  setSuppressCareSky(true);
+                  setFieldMode("care");
+                  setSkyHudClosed(true);
+                  return;
+                }
+                setSkyHudClosed(true);
+              }}
+              rootSeconds={factoryRootSeconds}
+              reserveSeconds={waterReserveSeconds}
+              tutorialCycle={!tutorialDone && factoryBuildStep}
+              tutorialBoost={tutorialFactoryAccel ? "ready" : null}
+              onTutorialBoost={handleTutorialFactoryBoost}
+              juiceProgress={displayedJuiceProgress}
+              juicePulse={juiceProgressPulse}
+              juiceGain={juiceGainPopup}
+              juiceRewardLines={juiceRewardLines}
+              rewards={renderFactoryRewardTokens()}
+              warehouseApples={warehouse.apples}
+              loadedApples={factory.loadedApples}
+              maxLoad={factory.maxLoad}
+              cellCapacity={factory.cellCapacity}
+              cells={factory.cells}
+              chargeReveal={factoryChargeReveal}
+              fillDisabled={factoryFillDisabled}
+              onFill={() => {
+                void handleFillFactory();
+              }}
+              onCollectCell={handleCollectFactoryEnergyCell}
+              activateDisabled={factoryActivate.disabled}
+              activateAction={factoryActivate.action}
+              activateHint={factoryActivate.hint}
+              warehouseFull={warehouseFull}
+              highlightEnergy={tutorialHighlights.energyGuide === "factory"}
+              highlightCharge={tutorialHighlights.factoryCharge}
+              highlightActivate={tutorialHighlights.factoryActivate}
+              onActivate={() => {
+                if (factoryActivate.action === "acknowledge") {
+                  void acknowledgeV3CareActivityOnce("water");
+                  return;
+                }
+                void handleStartV3CareActivity("water");
+              }}
+            />
+          ) : null}
+          {showAppleWindow ? (
+            <AppleTreeWindow
+              title={skyObjectTitle ?? "Яблоня I"}
+              investedLabel={formatFarmCapitalAmount(farmCapital.tree)}
+              investedAmount={farmCapital.tree}
+              rewards={renderAppleWindowRewardTokens()}
+              onClose={() => setSkyHudClosed(true)}
+              rootSeconds={sunRootSeconds}
+              reserveSeconds={sunReserveSeconds}
+              appleProgress={appleProgress}
+              applePulse={appleProgressPulse}
+              tutorialCycle={tutorialTreeBuilt}
+              tutorialBoost={tutorialAppleAccel ? "ready" : null}
+              onTutorialBoost={handleTutorialAppleBoost}
+              onCollectCell={handleCollectAppleEnergyCell}
+              activateDisabled={appleActivate.disabled}
+              activateAction={appleActivate.action}
+              activateHint={appleActivate.hint}
+              warehouseFull={warehouseFull}
+              highlightEnergy={tutorialHighlights.energyGuide === "apple"}
+              highlightActivate={tutorialHighlights.appleActivate}
+              onActivate={() => {
+                if (appleActivate.action === "acknowledge") {
+                  void acknowledgeV3CareActivityOnce("sun");
+                  return;
+                }
+                void handleStartV3CareActivity("sun");
+              }}
+            />
+          ) : null}
+          {viewMode === "warehouse" && !suppressCareSky ? (
+            <WarehouseWindow
+              title={skyObjectTitle ?? "Склад I"}
+              rewards={renderWarehouseRewardTokens()}
+              investedLabel={formatFarmCapitalAmount(farmCapital.storage)}
+              investedAmount={farmCapital.storage}
+              stockOpen={warehouseStockOpen}
+              onShowEnergy={() => {
+                clearWarehouseCapacityGain();
+                setWarehouseStockOpen(false);
+              }}
+              onShowResources={() => setWarehouseStockOpen(true)}
+              onClose={() => {
+                if (!tutorialDone && tutorialStep === "plant-sprout") {
+                  setSuppressCareSky(true);
+                  setWarehouseStockOpen(false);
+                  clearWarehouseCapacityGain();
+                  setFieldMode("care");
+                  setSkyHudClosed(true);
+                  return;
+                }
+                setSkyHudClosed(true);
+              }}
+              tourBeat={warehouseTourBeat}
+              tutorialStock={!tutorialDone}
+              revealApples={tutorialTreeBuilt}
+              revealJuice={factoryBuildStep}
+              warehouse={warehouse}
+              warehouseBusy={warehouseBusy}
+              onUseGear={() => {
+                void handleUseWarehouseGear();
+              }}
+              rootSeconds={fertilizerRootSeconds}
+              reserveSeconds={fertilizerReserveSeconds}
+              tutorialBoost={
+                warehouseRocketUsed
+                  ? "used"
+                  : tutorialWarehouseAccel
+                    ? "ready"
+                    : null
+              }
+              onTutorialBoost={handleTutorialWarehouseBoost}
+              onCollectCell={handleCollectWarehouseEnergyCell}
+              gearProgressPercent={displayedGearProgress}
+              gearPulse={gearProgressPulse}
+              capacityGain={warehouseCapacityGain}
+              activateDisabled={warehouseActivate.disabled}
+              activateAction={warehouseActivate.action}
+              activateHint={warehouseActivate.hint}
+              highlightEnergy={tutorialHighlights.energyGuide === "warehouse"}
+              highlightActivate={tutorialHighlights.warehouseActivate}
+              onActivate={() => {
+                if (warehouseActivate.action === "acknowledge") {
+                  void acknowledgeV3CareActivityOnce("fertilizer");
+                  return;
+                }
+                void handleStartV3CareActivity("fertilizer");
+              }}
+            />
+          ) : null}
+          {skyObjectTitle && !suppressCareSky ? (
             <p
               className="v3-sky-object-title"
               data-v3-sky-object-title="true"
@@ -6717,7 +9563,7 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
                     data-v3-sky-factory-fill="true"
                     aria-hidden={undefined}
                   >
-                    {warehouse.apples}/{factory.maxLoad}
+                    {formatFactoryCharge(factory.loadedApples)}/{factory.maxLoad}
                   </span>
                 </span>
               ) : null}
@@ -6814,10 +9660,9 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
                 >
                   <WarehouseBoard
                     warehouse={warehouse}
-                    busy={warehouseBusy}
-                    onUseGear={() => {
-                      void handleUseWarehouseGear();
-                    }}
+                    tutorialStock={!tutorialDone}
+                    revealApples={tutorialTreeBuilt}
+                    revealJuice={factoryBuildStep}
                   />
                 </motion.div>
               </motion.div>
@@ -6864,34 +9709,7 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
                     cleaning: excessCleaning,
                     busy: actionLoading,
                   })}
-                  onTransfer={() => {
-                    const excess = stateRef.current.game.v2Excess;
-                    const remaining = dvorishcheColumnRemainingSeconds(
-                      excess,
-                      metelkaReserveSecondsRef.current,
-                      excessLiveElapsedMs,
-                    );
-                    if (
-                      !canTransferDvorishcheExcess({
-                        remainingSeconds: remaining,
-                        transferring: excessTransferring,
-                        cleaning: isExcessCleaningMode(excess),
-                        busy: actionLoading,
-                      })
-                    ) {
-                      return;
-                    }
-                    const live = dvorishcheColumnLiveSeconds(
-                      excess,
-                      excessLiveElapsedMs,
-                    );
-                    // Always fly `+X с` like Care roots — even under reduced
-                    // motion the cream pill still sits above Metelka.
-                    setExcessTransferHoldSeconds(remaining);
-                    setMetelkaReserveSeconds(live);
-                    setMetelkaDisplaySeconds(live);
-                    setExcessTransferring(true);
-                  }}
+                  onTransfer={transferDvorishcheExcessToMetelka}
                   onTransferComplete={() => {
                     setExcessTransferring(false);
                     setExcessTransferHoldSeconds(0);
@@ -6904,13 +9722,11 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
                 visibleKinds={v3VisibleRootKinds(viewMode, tutorialDone)}
                 metelkaLocked={excessCleaning}
                 transferEnabled={
-                  (tutorialDone || isV3TutorialRootStep(tutorialStep)) &&
+                  tutorialDone &&
                   game.v3Roots?.metelkaCycle?.transferLocked !== true &&
                   !excessCleaning
                 }
-                tutorialHighlightRoot={
-                  !tutorialDone ? tutorialHighlightRoot(tutorialStep) : null
-                }
+                tutorialHighlightRoot={null}
                 onTransferred={(v3Roots, meta) => {
                   const local = stateRef.current.game.v3Roots;
                   const nextRoots =
@@ -6926,7 +9742,11 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
                       ...nextState,
                       game: {
                         ...nextState.game,
-                        v2Excess: normalizeV2Excess(meta.excess),
+                        v2Excess: normalizeV2Excess(
+                          meta.excess != null && typeof meta.excess === "object"
+                            ? (meta.excess as EconomyV2ExcessState)
+                            : null,
+                        ),
                       },
                     };
                   }
@@ -6939,46 +9759,25 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
                   ) {
                     void syncRootsFromServer();
                   }
-                  if (!tutorialDone && useV3) {
-                    const transferred =
-                      nextRoots.generation?.firstTransferredRoot ??
-                      nextRoots.generation?.transferredRoots?.[
-                        (nextRoots.generation?.transferredRoots?.length ?? 1) -
-                          1
-                      ];
-                    const kind =
-                      (["water", "sun", "fertilizer"] as const).find(
-                        (k) => tutorialHighlightRoot(tutorialStep) === k,
-                      ) ?? null;
-                    if (kind) {
-                      setTutorialStep(nextV3TutorialStepAfterRootTransfer(kind));
-                    } else if (transferred) {
-                      setTutorialStep(
-                        nextV3TutorialStepAfterRootTransfer(transferred),
-                      );
-                    }
-                  }
                 }}
               />
               )}
             </div>
-            {viewMode !== "vault" ? (
+            {viewMode !== "vault" && !suppressCareSky ? (
             <>
             <div
               ref={capitalFlaskHostRef}
               className={`v3-capital-flask-host${
                 flaskGrey ? " v3-capital-flask-host--metelka-frozen" : ""
               }${
-                !tutorialDone &&
-                !flaskGrey &&
-                (Number(viewCapital) || 0) <= 0
+                !flaskGrey && (Number(viewCapital) || 0) <= 0
                   ? " v3-capital-flask-host--no-capital"
                   : ""
               }${showIncomePopup ? " v3-capital-flask-host--income-flash" : ""}`}
               data-v3-capital-flask-host="true"
               data-capital-metelka-frozen={flaskGrey ? "true" : undefined}
               data-flask-no-capital={
-                !tutorialDone && (Number(viewCapital) || 0) <= 0
+                !flaskGrey && (Number(viewCapital) || 0) <= 0
                   ? "true"
                   : undefined
               }
@@ -6988,66 +9787,24 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
                 part="flask"
                 capital={viewCapital}
               >
-                {/* Excess/grey phase must never keep the tutorial gold wait clock. */}
-                {tutorialFillDeadlineMs != null &&
-                tutorialTimerKind != null &&
-                !flaskGrey ? (
-                  <V3TutorialFillTimer
-                    deadlineMs={tutorialFillDeadlineMs}
-                    kind={tutorialTimerKind}
-                    durationMs={
-                      tutorialFastFill
-                        ? TUTORIAL_V3_FILL_MS
-                        : tutorialTimerKind === "wait"
-                          ? tutorialWaitMsForCapital(balances.balance)
-                          : TUTORIAL_V3_FILL_MS
-                    }
-                    onFastFillClick={
-                      !tutorialFastFillUsed &&
-                      tutorialStep === "intro" &&
-                      (Number(balances.balance) || 0) > 0 &&
-                      nextV3TutorialFillKind(game.v3Roots) != null
-                        ? startTutorialFastFill
-                        : undefined
-                    }
-                  />
-                ) : (
-                  <V3RootWaitTimer
-                    v3Roots={game.v3Roots}
-                    capital={viewCapital}
-                    tutorialDone={tutorialDone}
-                    nowMs={now}
-                    frozen={flaskFrozen}
-                    financialMode={flaskGrey}
-                    excessSeconds={Math.max(
-                      0,
-                      Number(game.v2Excess?.excessSeconds) || 0,
-                    )}
-                    metelkaReserveSeconds={metelkaReserveSeconds}
-                    excessElapsedMs={excessLiveElapsedMs}
-                    financialMinting={
-                      financialMintingLive || dvorishcheGreyFlaskMinting
-                    }
-                    handoffDeadlineAtMs={tutorialWaitDeadlineMsRef.current}
-                    handoffTotalSeconds={tutorialWaitSecondsForCapital(
-                      balances.balance,
-                    )}
-                    onRefreshState={syncRootsFromServer}
-                    onHelpClick={
-                      tutorialDone
-                        ? () => {
-                            setFlaskIncomeHelpTab(
-                              resolveFlaskIncomeHelpTone({
-                                flaskGrey,
-                                treeCapital: Number(viewCapital) || 0,
-                              }),
-                            );
-                            setShowFlaskIncomeHelp(true);
-                          }
-                        : undefined
-                    }
-                  />
-                )}
+                <V3RootWaitTimer
+                  v3Roots={game.v3Roots}
+                  capital={viewCapital}
+                  tutorialDone={tutorialDone}
+                  nowMs={now}
+                  frozen={flaskFrozen}
+                  financialMode={flaskGrey}
+                  excessSeconds={Math.max(
+                    0,
+                    Number(game.v2Excess?.excessSeconds) || 0,
+                  )}
+                  metelkaReserveSeconds={metelkaReserveSeconds}
+                  excessElapsedMs={excessLiveElapsedMs}
+                  financialMinting={
+                    financialMintingLive || dvorishcheGreyFlaskMinting
+                  }
+                  onRefreshState={syncRootsFromServer}
+                />
               </CapitalChestUnderRoots>
             </div>
             {showSkyChest ? (
@@ -7140,22 +9897,28 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
               </span>
             </div>
             <span className="v3-sky-warehouse-gear-gain-slot">
-              <AnimatePresence>
-                {warehouseGearGainPopup > 0 ? (
+              <AnimatePresence key={rewardCreditEpoch}>
+                {warehouseGearGainPopup > 0 &&
+                !skyHudClosed &&
+                rewardCreditKind === "gear" ? (
                   <motion.div
                     key={`warehouse-gear-gain-${warehouseGearGainPopup}`}
-                    className="apple-basket-popup v3-sky-warehouse-gear-gain"
+                    className="apple-basket-popup v3-sky-warehouse-gear-gain reward-credit-plain"
                     data-v3-sky-warehouse-gear-gain="true"
-                    initial={{ opacity: 0, y: 6 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0, y: -4 }}
-                    transition={{ duration: 0.22, ease: "easeOut" }}
+                    data-gear-award-words={formatWarehouseGearAwardLabel(warehouseGearGainPopup)}
+                    initial={REWARD_CREDIT_FLOAT.initial}
+                    animate={REWARD_CREDIT_FLOAT.animate}
+                    exit={REWARD_CREDIT_FLOAT.exit}
+                    transition={REWARD_CREDIT_FLOAT.transition}
                   >
-                    <span className="apple-popup-icon" aria-hidden="true">
-                      <WarehouseGearIcon size={14} />
-                    </span>
-                    <span className="apple-popup-label">
-                      {formatWarehouseGearAwardLabel(warehouseGearGainPopup)}
+                    <span className="apple-popup-label reward-credit-gear-label">
+                      <img
+                        className="reward-credit-gear-icon"
+                        src={creditGearArtUrl}
+                        alt=""
+                        draggable={false}
+                      />
+                      {formatFieldCollectCredit(warehouseGearGainPopup)}
                     </span>
                   </motion.div>
                 ) : null}
@@ -7199,26 +9962,41 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
               </span>
             </div>
             <span className="v3-sky-warehouse-gear-gain-slot">
-              <AnimatePresence>
-                {juiceGainPopup > 0 ? (
+              <AnimatePresence key={rewardCreditEpoch}>
+                {juiceGainPopup > 0 &&
+                !skyHudClosed &&
+                rewardCreditKind === "juice" ? (
                   <motion.div
                     key={`factory-juice-gain-${juiceGainPopup}`}
-                    className="apple-basket-popup v3-sky-warehouse-gear-gain"
+                    className="apple-basket-popup v3-sky-warehouse-gear-gain reward-credit-plain reward-credit-plain--juice"
                     data-v3-sky-factory-juice-gain="true"
-                    initial={{ opacity: 0, y: 6 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0, y: -4 }}
-                    transition={{ duration: 0.22, ease: "easeOut" }}
+                    initial={REWARD_CREDIT_FLOAT.initial}
+                    animate={REWARD_CREDIT_FLOAT.animate}
+                    exit={REWARD_CREDIT_FLOAT.exit}
+                    transition={REWARD_CREDIT_FLOAT.transition}
                   >
-                    <span className="apple-popup-label">
-                      {formatFactoryJuiceAwardLabel(juiceGainPopup)}
+                    <span className="apple-popup-label reward-credit-gear-label">
+                      <img
+                        className="reward-credit-juice-icon"
+                        src={factoryJuiceCreditArtUrl}
+                        alt=""
+                        draggable={false}
+                      />
+                      <span className="warehouse-resource-credit">
+                        {(juiceRewardLines.length > 0
+                          ? juiceRewardLines
+                          : [formatFieldCollectCredit(juiceGainPopup)]
+                        ).map((line) => (
+                          <span key={line}>{line}</span>
+                        ))}
+                      </span>
                     </span>
                   </motion.div>
                 ) : null}
               </AnimatePresence>
             </span>
           </div>
-          {tutorialDone && (
+          {tutorialDone && viewMode !== "vault" && viewMode !== "warehouse" && !suppressCareSky && (
             <button
               type="button"
               className="v3-sky-hud-close-btn"
@@ -7232,228 +10010,146 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
           </motion.div>
           </div>
         )}
-        {useV2MockRootsLayer && <EconomyV2MockLayer />}
-
-        {/* Tutorial welcome screen — shown before anything starts */}
-        <AnimatePresence>
-        {!tutorialDone && tutorialStep === "welcome" && (
-          <motion.div
-            key="tutorial-welcome"
-            className="tutorial-welcome-overlay"
-            initial={TUTORIAL_OVERLAY_INITIAL}
-            animate={TUTORIAL_OVERLAY_ANIMATE}
-            exit={TUTORIAL_OVERLAY_EXIT}
-            transition={TUTORIAL_OVERLAY_TRANSITION}
+        {tutorialGearBrief ? (
+          <div className="tutorial-gear-briefing-shield" aria-hidden="true" />
+        ) : null}
+        {(!tutorialDone || tutorialLeave) &&
+        tutorialStep === "plant-sprout" &&
+        !tutorialSpeechCovered &&
+        factorySpeechIndex < V3_TUTORIAL_FACTORY.length &&
+        !stage9SpeechClosed &&
+        (warehouseTourPhase !== "done" || tutorialTreeBuilt) ? (
+          <div
+            className={`tutorial-farmer-frame${
+              tutorialLeave
+                ? " tutorial-farmer-frame--leave"
+                : tutorialActivityCover
+                  ? " tutorial-farmer-frame--held"
+                  : ""
+            }`}
+            aria-hidden="true"
           >
-            <motion.div
-              className="tutorial-welcome-card"
-              initial={TUTORIAL_CARD_INITIAL}
-              animate={TUTORIAL_CARD_ANIMATE}
-              exit={TUTORIAL_CARD_EXIT}
-              transition={TUTORIAL_CARD_TRANSITION}
-            >
-              <span className="tutorial-welcome-icon" aria-hidden="true">
-                <RostokTreeIcon size={56} />
-              </span>
-              <h3 className="tutorial-welcome-title">Ухаживайте за деревом</h3>
-              <div className="tutorial-welcome-steps">
-                <div className="tutorial-welcome-step">
-                  <span className="tutorial-welcome-step-icon" aria-hidden="true">
-                    <TreePine size={20} strokeWidth={2.25} color={TUTORIAL_PLAN_ICON_COLORS.plant} />
-                  </span>
-                  <p className="tutorial-welcome-desc">
-                    Посадите росток — пусть дерево появится на поле и пустит корни.
-                  </p>
-                </div>
-                <div className="tutorial-welcome-step">
-                  <span className="tutorial-welcome-step-icon tutorial-welcome-flask-icon" aria-hidden="true">
-                    <svg width="20" height="20" viewBox="-4 0 88 76" fill="none">
-                      <defs>
-                        <clipPath id="tutorial-welcome-flask-clip">
-                          <rect x="0" y="0" width="80" height="72" />
-                        </clipPath>
-                        <clipPath id="tutorial-welcome-flask-body">
-                          <path d="M6 5 C2 5 2 22 8 42 C14 58 28 66 33 70 C28 74 14 82 8 98 C2 118 2 135 6 135 L74 135 C78 135 78 118 72 98 C66 82 52 74 47 70 C52 66 66 58 72 42 C78 22 78 5 74 5 Z" />
-                        </clipPath>
-                      </defs>
-                      <g clipPath="url(#tutorial-welcome-flask-clip)">
-                        <path
-                          d="M6 5 C2 5 2 22 8 42 C14 58 28 66 33 70 C28 74 14 82 8 98 C2 118 2 135 6 135 L74 135 C78 135 78 118 72 98 C66 82 52 74 47 70 C52 66 66 58 72 42 C78 22 78 5 74 5 Z"
-                          fill="#fff8ec"
-                        />
-                        <g clipPath="url(#tutorial-welcome-flask-body)">
-                          <rect
-                            x="0"
-                            y="38"
-                            width="80"
-                            height="40"
-                            fill="rgba(180, 83, 58, 0.42)"
-                          />
-                        </g>
-                        <path
-                          d="M6 5 C2 5 2 22 8 42 C14 58 28 66 33 70 C28 74 14 82 8 98 C2 118 2 135 6 135 L74 135 C78 135 78 118 72 98 C66 82 52 74 47 70 C52 66 66 58 72 42 C78 22 78 5 74 5 Z"
-                          fill="none"
-                          stroke={TUTORIAL_PLAN_ICON_COLORS.energyBase}
-                          strokeWidth="3.2"
-                          strokeLinejoin="round"
-                        />
-                      </g>
-                      <path
-                        d="M40 16 L35 32 H42 L37 50 L49 28 H42 Z"
-                        fill="none"
-                        stroke={TUTORIAL_PLAN_ICON_COLORS.energyBase}
-                        strokeWidth="2.6"
-                        strokeLinejoin="round"
-                        strokeLinecap="round"
-                      />
-                    </svg>
-                  </span>
-                  <p className="tutorial-welcome-desc">
-                    {"Красная колба — базовое время: энергия копится и\u00A0без\u00A0капитала."}
-                  </p>
-                </div>
-                <div className="tutorial-welcome-step">
-                  <span className="tutorial-welcome-step-icon tutorial-welcome-vault-icon" aria-hidden="true">
-                    <svg width="20" height="20" viewBox="6 10 44 40" fill="none">
-                      <rect x="8" y="12" width="40" height="34" rx="6" fill="rgba(255,248,236,0.92)" stroke={TUTORIAL_PLAN_ICON_COLORS.vault} strokeWidth="1.6" />
-                      <rect x="12" y="16" width="32" height="26" rx="4" fill="rgba(201,146,10,0.42)" stroke={TUTORIAL_PLAN_ICON_COLORS.vault} strokeWidth="1.1" />
-                      <circle cx="28" cy="29" r="7.5" fill="rgba(255,248,236,0.92)" stroke={TUTORIAL_PLAN_ICON_COLORS.vault} strokeWidth="1.4" />
-                      <circle cx="28" cy="29" r="2.2" fill={TUTORIAL_PLAN_ICON_COLORS.vault} />
-                    </svg>
-                  </span>
-                  <p className="tutorial-welcome-desc">
-                    {"Перенесите капитал из\u00A0сейфа в\u00A0сундук дерева — так энергия формируется быстрее."}
-                  </p>
-                </div>
-                <div className="tutorial-welcome-step">
-                  <span className="tutorial-welcome-step-icon" aria-hidden="true">
-                    <Clock size={20} strokeWidth={2.25} color={TUTORIAL_PLAN_ICON_COLORS.wait} />
-                  </span>
-                  <p className="tutorial-welcome-desc">
-                    {"Дождитесь, пока в\u00A0корнях созреет энергия."}
-                  </p>
-                </div>
-                <div className="tutorial-welcome-step">
-                  <span className="tutorial-welcome-step-icon" aria-hidden="true">
-                    <Zap size={20} strokeWidth={2.25} color={TUTORIAL_PLAN_ICON_COLORS.energy} />
-                  </span>
-                  <p className="tutorial-welcome-desc">
-                    {"Соберите энергию из\u00A0корней, когда они будут готовы."}
-                  </p>
-                </div>
-                <div className="tutorial-welcome-step">
-                  <span className="tutorial-welcome-step-icon tutorial-welcome-step-icon--trio" aria-hidden="true">
-                    <Droplets size={14} strokeWidth={2.25} color={V3_ACTIVITY_ACCENT_COLORS.water} />
-                    <Sun size={14} strokeWidth={2.25} color={V3_ACTIVITY_ACCENT_COLORS.sun} />
-                    <FertilizerIcon size={14} filled={false} color={V3_ACTIVITY_ACCENT_COLORS.fertilizer} />
-                  </span>
-                  <p className="tutorial-welcome-desc">
-                    Пройдите активности — полив, свет и удобрение.
-                  </p>
-                </div>
-                <div className="tutorial-welcome-step">
-                  <span className="tutorial-welcome-step-icon" aria-hidden="true">
-                    <Shovel size={20} strokeWidth={2.25} color={TUTORIAL_PLAN_ICON_COLORS.care} />
-                  </span>
-                  <p className="tutorial-welcome-desc">
-                    Завершите уход за деревом и закрепите результат.
-                  </p>
-                </div>
-                <div className="tutorial-welcome-step">
-                  <span className="tutorial-welcome-step-icon" aria-hidden="true">
-                    <Gift size={20} strokeWidth={2.25} color={TUTORIAL_PLAN_ICON_COLORS.reward} />
-                  </span>
-                  <p className="tutorial-welcome-desc">
-                    Заберите награды — урожай и доход с вашего капитала.
-                  </p>
-                </div>
-              </div>
-              <button
-                className="tutorial-welcome-btn"
-                onClick={() => {
-                  // Fresh plant/capital beat — never resume a previous life's 12:00 wait.
-                  dropStaleTutorialWaitClock();
-                  setTutorialTimerKind(null);
-                  setTutorialFillDeadlineMs(null);
-                  setTutorialStep(tutorialStepAfterWelcome(useV3));
-                }}
-              >
-                Начать обучение
-              </button>
-            </motion.div>
-          </motion.div>
-        )}
-        </AnimatePresence>
+            <img
+              className="tutorial-farmer"
+              src={tutorialFarmerUrl}
+              alt=""
+              draggable={false}
+              data-tutorial-farmer="true"
+            />
+          </div>
+        ) : null}
 
         {/* Tutorial step overlay — shown between minigames / root steps */}
-        {!tutorialDone && (() => {
-          // After plant: let the tree + roots play before the next card.
+        {(!tutorialDone || tutorialLeave) && (() => {
+          // Hide the card only while the sprout rise is playing, not on every reload.
           const hideForPlantReveal =
-            tutorialStep === "plant-sprout" && sproutPlanted;
-          const v3Recommended =
-            useV3 && tutorialStep === "v3-activities-intro"
-              ? tutorialRecommendedV3Activity(
-                  getV3CareActivitiesCompleted(game.v3Roots),
-                )
+            tutorialStep === "plant-sprout" && sproutPlanted &&
+            plantRevealHoldRef.current;
+          const v3Cfg =
+            tutorialStep === "plant-sprout"
+              ? v3TutorialOverlayConfig(tutorialStep, {
+                  farmerSpeechIndex,
+                })
               : null;
-          const v3Cfg = useV3
-            ? v3TutorialOverlayConfig(tutorialStep, {
-                recommendedActivity: v3Recommended,
-                capitalTransferPhase:
-                  tutorialStep === "capital-transfer"
-                    ? capitalTransferPhase
-                    : undefined,
-                tutorialFastFillArmed:
-                  tutorialFastFill || tutorialFastFillUsed,
-              })
-            : null;
-          const legacyCfg =
-            !useV3 &&
-            (tutorialStep === "intro" ||
-              tutorialStep === "sun-intro" ||
-              tutorialStep === "fertilizer-intro")
-              ? tutorialStep === "intro"
-                ? {
-                    icon: "water" as const,
-                    text: "Нужно ухаживать\nза деревом",
-                    hint: "Нажмите на кнопку 💧",
-                    accent: V3_ACTIVITY_ACCENT_COLORS.water,
-                  }
-                : tutorialStep === "sun-intro"
-                ? {
-                    icon: "sun" as const,
-                    text: "Теперь добавьте\nсолнечного света!",
-                    hint: "Нажмите на кнопку ☀️",
-                    accent: V3_ACTIVITY_ACCENT_COLORS.sun,
-                  }
-                : {
-                    icon: "fertilizer" as const,
-                    text: "Собирай гранулы\nв ряд!",
-                    hint: "Нажмите на кнопку удобрения",
-                    accent: V3_ACTIVITY_ACCENT_COLORS.fertilizer,
-                  }
+          if (tutorialSpeechCovered) return null;
+          const tourCfg =
+            warehouseTourPhase === "ready" && !tutorialSpeechCovered
+              ? V3_TUTORIAL_WAREHOUSE_TOUR[warehouseTourIndex] ?? null
               : null;
-          const cfg = hideForPlantReveal ? null : (v3Cfg ?? legacyCfg);
-          const overlayKey = cfg
-            ? v3TutorialOverlayPresenceKey(
-                tutorialStep,
-                cfg,
-                tutorialStep === "capital-transfer"
-                  ? capitalTransferPhase
-                  : "",
-              )
-            : "none";
+          const redistributeCfg =
+            warehouseTourPhase === "redistribute" && !tutorialSpeechCovered
+              ? V3_TUTORIAL_VAULT_REDISTRIBUTE[redistributeSpeechIndex] ?? null
+              : null;
+          const yardCfg =
+            dvorishcheSpeechIndex >= 0 &&
+            dvorishcheSpeechIndex < V3_TUTORIAL_DVORISHCHE.length &&
+            tutorialTreeBuilt &&
+            warehouseTourPhase === "done" &&
+            !tutorialSpeechCovered
+              ? V3_TUTORIAL_DVORISHCHE[dvorishcheSpeechIndex] ?? null
+              : null;
+          const factoryCfg =
+            dvorishcheSpeechIndex < 0 &&
+            factorySpeechIndex >= 0 &&
+            factorySpeechIndex < V3_TUTORIAL_FACTORY.length &&
+            !stage9SpeechClosed &&
+            tutorialTreeBuilt &&
+            warehouseTourPhase === "done" &&
+            !tutorialSpeechCovered
+              ? V3_TUTORIAL_FACTORY[factorySpeechIndex] ?? null
+              : null;
+          const appleCfg =
+            factoryCfg == null &&
+            factorySpeechIndex < 0 &&
+            tutorialTreeBuilt &&
+            warehouseTourPhase === "done" &&
+            !tutorialSpeechCovered
+              ? V3_TUTORIAL_APPLE_TREE[appleSpeechIndex] ?? null
+              : null;
+          const cfg = tourCfg
+            ? tourCfg
+            : redistributeCfg
+              ? redistributeCfg
+              : yardCfg
+                ? yardCfg
+                : factoryCfg
+                ? factoryCfg
+                : appleCfg
+                ? appleCfg
+                : hideForPlantReveal ||
+                tutorialSpeechCovered ||
+                warehouseTourPhase !== "idle"
+                ? null
+                : v3Cfg;
+          const navSnap = tutorialNavSnap();
+          const navSpeech = tutorialSpeechNumber(navSnap);
+          const navForwardLocked = tutorialForwardLocked(
+            navSnap,
+            autoSkipSpeechRef.current === navSpeech,
+          );
+          const yardForwardLocked =
+            dvorishcheSpeechIndex === 0
+              ? !dvorishcheBuildStep ||
+                tutorialBuild?.id === "dvorishche" ||
+                showApples ||
+                showFactoryJuiceToken ||
+                (game.pendingBaseReward ?? 0) > 0 ||
+                (game.pendingBonusReward ?? 0) > 0
+              : dvorishcheSpeechIndex === V3_TUTORIAL_YARD_ACTION_INDEX ||
+                (dvorishcheSpeechIndex === V3_TUTORIAL_FARM_COMPLETE_INDEX &&
+                  (isMetelkaPendingClaimable(game.metelkaPendingReward) ||
+                    metelkaClaimBusy));
+          const factoryForwardLocked =
+            dvorishcheSpeechIndex < 0 &&
+            factorySpeechIndex > 0 &&
+            factorySpeechIndex >= V3_TUTORIAL_FACTORY.length - 1;
+          const overlayKey = cfg ? "plant-sprout-farmer" : "none";
           return (
             <AnimatePresence mode="wait">
             {cfg ? (
             <motion.div
               key={overlayKey}
-              className="tutorial-intro-overlay"
+              className={`tutorial-intro-overlay${
+                tutorialStep === "plant-sprout"
+                  ? " tutorial-intro-overlay--beside-farmer"
+                  : ""
+              }${
+                tutorialLeave
+                  ? " tutorial-intro-overlay--leave"
+                  : tutorialActivityCover
+                    ? " tutorial-intro-overlay--held"
+                    : ""
+              }`}
               initial={TUTORIAL_OVERLAY_INITIAL}
-              animate={TUTORIAL_OVERLAY_ANIMATE}
+              animate={tutorialLeave ? { opacity: 0 } : TUTORIAL_OVERLAY_ANIMATE}
               exit={TUTORIAL_OVERLAY_EXIT}
-              transition={TUTORIAL_OVERLAY_TRANSITION}
+              transition={
+                tutorialLeave
+                  ? { duration: TUTORIAL_FAREWELL_MS / 1000, ease: "easeInOut" }
+                  : TUTORIAL_OVERLAY_TRANSITION
+              }
             >
+              <div className="tutorial-intro-speech">
               <motion.div
                 className="tutorial-intro-card"
                 style={{ ["--tutorial-accent" as string]: cfg.accent }}
@@ -7491,134 +10187,329 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
                     <Droplets size={48} strokeWidth={2.25} color={cfg.accent} />
                   )}
                 </span>
-                <p className="tutorial-intro-text">{cfg.text}</p>
-                {cfg.hint ? (
-                  <span className="tutorial-intro-hint">{cfg.hint}</span>
+                {tutorialStep === "plant-sprout" ? (
+                  <div className="tutorial-farmer-cloud-sizer" aria-hidden="true">
+                    <p className="tutorial-intro-text">{V3_TUTORIAL_FARMER_SPEECH[1].text}</p>
+                  </div>
                 ) : null}
-                {tutorialStep === "capital-transfer" &&
-                capitalTransferPhase === "energy-explain" ? (
-                  <button
-                    type="button"
-                    className="tutorial-intro-next"
-                    data-testid="tutorial-energy-explain-next"
-                    aria-label="Дальше"
-                    onClick={() => setCapitalTransferPhase("drag-vault")}
-                  >
-                    <ChevronDown size={28} strokeWidth={2.2} aria-hidden="true" />
-                  </button>
+                {tutorialStep === "plant-sprout" ? (
+                  <div className="tutorial-farmer-cloud-face">
+                    <p className="tutorial-intro-text">{cfg.text}</p>
+                    {cfg.hint ? (
+                      <span className="tutorial-intro-hint">{cfg.hint}</span>
+                    ) : null}
+                  </div>
+                ) : (
+                  <>
+                    <p className="tutorial-intro-text">{cfg.text}</p>
+                    {cfg.hint ? (
+                      <span className="tutorial-intro-hint">{cfg.hint}</span>
+                    ) : null}
+                  </>
+                )}
+                {tutorialStep === "plant-sprout" ? (
+                  <div className="tutorial-farmer-nav">
+                    <button
+                      type="button"
+                      className="tutorial-farmer-next tutorial-farmer-prev"
+                      aria-label="Предыдущее сообщение"
+                      disabled={
+                        !tutorialBackAllowed(navSnap) ||
+                        dvorishcheSpeechIndex === 0 ||
+                        dvorishcheSpeechIndex === V3_TUTORIAL_FARM_COMPLETE_INDEX ||
+                        factorySpeechIndex === 0 ||
+                        tutorialGearBrief ||
+                        tutorialGearReward ||
+                        (warehouseTourPhase !== "ready" &&
+                          warehouseTourPhase !== "redistribute" &&
+                          warehouseTourPhase !== "done" &&
+                          (farmerSpeechIndex <= 0 || vaultPlaced))
+                      }
+                      onClick={() => {
+                        if (!tutorialBackAllowed(navSnap)) return;
+                        setNavHoldSpeech(navSpeech - 1);
+                        if (
+                          dvorishcheSpeechIndex === V3_TUTORIAL_FARM_COMPLETE_INDEX
+                        ) {
+                          return;
+                        }
+                        if (dvorishcheSpeechIndex > 0) {
+                          setDvorishcheSpeechIndex((index) => index - 1);
+                          return;
+                        }
+                        if (dvorishcheSpeechIndex === 0) return;
+                        if (
+                          factorySpeechIndex > 0 &&
+                          factorySpeechIndex < V3_TUTORIAL_FACTORY.length
+                        ) {
+                          setStage9SpeechClosed(false);
+                          setFactorySpeechIndex((index) => index - 1);
+                          return;
+                        }
+                        if (factorySpeechIndex === 0) return;
+                        if (warehouseTourPhase === "done" && tutorialTreeBuilt) {
+                          if (appleSpeechIndex > 0) {
+                            setAppleSpeechIndex((index) => index - 1);
+                            return;
+                          }
+                          setWarehouseTourPhase("redistribute");
+                          setRedistributeSpeechIndex(V3_TUTORIAL_GEAR_REWARD_INDEX);
+                          return;
+                        }
+                        if (warehouseTourPhase === "redistribute") {
+                          if (redistributeSpeechIndex > 0) {
+                            setRedistributeSpeechIndex((index) => index - 1);
+                            return;
+                          }
+                          setWarehouseTourPhase("ready");
+                          setWarehouseTourIndex(
+                            V3_TUTORIAL_WAREHOUSE_TOUR.length - 1,
+                          );
+                          enterFieldMode("warehouse");
+                          return;
+                        }
+                        if (warehouseTourPhase === "ready") {
+                          if (warehouseTourIndex > 0) {
+                            setWarehouseTourIndex((index) => index - 1);
+                            return;
+                          }
+                          setWarehouseTourPhase("idle");
+                          setWarehouseTourIndex(0);
+                          return;
+                        }
+                        if (vaultPlaced) return;
+                        setFarmerSpeechIndex((index) => Math.max(index - 1, 0));
+                      }}
+                    />
+                    <button
+                      type="button"
+                      className={`tutorial-farmer-next${
+                        yardForwardLocked ||
+                        factoryForwardLocked ||
+                        (factorySpeechIndex === 1 && !stage9FactoryFunded) ||
+                        (factorySpeechIndex === 0 &&
+                          (!factoryBuildStep || tutorialBuild?.id === "factory")) ||
+                        (showApples &&
+                          warehouseTourPhase === "done" &&
+                          tutorialTreeBuilt &&
+                          appleSpeechIndex === 2 &&
+                          !factoryBuildStep) ||
+                        (warehouseTourPhase === "redistribute" &&
+                          redistributeSpeechIndex ===
+                            V3_TUTORIAL_GEAR_REWARD_INDEX &&
+                          (!sproutPlanted || tutorialBuild?.id === "tree")) ||
+                        (warehouseTourPhase === "done" &&
+                          tutorialTreeBuilt &&
+                          appleSpeechIndex <= 0 &&
+                          !(stage8TransferArmed && stage8CapitalMoved)) ||
+                        (warehouseTourPhase === "done" &&
+                          tutorialTreeBuilt &&
+                          appleSpeechIndex === 1 &&
+                          !stage8TreeOpened)
+                          ? " tutorial-farmer-next--wait"
+                          : ""
+                      }`}
+                      aria-label="Следующее сообщение"
+                      disabled={
+                        navForwardLocked ||
+                        yardForwardLocked ||
+                        factoryForwardLocked ||
+                        (factorySpeechIndex === 1 && !stage9FactoryFunded) ||
+                        (factorySpeechIndex === 0 &&
+                          (!factoryBuildStep || tutorialBuild?.id === "factory")) ||
+                        (showApples &&
+                          warehouseTourPhase === "done" &&
+                          tutorialTreeBuilt &&
+                          appleSpeechIndex === 2 &&
+                          !factoryBuildStep) ||
+                        (warehouseTourPhase === "redistribute" &&
+                          redistributeSpeechIndex ===
+                            V3_TUTORIAL_GEAR_REWARD_INDEX &&
+                          (!sproutPlanted || tutorialBuild?.id === "tree")) ||
+                        (warehouseTourPhase === "done" &&
+                          tutorialTreeBuilt &&
+                          appleSpeechIndex <= 0 &&
+                          !(stage8TransferArmed && stage8CapitalMoved)) ||
+                        (warehouseTourPhase === "done" &&
+                          tutorialTreeBuilt &&
+                          appleSpeechIndex === 1 &&
+                          !stage8TreeOpened) ||
+                        (warehouseTourPhase === "done" &&
+                          tutorialTreeBuilt &&
+                          factorySpeechIndex < 0 &&
+                          appleSpeechIndex >= V3_TUTORIAL_APPLE_TREE.length - 1) ||
+                        (warehouseTourPhase === "redistribute" &&
+                          redistributeSpeechIndex <= 0 &&
+                          !stage7CapitalMoved) ||
+                        (warehouseTourPhase !== "ready" &&
+                          warehouseTourPhase !== "redistribute" &&
+                          ((farmerSpeechIndex === 2 &&
+                            (!vaultPlaced || tutorialBuild?.id === "vault")) ||
+                            (farmerSpeechIndex === 3 && !stage4VaultClosed) ||
+                            (farmerSpeechIndex >=
+                              V3_TUTORIAL_FARMER_SPEECH.length - 1 &&
+                              (!warehousePlaced ||
+                                tutorialBuild?.id === "warehouse"))))
+                      }
+                      onClick={() => {
+                        if (navForwardLocked) return;
+                        setNavHoldSpeech(null);
+                        const manual = tutorialManualForward(
+                          navSnap,
+                          autoSkipSpeechRef.current === navSpeech,
+                        );
+                        if (manual && manual.kind !== "start-gears" && manual.kind !== "finish") {
+                          const next = tutorialSnapshotAfter(navSnap, manual);
+                          autoSkipSpeechRef.current = tutorialActionReady(next)
+                            ? tutorialSpeechNumber(next)
+                            : null;
+                        } else {
+                          autoSkipSpeechRef.current = null;
+                        }
+                        if (dvorishcheSpeechIndex >= 0) {
+                          if (yardForwardLocked) return;
+                          if (dvorishcheSpeechIndex === 0) {
+                            if (!dvorishcheBuildStep) return;
+                            if (tutorialBuild?.id === "dvorishche") return;
+                            setDvorishcheSpeechIndex(1);
+                            return;
+                          }
+                          if (
+                            dvorishcheSpeechIndex ===
+                            V3_TUTORIAL_FARM_COMPLETE_INDEX
+                          ) {
+                            void finishV3FarmTutorial();
+                            return;
+                          }
+                          setDvorishcheSpeechIndex((index) =>
+                            Math.min(index + 1, V3_TUTORIAL_DVORISHCHE.length - 1),
+                          );
+                          return;
+                        }
+                        if (factoryForwardLocked) return;
+                        if (
+                          factorySpeechIndex >= 0 &&
+                          warehouseTourPhase === "done" &&
+                          tutorialTreeBuilt
+                        ) {
+                          if (factorySpeechIndex === 0) {
+                            if (!factoryBuildStep) return;
+                            if (tutorialBuild?.id === "factory") return;
+                            setStage9SpeechClosed(false);
+                            setFactorySpeechIndex(1);
+                            return;
+                          }
+                          if (factorySpeechIndex === 1) {
+                            if (!stage9FactoryFunded) return;
+                            setStage9SpeechClosed(false);
+                            setFactorySpeechIndex(2);
+                            return;
+                          }
+                          return;
+                        }
+                        if (warehouseTourPhase === "done" && tutorialTreeBuilt) {
+                          if (appleSpeechIndex <= 0) {
+                            if (!(stage8TransferArmed && stage8CapitalMoved)) return;
+                            setAppleSpeechIndex(1);
+                            return;
+                          }
+                          if (appleSpeechIndex === 1 && !stage8TreeOpened) return;
+                          if (appleSpeechIndex < V3_TUTORIAL_APPLE_TREE.length - 1) {
+                            setAppleSpeechIndex((index) => index + 1);
+                          }
+                          return;
+                        }
+                        if (warehouseTourPhase === "redistribute") {
+                          if (redistributeSpeechIndex <= 0) {
+                            if (!stage7CapitalMoved) return;
+                            setRedistributeSpeechIndex(1);
+                            return;
+                          }
+                          if (redistributeSpeechIndex === 1) {
+                            setRedistributeSpeechIndex(
+                              V3_TUTORIAL_ROCKET_SPEECH_INDEX,
+                            );
+                            return;
+                          }
+                          if (
+                            redistributeSpeechIndex ===
+                            V3_TUTORIAL_ROCKET_SPEECH_INDEX
+                          ) {
+                            return;
+                          }
+                          if (
+                            redistributeSpeechIndex ===
+                            V3_TUTORIAL_GEAR_BRIEF_INDEX
+                          ) {
+                            void handleStartV3CareActivity("fertilizer");
+                            return;
+                          }
+                          if (
+                            tutorialBuild?.id === "tree" &&
+                            redistributeSpeechIndex === V3_TUTORIAL_GEAR_REWARD_INDEX
+                          ) {
+                            return;
+                          }
+                          if (
+                            redistributeSpeechIndex ===
+                            V3_TUTORIAL_GEAR_REWARD_INDEX
+                          ) {
+                            if (!sproutPlanted) return;
+                            setWarehouseTourPhase("done");
+                            return;
+                          }
+                          return;
+                        }
+                        if (warehouseTourPhase === "ready") {
+                          if (warehouseTourIndex >= V3_TUTORIAL_WAREHOUSE_TOUR.length - 1) {
+                            setWarehouseTourPhase("redistribute");
+                            setRedistributeSpeechIndex(0);
+                            setSuppressCareSky(true);
+                            setWarehouseStockOpen(false);
+                            clearWarehouseCapacityGain();
+                            setFieldMode("care");
+                            setSkyHudClosed(true);
+                            return;
+                          }
+                          setWarehouseTourIndex((index) => index + 1);
+                          return;
+                        }
+                        if (
+                          farmerSpeechIndex === 2 &&
+                          (!vaultPlaced || tutorialBuild?.id === "vault")
+                        ) {
+                          return;
+                        }
+                        if (farmerSpeechIndex === 3 && !stage4VaultClosed) return;
+                        if (
+                          farmerSpeechIndex >= V3_TUTORIAL_FARMER_SPEECH.length - 1 &&
+                          (!warehousePlaced || tutorialBuild?.id === "warehouse")
+                        ) {
+                          return;
+                        }
+                        if (
+                          farmerSpeechIndex >= V3_TUTORIAL_FARMER_SPEECH.length - 1 &&
+                          warehouseTourPhase === "idle" &&
+                          warehousePlaced
+                        ) {
+                          setWarehouseTourPhase("ready");
+                          setWarehouseTourIndex(0);
+                          return;
+                        }
+                        setFarmerSpeechIndex((index) =>
+                          Math.min(index + 1, V3_TUTORIAL_FARMER_SPEECH.length - 1),
+                        );
+                      }}
+                    />
+                  </div>
                 ) : null}
               </motion.div>
+              </div>
             </motion.div>
             ) : null}
             </AnimatePresence>
           );
         })()}
-
-        {/* Tutorial "complete" card — fades out when care button is pressed */}
-        <AnimatePresence>
-          {!tutorialDone && showTutorialCompletionCard && (
-            <motion.div
-              className="tutorial-intro-overlay"
-              key="tutorial-complete-card"
-              initial={TUTORIAL_OVERLAY_INITIAL}
-              animate={TUTORIAL_OVERLAY_ANIMATE}
-              exit={TUTORIAL_OVERLAY_EXIT}
-              transition={TUTORIAL_OVERLAY_TRANSITION}
-            >
-              <motion.div
-                className="tutorial-intro-card"
-                initial={TUTORIAL_CARD_INITIAL}
-                animate={TUTORIAL_CARD_ANIMATE}
-                exit={TUTORIAL_CARD_EXIT}
-                transition={TUTORIAL_CARD_TRANSITION}
-                style={{
-                  ["--tutorial-accent" as string]: V3_TUTORIAL_CARE_OVERLAY.accent,
-                }}
-                data-tutorial-accent={V3_TUTORIAL_CARE_OVERLAY.accent}
-              >
-                <span className="tutorial-intro-tree" aria-hidden="true">
-                  <Shovel
-                    size={48}
-                    strokeWidth={2.25}
-                    color={V3_TUTORIAL_CARE_OVERLAY.accent}
-                  />
-                </span>
-                <p className="tutorial-intro-text">{V3_TUTORIAL_CARE_OVERLAY.text}</p>
-                <span className="tutorial-intro-hint">
-                  {V3_TUTORIAL_CARE_OVERLAY.hint}
-                </span>
-              </motion.div>
-            </motion.div>
-          )}
-        </AnimatePresence>
-
-        {/* Tutorial: collect reward — same layout as water/sun/fertilizer intros */}
-        <AnimatePresence>
-          {!tutorialDone && tutorialShowAppleBadge && showApples && (
-            <motion.div
-              className="tutorial-intro-overlay"
-              key="tutorial-collect-hint"
-              data-tutorial-collect-hint="true"
-              initial={TUTORIAL_OVERLAY_INITIAL}
-              animate={TUTORIAL_OVERLAY_ANIMATE}
-              exit={TUTORIAL_OVERLAY_EXIT}
-              transition={TUTORIAL_OVERLAY_TRANSITION}
-            >
-              <motion.div
-                className="tutorial-intro-card"
-                style={{
-                  ["--tutorial-accent" as string]: V3_TUTORIAL_REWARD_OVERLAY.accent,
-                }}
-                data-tutorial-accent={V3_TUTORIAL_REWARD_OVERLAY.accent}
-                initial={TUTORIAL_CARD_INITIAL}
-                animate={TUTORIAL_CARD_ANIMATE}
-                exit={TUTORIAL_CARD_EXIT}
-                transition={TUTORIAL_CARD_TRANSITION}
-              >
-                <span className="tutorial-intro-tree" aria-hidden="true">
-                  <Gift
-                    size={48}
-                    strokeWidth={2.25}
-                    color={V3_TUTORIAL_REWARD_OVERLAY.accent}
-                  />
-                </span>
-                <p className="tutorial-intro-text">{V3_TUTORIAL_REWARD_OVERLAY.text}</p>
-                <span className="tutorial-intro-hint">
-                  {V3_TUTORIAL_REWARD_OVERLAY.hint}
-                </span>
-              </motion.div>
-            </motion.div>
-          )}
-        </AnimatePresence>
-
-        {/* Tutorial completion congratulations window */}
-        <AnimatePresence>
-          {showTutorialComplete && (
-            <motion.div
-              className="tutorial-complete-overlay"
-              initial={TUTORIAL_OVERLAY_INITIAL}
-              animate={TUTORIAL_OVERLAY_ANIMATE}
-              exit={TUTORIAL_OVERLAY_EXIT}
-              transition={TUTORIAL_OVERLAY_TRANSITION}
-            >
-              <motion.div
-                className="tutorial-complete-card"
-                initial={{ opacity: 0, scale: 0.82, y: 24 }}
-                animate={{ opacity: 1, scale: 1, y: 0 }}
-                exit={{ opacity: 0, scale: 0.88, y: 16 }}
-                transition={{ type: "spring", stiffness: 300, damping: 26, delay: 0.05 }}
-              >
-                <button className="tutorial-complete-close" onClick={handleTutorialDismiss}>✕</button>
-                <span className="tutorial-complete-icon" aria-hidden="true">
-                  <RostokTreeIcon size={56} />
-                </span>
-                <h3 className="tutorial-complete-title">Обучение пройдено!</h3>
-                <p className="tutorial-complete-desc">Ухаживайте за деревом каждый день — оно будет расти, а ваш вклад приносить доход.</p>
-                <button className="tutorial-welcome-btn" onClick={handleTutorialDismiss}>Начать играть</button>
-              </motion.div>
-            </motion.div>
-          )}
-        </AnimatePresence>
 
         {floaters.map(fl => (
           <div
@@ -7638,267 +10529,8 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
             />
           )}
         </AnimatePresence>
-
-        <div
-          className={`game-tree-wrap${showGrowthAnim ? " tree-growing" : ""}${
-            !sproutPlanted ? " game-tree-wrap--no-sprout" : ""
-          }`}
-          data-tree-stage={currentStage}
-          data-sprout-planted={sproutPlanted ? "true" : "false"}
-          {...fieldIsoHostAttrs("tree")}
-        >
-          <IsoAnchorMarker objectId="tree" />
-          {!sproutPlanted && !tutorialDone && tutorialStep === "plant-sprout" ? (
-            <button
-              type="button"
-              className="tutorial-plant-pad"
-              data-tutorial-plant-pad="true"
-              aria-label="Посадите росток"
-              disabled={plantSproutBusy}
-              onClick={(e) => {
-                e.preventDefault();
-                e.stopPropagation();
-                void handlePlantSprout();
-              }}
-            >
-              <span className="tutorial-plant-pad-oval" aria-hidden="true" />
-            </button>
-          ) : null}
-          {sproutPlanted ? (
-          <motion.div
-            className="tree-sprout-rise"
-            data-sprout-rising={sproutRising ? "true" : "false"}
-            initial={sproutRising ? SPROUT_PLANT_RISE_HIDDEN : false}
-            animate={sproutPlantRiseAnimate(sproutRising)}
-            transition={
-              sproutRising ? SPROUT_PLANT_RISE_TRANSITION : { duration: 0 }
-            }
-            onAnimationComplete={() => setSproutRising(false)}
-            style={{ display: "inline-block" }}
-          >
-          <motion.div animate={treeControls} style={{ display: "inline-block" }}>
-            <button
-              type="button"
-              className={`tree-wrapper${tutorialDone ? " tree-wrapper--hit" : " tree-wrapper--tutorial-locked"}`}
-              data-tree-hud-hit={tutorialDone ? "true" : "false"}
-              data-tree-tutorial-locked={tutorialDone ? undefined : "true"}
-              aria-label="Ряд активности"
-              aria-disabled={tutorialDone ? undefined : true}
-              onClick={() => {
-                if (!tutorialDone) return;
-                if (showApples || metelkaCoinVisible) return;
-                if (excessCleaning) return;
-                enterFieldMode("care");
-              }}
-            >
-              {/* Sync crossfade in a fixed box — no mode=wait empty trunk. */}
-              <div className="tree-stage-swap" data-tree-stage-swap="true">
-                <AnimatePresence initial={false}>
-                  <motion.div
-                    key={currentStage}
-                    className="tree-stage-layer"
-                    initial={{ scale: 0.94, opacity: 0 }}
-                    animate={{ scale: 1, opacity: 1 }}
-                    exit={{ scale: 1.04, opacity: 0 }}
-                    transition={{
-                      duration: TREE_STAGE_CROSSFADE_S,
-                      ease: "easeInOut",
-                    }}
-                  >
-                    <AppleTreeStage1Art />
-                  </motion.div>
-                </AnimatePresence>
-              </div>
-              {tutorialDone ? (
-                <FieldObjectCapital amount={farmCapital.tree} />
-              ) : null}
-            </button>
-          </motion.div>
-          </motion.div>
-          ) : null}
-          {/* 8G: exclusive roots — v3 mounts beside underground (above); fallback → RootEnergyLayer only. */}
-          {!useV3RootsUi &&
-            ENABLE_ECONOMY_V2_ROOT_COLLECTION && (
-              <MotionConfig reducedMotion="never">
-              <motion.div
-                className="v2-root-layer-wipe"
-                data-v2-roots-masked={
-                  undergroundRootsMasked ? "true" : "false"
-                }
-                initial={false}
-                animate={undergroundRootsWipeAnimate(undergroundRootsMasked)}
-                transition={UNDERGROUND_ROOTS_WIPE_TRANSITION}
-                style={{
-                  pointerEvents: undergroundRootsMasked ? "none" : undefined,
-                }}
-              >
-                <RootEnergyLayer
-                  roots={game.v2Roots}
-                  energySeconds={Number(game.v2EnergySeconds) || 0}
-                  capital={balances.balance}
-                  tutorialDone={tutorialDone}
-                  hideEnergyTimer={excessCleaning}
-                  onRootsChange={(roots, energySeconds) => {
-                    commitState({
-                      ...stateRef.current,
-                      game: {
-                        ...stateRef.current.game,
-                        v2Roots: roots,
-                        v2EnergySeconds: energySeconds,
-                      },
-                    });
-                  }}
-                  onRefreshState={recoverCareFromServer}
-                  onError={(msg) => setCareSyncError(msg)}
-                />
-              </motion.div>
-              </MotionConfig>
-            )}
-          {activeAnim === "sun" && (
-            <div className="tree-anim-layer">
-              <div className="light-glow" />
-              <div className="light-rays" />
-            </div>
-          )}
-          <AnimatePresence>
-            {showApples && rewardCoinHost !== "warehouse" && (
-              <div
-                className={`tree-apples-overlay tree-apples-overlay-active${rewardCollecting ? " tree-apples-overlay--collecting" : ""}`}
-                style={{ width: STAGE_DIMS[currentStage][0], height: STAGE_DIMS[currentStage][1] }}
-              >
-                <div
-                  className="tree-reward-coin-slot"
-                  data-tree-reward-slot="true"
-                  style={{
-                    left: `${APPLE_POSITIONS[currentStage][3][0]}%`,
-                    top: `${APPLE_POSITIONS[currentStage][3][1]}%`,
-                  }}
-                >
-                <AnimatePresence>
-                  {Array.from({ length: appleCount }, (_, i) => {
-                    if (collectedAppleIndices.includes(i)) return null;
-                    const isCoin =
-                      rewardWaveHasIncomeCoinRef.current &&
-                      i === appleCount - 1;
-                    const redCount = rewardWaveHasIncomeCoinRef.current
-                      ? Math.max(0, appleCount - 1)
-                      : appleCount;
-                    const paired =
-                      redCount > 0 && rewardWaveHasIncomeCoinRef.current;
-                    const baseR = CARE_REWARD_TOKEN_RADIUS;
-                    const r = isCoin ? Math.round(baseR * 1.15) : baseR;
-                    const pos = warehouseRewardTokenOffset({
-                      kind: isCoin ? "coin" : "apple",
-                      paired,
-                      radius: r,
-                      appleIndex: isCoin ? 0 : i,
-                    });
-                    return (
-                      <motion.div
-                        key={i}
-                        role="button"
-                        tabIndex={0}
-                        aria-label={isCoin ? "Собрать монетку дохода" : "Собрать яблоко"}
-                        className={`tree-apple tree-apple-pending${isCoin ? " tree-apple-coin" : ""}`}
-                        whileTap={{ scale: 1.12 }}
-                        onClick={() => handleAppleClick(i)}
-                        onKeyDown={(e) => {
-                          if (e.key === "Enter" || e.key === " ") {
-                            e.preventDefault();
-                            handleAppleClick(i);
-                          }
-                        }}
-                        initial={{ opacity: 0, scale: 0 }}
-                        animate={{ opacity: 1, scale: 1 }}
-                        custom={{
-                          manual: flyingAppleIndices.includes(i),
-                          coin: isCoin,
-                        }}
-                        variants={{
-                          // Apple → basket (left of tree, right of bush); coin → chest.
-                          exit: ({
-                            manual,
-                            coin,
-                          }: {
-                            manual: boolean;
-                            coin: boolean;
-                          }) =>
-                            manual
-                              ? coin
-                                ? {
-                                    opacity: 0,
-                                    scale: 0.2,
-                                    y: 120,
-                                    x: 0,
-                                    transition: { duration: 0.42, ease: "easeIn" },
-                                  }
-                                : {
-                                    opacity: 0,
-                                    scale: 0.25,
-                                    y: 90,
-                                    x: -22,
-                                    transition: { duration: 0.38, ease: "easeIn" },
-                                  }
-                              : { opacity: 0, scale: 0, transition: { duration: 0.22 } },
-                        }}
-                        exit="exit"
-                        transition={{ delay: i * 0.35, duration: 0.5, type: "spring", stiffness: 220, damping: 15 }}
-                        style={{
-                          width: r * 2,
-                          height: r * 2,
-                          left: pos.left,
-                          top: pos.top,
-                          marginLeft: pos.marginLeft,
-                          marginTop: pos.topMargin,
-                        }}
-                      >
-                        <TreeRewardToken kind={isCoin ? "coin" : "apple"} />
-                      </motion.div>
-                    );
-                  })}
-                </AnimatePresence>
-                </div>
-              </div>
-            )}
-          </AnimatePresence>
-
-          {/* Above canopy: +N мм — gap follows STAGE_DIMS per stage. */}
-          {showMmPopup && mmPopupAmount > 0 && (
-            <div
-              className="growth-side-host"
-              data-growth-side-host="true"
-              data-growth-above-stage={currentStage}
-              style={
-                {
-                  ["--growth-above-bottom" as string]: `${growthAboveHostBottomPx(currentStage)}px`,
-                } as CSSProperties
-              }
-            >
-              <AnimatePresence mode="wait" initial={false}>
-                <motion.div
-                  key="growth-mm-accrual"
-                  className="growth-timer-row growth-mm-accrual"
-                  data-tree-growth-mm-popup="true"
-                  initial={{ opacity: 0 }}
-                  animate={{ opacity: 1 }}
-                  exit={{ opacity: 0 }}
-                  transition={{ duration: 0.18 }}
-                >
-                  <span className="growth-timer-leaf" aria-hidden="true">
-                    <TreePine size={13} strokeWidth={2.2} fill="currentColor" />
-                  </span>
-                  <span className="growth-mm-accrual-label growth-timer-time">
-                    +{mmPopupAmount} мм
-                  </span>
-                </motion.div>
-              </AnimatePresence>
-            </div>
-          )}
-        </div>
-
-
         {/* Before sprout is planted: no Care activity trio on the soil band. */}
-        {sproutPlanted ? (
+        {sproutPlanted || viewMode === "vault" ? (
         <SessionActionsPortal
           target={skyActionsSlotEl}
           passthrough={!useV3RootsUi}
@@ -7957,6 +10589,76 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
             <FarmCapitalBoard
               capital={farmCapital}
               busy={farmCapitalBusy}
+              unbuiltSlots={
+                !tutorialDone &&
+                tutorialStep === "plant-sprout" &&
+                farmerSpeechIndex >= 2
+              }
+              builtSlots={
+                warehousePlaced || tutorialTreeBuilt || factoryBuildStep
+                  ? [
+                      ...(warehousePlaced ? (["storage"] as const) : []),
+                      ...(tutorialTreeBuilt ? (["tree"] as const) : []),
+                      ...(factoryBuildStep ? (["juice"] as const) : []),
+                    ]
+                  : undefined
+              }
+              showSliderHint={
+                !tutorialDone &&
+                tutorialStep === "plant-sprout" &&
+                ((warehouseTourPhase === "redistribute" &&
+                  redistributeSpeechIndex === 0 &&
+                  !stage7CapitalMoved) ||
+                  (warehouseTourPhase === "done" &&
+                    tutorialTreeBuilt &&
+                    appleSpeechIndex === 0 &&
+                    !stage8CapitalMoved) ||
+                  (warehouseTourPhase === "done" &&
+                    factoryBuildStep &&
+                    factorySpeechIndex === 1 &&
+                    !stage9FactoryFunded))
+              }
+              treeTransfer={
+                !tutorialDone &&
+                tutorialStep === "plant-sprout" &&
+                warehouseTourPhase === "done" &&
+                tutorialTreeBuilt &&
+                appleSpeechIndex === 0
+              }
+              juiceTransfer={
+                !tutorialDone &&
+                tutorialStep === "plant-sprout" &&
+                factoryBuildStep
+              }
+              initialSelected={
+                !tutorialDone &&
+                tutorialStep === "plant-sprout" &&
+                factoryBuildStep &&
+                factorySpeechIndex === 1
+                  ? "juice"
+                  : !tutorialDone &&
+                      tutorialStep === "plant-sprout" &&
+                      warehouseTourPhase === "done" &&
+                      tutorialTreeBuilt &&
+                      appleSpeechIndex === 0
+                    ? "tree"
+                    : !tutorialDone &&
+                        tutorialStep === "plant-sprout" &&
+                        warehouseTourPhase === "redistribute" &&
+                        redistributeSpeechIndex === 0
+                      ? "storage"
+                      : "safe"
+              }
+              focusObject={tutorialHighlights.vaultCell}
+              highlightClose={tutorialHighlights.vaultClose}
+              onClose={() => {
+                if (!canExitVault(excessCleaning)) return;
+                setSuppressCareSky(true);
+                setWarehouseStockOpen(false);
+                clearWarehouseCapacityGain();
+                setFieldMode("care");
+                setSkyHudClosed(true);
+              }}
               onAssign={(input) => {
                 void handleFarmCapitalAssign(input);
               }}
@@ -7973,7 +10675,7 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
           showSpentActivityGhost,
           showCareShovelUi,
           v3ServerWantsCareShovel,
-          tutorialCompleteStep: tutorialStep === "complete",
+          tutorialCompleteStep: false,
           keepV3ActivityRowForShovel: useV3,
         }) ? (
           <AnimatePresence mode="wait">
@@ -8008,7 +10710,7 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
                   excessCleaning ? 0 : metelkaDisplaySeconds
                 }
                 onMetelkaClick={() => void handleStartMetelka()}
-                metelkaShovelPending={metelkaAsShovel}
+                metelkaShovelPending={metelkaAsShovel && !metelkaResultOpen}
                 onMetelkaShovelClick={() => confirmMetelkaShovel()}
                 resultContinueBusy={excessAckBusy}
                 onResultContinue={() => void handleAcknowledgeExcessResult()}
@@ -8054,23 +10756,14 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
                     !excessCleaning &&
                     v3Completed != null &&
                     !activitiesInteractionLocked &&
-                    (tutorialDone || isV3TutorialLiveCareStep(tutorialStep))
+                    tutorialDone
                       ? v3ShovelKind
                         ? v3ShovelKind
                         : !areAllV3CareActivitiesCompleted(v3Completed)
                           ? tutorialRecommendedV3Activity(v3Completed)
                           : null
                       : null;
-                  const tutorialActiveBtn =
-                    useV3
-                      ? v3RecommendBtn
-                      : tutorialStep === "intro"
-                        ? "water"
-                        : tutorialStep === "sun-intro"
-                          ? "sun"
-                          : tutorialStep === "fertilizer-intro"
-                            ? "fertilizer"
-                            : null;
+                  const tutorialActiveBtn = useV3 ? v3RecommendBtn : null;
                   const isTutorialPhase =
                     !tutorialDone && !useV3 && tutorialActiveBtn !== null;
                   const isPulsing =
@@ -8105,7 +10798,8 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
                       excess: game.v2Excess,
                       busy: v3CareBusy || actionLoading || !!v3PendingAck,
                       tutorialDone,
-                      warehouseApples: warehouse.apples,
+                      factoryLoadedApples: factory.loadedApples,
+                      factoryStage: factory.stage,
                     });
                   const v3FillPct =
                     btn.key === "water"
@@ -8244,13 +10938,6 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
                           ? v3CanStart
                             ? () => {
                                 void handleStartV3CareActivity(btn.key);
-                                if (!tutorialDone && useV3) {
-                                  if (btn.key === "water") setTutorialStep("water");
-                                  if (btn.key === "sun") setTutorialStep("sun");
-                                  if (btn.key === "fertilizer") {
-                                    setTutorialStep("fertilizer");
-                                  }
-                                }
                               }
                             : v3PendingFinish?.activity === btn.key
                               ? () => {
@@ -8266,14 +10953,7 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
                                     void acknowledgeV3CareActivityOnce(btn.key);
                                   }
                                 : undefined
-                          : isTutorialPhase
-                            ? isPulsing
-                              ? () => {
-                                  setTutorialStep(btn.key);
-                                  setActiveMinigame(btn.key);
-                                }
-                              : undefined
-                            : btnLockedByGameRules
+                          : btnLockedByGameRules
                               ? undefined
                               : () => handleStartSession(btn.key)
                       }
@@ -8538,11 +11218,7 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
                             : !!btn.done;
                         const careDone = isCareActivityCubeDone({
                           fillPercent: btn.pct,
-                          completedFlag:
-                            completedFlag ||
-                            (!tutorialDone &&
-                              tutorialStep === "complete" &&
-                              btn.pct != null),
+                          completedFlag,
                         });
                         const fillTarget = btn.pct;
                         const displayPct = displayFillHeights[btn.key];
@@ -8700,23 +11376,97 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
         </div>
         </SessionActionsPortal>
         ) : null}
-
         {/*
           Income +₽ flash is a direct `.game-area` child (not inside the roots
           wipe-layer). Framer clip-path on the wipe box clips overflow and hid
           the tutorial / Care flash left of the chest.
         */}
-        <AnimatePresence>
-          {showIncomePopup && (
+        <AnimatePresence key={rewardCreditEpoch}>
+          {showApplePopup &&
+          applePopupCount > 0 &&
+          applePopupAnchor &&
+          rewardCreditKind === "apple" ? (
+            <motion.div
+              key={`tree-apple-credit-${applePopupCount}`}
+              className="apple-basket-popup-slot apple-credit-popup-slot"
+              data-tree-apple-credit="true"
+              aria-hidden={!showApplePopup}
+              style={
+                {
+                  ["--income-popup-x" as string]: `${applePopupAnchor.x}px`,
+                  ["--income-popup-y" as string]: `${applePopupAnchor.y}px`,
+                } as CSSProperties
+              }
+              initial={{ opacity: 0, y: 6 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -4 }}
+              transition={{ duration: 0.22, ease: "easeOut" }}
+            >
+              <div
+                className="apple-basket-popup"
+                data-apple-basket-popup="true"
+              >
+                <span className="apple-popup-icon" aria-hidden="true">
+                  <img
+                    className="apple-popup-art"
+                    src={creditAppleArtUrl}
+                    alt=""
+                    draggable={false}
+                  />
+                </span>
+                <span className="apple-popup-label warehouse-resource-credit">
+                  {(appleRewardLines.length > 0
+                    ? appleRewardLines
+                    : [`+${applePopupCount}`]
+                  ).map((line) => (
+                    <span key={line}>{line}</span>
+                  ))}
+                </span>
+              </div>
+            </motion.div>
+          ) : null}
+          {showIncomePopup && rewardCreditKind === "coin" &&
+            (() => {
+              const plainRewardCoin =
+                incomePopupTone !== "stone" &&
+                Boolean(incomePopupAnchor?.above);
+              const coinMark = (
+                <span
+                  className="reward-credit-coin-icon"
+                  aria-hidden="true"
+                  style={{
+                    width: 14,
+                    height: 14,
+                    minWidth: 14,
+                    flex: "0 0 14px",
+                    backgroundImage: `url(${creditCoinArtUrl})`,
+                    backgroundSize: "contain",
+                    backgroundRepeat: "no-repeat",
+                    backgroundPosition: "center",
+                  }}
+                />
+              );
+              return (
             <motion.div
               key={incomePopupKey}
               className={`field-income-popup field-income-popup--ported${
+                incomePopupAnchor?.beside ? " field-income-popup--beside" : ""
+              }${
+                incomePopupAnchor?.above ? " field-income-popup--above" : ""
+              }${
+                plainRewardCoin ? " reward-credit-plain reward-credit-plain--coin" : ""
+              }${
                 incomePopupTone === "stone"
                   ? " field-income-popup--stone"
                   : ""
               }`}
               data-field-income-popup="true"
               data-income-popup-tone={incomePopupTone}
+              data-income-popup-host={
+                incomePopupPlaceRef.current === "dvorishche"
+                  ? "dvorishche"
+                  : rewardCoinHost
+              }
               data-income-popup-ported="true"
               style={
                 incomePopupAnchor
@@ -8726,11 +11476,23 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
                     } as CSSProperties)
                   : undefined
               }
-              initial={{ opacity: 0, scale: 0.85 }}
-              animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0, scale: 0.85 }}
-              transition={{ duration: 0.22, ease: "easeOut" }}
+              {...(plainRewardCoin
+                ? REWARD_CREDIT_FLOAT
+                : {
+                    initial: { opacity: 0, scale: 0.85 },
+                    animate: { opacity: 1, scale: 1 },
+                    exit: { opacity: 0, scale: 0.85 },
+                    transition: { duration: 0.22, ease: "easeOut" as const },
+                  })}
             >
+              {plainRewardCoin ? (
+                <span className="income-popup-label reward-credit-coin-label">
+                  {coinMark}
+                  {formatPlainCredit(lastIncomeAmount)}
+                </span>
+              ) : (
+                <>
+              {incomePopupTone === "stone" ? (
               <motion.span
                 className="income-popup-icon"
                 initial={{ scale: 0.5, rotate: 15 }}
@@ -8769,6 +11531,9 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
                   />
                 </svg>
               </motion.span>
+              ) : (
+                coinMark
+              )}
               <span className="income-popup-label">
                 +
                 {lastIncomeAmount >= 1
@@ -8779,13 +11544,76 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
                     })}{" "}
                 ₽
               </span>
+                </>
+              )}
             </motion.div>
-          )}
+              );
+            })()}
+          {rewardCoinHost === "warehouse" &&
+          warehouseGearGainPopup > 0 &&
+          rewardCreditKind === "gear" ? (
+            <motion.div
+              key={`field-warehouse-gear-gain-${warehouseGearGainPopup}`}
+              className="field-income-popup field-income-popup--ported field-income-popup--above reward-credit-plain reward-credit-plain--gear"
+              data-field-warehouse-gear-gain="true"
+              style={
+                warehouseGearGainAnchor
+                  ? ({
+                      ["--income-popup-x" as string]: `${warehouseGearGainAnchor.x}px`,
+                      ["--income-popup-y" as string]: `${warehouseGearGainAnchor.y}px`,
+                    } as CSSProperties)
+                  : undefined
+              }
+              {...REWARD_CREDIT_FLOAT}
+            >
+              <span className="income-popup-label reward-credit-gear-label">
+                <img
+                  className="reward-credit-gear-icon"
+                  src={creditGearArtUrl}
+                  alt=""
+                  draggable={false}
+                />
+                {formatFieldCollectCredit(warehouseGearGainPopup)}
+              </span>
+            </motion.div>
+          ) : null}
+          {rewardCoinHost === "factory" &&
+          juiceGainPopup > 0 &&
+          rewardCreditKind === "juice" ? (
+            <motion.div
+              key={`field-factory-juice-gain-${juiceGainPopup}`}
+              className="field-income-popup field-income-popup--ported field-income-popup--above reward-credit-plain reward-credit-plain--juice"
+              data-field-factory-juice-gain="true"
+              style={
+                juiceGainAnchor
+                  ? ({
+                      ["--income-popup-x" as string]: `${juiceGainAnchor.x}px`,
+                      ["--income-popup-y" as string]: `${juiceGainAnchor.y}px`,
+                    } as CSSProperties)
+                  : undefined
+              }
+              {...REWARD_CREDIT_FLOAT}
+            >
+              <span className="income-popup-label reward-credit-gear-label">
+                <img
+                  className="reward-credit-juice-icon"
+                  src={factoryJuiceCreditArtUrl}
+                  alt=""
+                  draggable={false}
+                />
+                <span className="warehouse-resource-credit">
+                  {(juiceRewardLines.length > 0
+                    ? juiceRewardLines
+                    : [formatFieldCollectCredit(juiceGainPopup)]
+                  ).map((line) => (
+                    <span key={line}>{line}</span>
+                  ))}
+                </span>
+              </span>
+            </motion.div>
+          ) : null}
         </AnimatePresence>
-
-        <IsoGridOverlay />
-        <MountainDebugOverlay cameraX={fieldCameraX} cameraY={fieldCameraY} />
-
+        </div>
       </div>
 
 
@@ -8803,6 +11631,7 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
 
 
       {/* Streak widget — first visit today */}
+      {debugCut ? null : (
       <AnimatePresence>
         {showStreakWidget && (
           <motion.div
@@ -8814,17 +11643,34 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
             onClick={dismissStreakWidget}
           >
             <motion.div
-              className="help-modal streak-widget-modal"
+              className="streak-widget-modal"
+              role="dialog"
+              aria-modal="true"
+              aria-label="Посещения"
               initial={{ y: 32, opacity: 0 }}
               animate={{ y: 0, opacity: 1 }}
               exit={{ y: 32, opacity: 0 }}
               transition={{ duration: 0.22 }}
               onClick={e => e.stopPropagation()}
             >
-              <div className="streak-widget-header">
-                <span className="streak-widget-title">Награды посещений</span>
-                <button className="help-modal-close" onClick={dismissStreakWidget}>✕</button>
+              <div className="streak-widget-hero">
+                <img
+                  className="streak-widget-art"
+                  src={visitRewardsCalendarUrl}
+                  alt=""
+                  draggable={false}
+                />
+                <div className="streak-widget-brand">
+                  <span className="streak-widget-title">Посещения</span>
+                </div>
+                <button
+                  type="button"
+                  className="inc-modal-close-btn"
+                  aria-label="Закрыть"
+                  onClick={dismissStreakWidget}
+                />
               </div>
+              <div className="streak-widget-sheet">
               <p className="streak-widget-sub">Заходите каждый день, чтобы получать бонусы</p>
 
               {(() => {
@@ -8848,9 +11694,12 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
                       const active = !allMaxed && i === activeIndex;
                       return (
                         <div key={i} className={`streak-day-slot${done ? " streak-day-done" : active ? " streak-day-active" : " streak-day-upcoming"}`}>
-                          <div className="streak-day-icon">
-                            {done ? "✓" : active ? "⭐" : "🔒"}
-                          </div>
+                          <img
+                            className="streak-day-icon"
+                            src={done ? visitDayCheckUrl : active ? visitDayStarUrl : visitDayLockUrl}
+                            alt=""
+                            draggable={false}
+                          />
                           <div className="streak-day-label">{d.label}</div>
                           <div className="streak-day-reward">{d.reward}</div>
                         </div>
@@ -8870,52 +11719,66 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
                   return `Текущая серия: ${visitDay} ${visitDay === 1 ? "день" : visitDay < 5 ? "дня" : "дней"}`;
                 })()}
               </div>
-              <button className="streak-widget-btn" onClick={dismissStreakWidget}>
+              <button
+                type="button"
+                className="streak-widget-btn warehouse-window-activate"
+                onClick={dismissStreakWidget}
+              >
+                <img
+                  className="streak-widget-btn-hand"
+                  src={visitClaimHandUrl}
+                  alt=""
+                  draggable={false}
+                />
                 Забрать
               </button>
+              </div>
             </motion.div>
           </motion.div>
         )}
       </AnimatePresence>
+      )}
 
+      {/* Activity results and mini-games sit outside the field stacking context,
+          so the dim covers the whole HUD. */}
+      {metelkaResultOpen ? (
+        <div
+          className="metelka-result-overlay"
+          data-metelka-result="true"
+          onClick={() => {
+            revealTutorialFarmCompleteSpeech();
+            dismissMetelkaResult();
+            revealMetelkaRewardCoin();
+          }}
+        >
+          <div className="metelka-result-card" role="status">
+            <img
+              className="metelka-result-art"
+              src={metelkaWebArtUrl}
+              alt=""
+              width={56}
+              height={56}
+              draggable={false}
+            />
+            <p className="mini-game-result-count metelka-result-count">
+              Отщищено: {metelkaCaught}
+            </p>
+          </div>
+        </div>
+      ) : null}
       {/* Full-screen mini-game modal — outside game-area to avoid clipping */}
       {activeMinigame && (
-        <div className="water-game-overlay">
-          {!tutorialDone && (
-            <div className="tutorial-minigame-banner">
-              <span>
-                {activeMinigame === "water"
-                  ? "Ловите воду!"
-                  : activeMinigame === "sun"
-                    ? "Ловите солнце!"
-                    : "Собирай гранулы в ряд!"}
-              </span>
-              {activeMinigame === "water" ? (
-                <Droplets
-                  size={18}
-                  strokeWidth={2.25}
-                  color={V3_ACTIVITY_ACCENT_COLORS.water}
-                />
-              ) : activeMinigame === "sun" ? (
-                <Sun
-                  size={18}
-                  strokeWidth={2.25}
-                  color={V3_ACTIVITY_ACCENT_COLORS.sun}
-                />
-              ) : warehouseGears ? (
-                <WarehouseGearIcon
-                  size={18}
-                  color={V3_ACTIVITY_ACCENT_COLORS.fertilizer}
-                />
-              ) : (
-                <FertilizerIcon
-                  size={18}
-                  filled={false}
-                  color={V3_ACTIVITY_ACCENT_COLORS.fertilizer}
-                />
-              )}
-            </div>
-          )}
+        <div
+          className={`water-game-overlay${
+            activeMinigame === "fertilizer"
+              ? " water-game-overlay--gear-enter"
+              : activeMinigame === "sun"
+                ? " water-game-overlay--sun-enter"
+                : activeMinigame === "water"
+                  ? " water-game-overlay--juice-enter"
+                  : ""
+          }`}
+        >
           {activeMinigame === "sun" ? (
             <ClickGameSun
               key={`sun-${useV3 ? `v3-${v3MinigameDurationSec ?? 5}` : !tutorialDone ? "tut" : (v2Alloc?.sun ?? v2Care.allocation.sunSeconds ?? 15)}`}
@@ -8945,8 +11808,8 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
           ) : activeMinigame === "fertilizer" ? (
             <FertilizerMatchGame
               key={`fert-${useV3 ? `v3-${v3MinigameDurationSec ?? 5}` : !tutorialDone ? "tut" : (v2Alloc?.fertilizer ?? v2Care.allocation.fertilizerSeconds ?? 15)}`}
+              showMoveHints={!tutorialDone}
               onComplete={(score, count) => handleMinigameComplete("fertilizer", score, count)}
-              gears={warehouseGears}
               bonusSeconds={
                 !tutorialDone || useV3 || ENABLE_ECONOMY_V2_CARE || v3CarePresetSeconds != null
                   ? 0
@@ -8996,6 +11859,7 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
           )}
         </div>
       )}
+      {debugCut ? null : (
       <AnimatePresence>
         {showXpHistory && (
           <motion.div
@@ -9007,18 +11871,31 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
             onClick={() => setShowXpHistory(false)}
           >
             <motion.div
-              className="help-modal xp-history-modal"
+              className="lb-modal"
               initial={{ y: 32, opacity: 0 }}
               animate={{ y: 0, opacity: 1 }}
               exit={{ y: 32, opacity: 0 }}
               transition={{ duration: 0.22 }}
               onClick={e => e.stopPropagation()}
             >
-              <div className="help-modal-header">
-                <h3 className="help-modal-title">🏆 Рейтинг</h3>
-                <button className="help-modal-close" onClick={() => setShowXpHistory(false)}>✕</button>
+              <div className="lb-modal-hero">
+                <img
+                  className="lb-modal-art"
+                  src={ratingTrophyUrl}
+                  alt=""
+                  draggable={false}
+                />
+                <div className="lb-modal-brand">
+                  <span className="lb-modal-brand-name">Рейтинг</span>
+                </div>
+                <button
+                  type="button"
+                  className="inc-modal-close-btn"
+                  aria-label="Закрыть"
+                  onClick={() => setShowXpHistory(false)}
+                />
               </div>
-
+              <div className="lb-modal-sheet">
               <div className="xp-modal-tabs">
                 {(["days", "xp"] as const).map(tab => (
                   <button
@@ -9043,8 +11920,33 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
                   <div className="xp-leaderboard-list">
                     {sorted.map((p, i) => (
                       <div key={p.rank} className={`xp-lb-row${p.isMe ? " xp-lb-row-me" : ""}`}>
-                        <span className="xp-lb-rank">
-                          #{i + 1}
+                        <span
+                          className={`xp-lb-rank${
+                            i === 0
+                              ? " xp-lb-rank-top1"
+                              : i === 1
+                                ? " xp-lb-rank-top2"
+                                : i === 2
+                                  ? " xp-lb-rank-top3"
+                                  : ""
+                          }`}
+                        >
+                          {i < 3 ? (
+                            <img
+                              className="xp-lb-medal"
+                              src={
+                                i === 0
+                                  ? ratingMedal1Url
+                                  : i === 1
+                                    ? ratingMedal2Url
+                                    : ratingMedal3Url
+                              }
+                              alt=""
+                              draggable={false}
+                            />
+                          ) : (
+                            `#${i + 1}`
+                          )}
                         </span>
                         <div className="xp-lb-info">
                           <span className="xp-lb-nick">{p.nickname}{p.isMe ? " (я)" : ""}</span>
@@ -9062,11 +11964,14 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
                   </div>
                 );
               })()}
+              </div>
             </motion.div>
           </motion.div>
         )}
       </AnimatePresence>
+      )}
 
+      {debugCut ? null : (
       <AnimatePresence>
         {showLevelModal && (
           <motion.div
@@ -9080,75 +11985,70 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
             }}
           >
             <motion.div
-              className="help-modal xp-history-modal xp-level-modal"
+              className="lvl-modal"
               initial={{ y: 32, opacity: 0 }}
               animate={{ y: 0, opacity: 1 }}
               exit={{ y: 32, opacity: 0 }}
               transition={{ duration: 0.22 }}
               onClick={e => e.stopPropagation()}
             >
-              <div className="xp-history-modal-topbar">
-                {editingNick ? (
-                  <div className="xp-nick-edit-row">
-                    <input
-                      className="xp-nick-input"
-                      value={nickVal}
-                      onChange={e => { setNickVal(e.target.value); setNickErr(""); }}
-                      placeholder="Новый ник"
-                      maxLength={50}
-                      autoFocus
-                      onKeyDown={e => { if (e.key === "Enter") saveNick(); if (e.key === "Escape") setEditingNick(false); }}
-                    />
-                    <button className="xp-nick-confirm" onClick={saveNick} disabled={nickBusy || !nickVal.trim()}>
-                      <Check size={13} />
-                    </button>
-                    <button className="xp-nick-cancel" onClick={() => { setEditingNick(false); setNickErr(""); }}>
-                      <X size={13} />
-                    </button>
-                    {nickErr && <span className="xp-nick-error">{nickErr}</span>}
-                  </div>
-                ) : (
-                  <div className="xp-nick-row">
-                    <button className="xp-nick-pencil" onClick={() => { setNickVal(user?.nickname ?? user?.username ?? ""); setEditingNick(true); }} title="Изменить ник">
-                      <Pencil size={13} />
-                    </button>
-                    <span className="xp-history-modal-nick">{user?.nickname ?? user?.username}</span>
-                  </div>
-                )}
-                <button
-                  className="help-modal-close"
-                  onClick={() => {
-                    setShowLevelModal(false);
-                  }}
-                >
-                  ✕
-                </button>
-              </div>
               {(() => {
                 const prog = getLevelProgress(game.playerXP ?? 0);
                 const pct = prog.isMax ? 100 : prog.xpNeeded ? Math.min(100, Math.round(prog.xpInLevel / prog.xpNeeded * 100)) : 100;
+                const islandArtUrl = levelIslandArtUrl(prog.level);
                 return (
-                  <div className="xp-level-progress">
-                    <div className="xp-level-progress-header">
-                      <span className="xp-level-name">{prog.name}</span>
-                      <span className="xp-level-num">Уровень {prog.level}</span>
-                    </div>
-                    <div className="xp-level-bar-track">
-                      <div className="xp-level-bar-fill" style={{ width: `${pct}%` }} />
-                    </div>
-                    <div className="xp-level-points">
-                      {prog.isMax
-                        ? <span>{prog.xpInLevel} опыт · MAX</span>
-                        : <><span>{prog.xpInLevel} / {prog.xpNeeded} опыт</span><span>{pct}%</span></>
-                      }
+                  <>
+              <div className="lvl-modal-hero">
+                <div className="lvl-modal-brand">
+                  <div className="lvl-modal-nick">
+                    {islandArtUrl ? (
+                      <img
+                        className="lvl-modal-island"
+                        src={islandArtUrl}
+                        alt=""
+                        draggable={false}
+                      />
+                    ) : null}
+                    <span className="lvl-modal-nick-name">{user?.nickname ?? user?.username}</span>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  className="inc-modal-close-btn"
+                  aria-label="Закрыть"
+                  onClick={() => {
+                    setShowLevelModal(false);
+                  }}
+                />
+              </div>
+              <div className="lvl-modal-sheet">
+                  <div className="lvl-modal-row">
+                    <div className="lvl-modal-copy">
+                      <div className="lvl-modal-head">
+                        <span className="lvl-modal-rank">{prog.name}</span>
+                        <span className="lvl-modal-level">Уровень {prog.level}</span>
+                      </div>
+                      <div className="lvl-modal-bar" aria-hidden="true">
+                        <div className="lvl-modal-bar-fill" style={{ width: `${pct}%` }} />
+                      </div>
+                      <div className="lvl-modal-points">
+                        {prog.isMax
+                          ? <span>{prog.xpInLevel} опыт · MAX</span>
+                          : <><span>{prog.xpInLevel} / {prog.xpNeeded} опыт</span><span>{pct}%</span></>
+                        }
+                      </div>
                     </div>
                   </div>
+              </div>
+                  </>
                 );
               })()}
             </motion.div>
           </motion.div>
         )}
       </AnimatePresence>
+      )}
+      {debugCut ? null : (
       <AnimatePresence>
         {showAchievements && (
           <AchievementsModal
@@ -9173,29 +12073,20 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
           />
         )}
       </AnimatePresence>
+      )}
+      {debugCut ? null : (
       <AnimatePresence>
-        {showTreeInfo && (
-          <FarmStagesHelpModal
+        {showFieldGuide && (
+          <FieldGuideModal
+            flaskTab={resolveFlaskIncomeHelpTone({
+              flaskGrey,
+              treeCapital: Number(viewCapital) || 0,
+            })}
+            growthTab={farmStagesHelpInitialTab(viewMode)}
             treeGrowthMm={game.treeGrowthMM ?? displayGrowthMM}
             warehouseCapacity={warehouse.capacity}
             factoryLifetimeJuice={factory.lifetimeJuice}
-            initialTab={farmStagesHelpInitialTab(viewMode)}
-            onClose={() => setShowTreeInfo(false)}
-          />
-        )}
-
-        {showFlaskIncomeHelp && (
-          <FlaskIncomeHelpModal
-            initialTab={flaskIncomeHelpTab}
-            onClose={() => setShowFlaskIncomeHelp(false)}
-          />
-        )}
-
-        {showVaultCapitalHelp && (
-          <VaultCapitalHelpModal
-            vaultBalance={vaultBalance}
-            treeCapital={Math.max(0, Number(balances.balance) || 0)}
-            onClose={() => setShowVaultCapitalHelp(false)}
+            onClose={() => setShowFieldGuide(false)}
           />
         )}
 
@@ -9217,21 +12108,39 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
               onClick={e => e.stopPropagation()}
             >
               <div className="inc-modal-hero">
+                <img
+                  className="inc-modal-art"
+                  src={incomeHistoryScrollUrl}
+                  alt=""
+                  draggable={false}
+                />
                 <div className="inc-modal-brand">
                   <span className="inc-modal-brand-name">История</span>
                 </div>
-                <button className="inc-modal-close-btn" onClick={() => setShowDepositInfo(false)}>
-                  <X size={14} />
-                </button>
-                <div className="inc-modal-balance-block">
-                  <span className="inc-modal-balance-lbl">Текущий баланс</span>
-                  <span className="inc-modal-balance-num">{formatRub(balances.balance)}</span>
-                  <div className="inc-modal-earned-chip">
-                    <span>Начислено за всё время</span>
-                    <span className="inc-modal-earned-val">+{formatRub(balances.earned)}</span>
-                  </div>
-                </div>
+                <button
+                  type="button"
+                  className="inc-modal-close-btn"
+                  aria-label="Закрыть"
+                  onClick={() => setShowDepositInfo(false)}
+                />
               </div>
+              <div className="inc-modal-sheet">
+                <div className="inc-modal-balance-block">
+                  <div className="inc-modal-balance-copy">
+                    <span className="inc-modal-balance-lbl">Текущий баланс</span>
+                    <span className="inc-modal-balance-num">{formatRub(farmCapital.total)}</span>
+                    <div className="inc-modal-earned-chip">
+                      <span>Начислено за всё время</span>
+                      <span className="inc-modal-earned-val">+{formatRub(balances.earned)}</span>
+                    </div>
+                  </div>
+                  <img
+                    className="inc-modal-bag"
+                    src={incomeHistoryBagUrl}
+                    alt=""
+                    draggable={false}
+                  />
+                </div>
 
               <div className="inc-modal-stats">
                 <div className="inc-modal-stat">
@@ -9240,13 +12149,13 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
                 </div>
                 <div className="inc-modal-stat">
                   <span className="inc-modal-stat-val">{sessionHistory.length}</span>
-                  <span className="inc-modal-stat-lbl">Операций</span>
+                  <span className="inc-modal-stat-lbl">Количество операций</span>
                 </div>
                 <div className="inc-modal-stat">
                   <span className="inc-modal-stat-val">
                     {sessionHistory.length > 0 ? formatPercent(avgPercent) : "—"}
                   </span>
-                  <span className="inc-modal-stat-lbl">Средний %</span>
+                  <span className="inc-modal-stat-lbl">Средний процент начислений</span>
                 </div>
               </div>
 
@@ -9268,12 +12177,35 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
                             </div>
                             <div className="inc-txn-body">
                               <div className="inc-txn-main-row">
-                                <span className="inc-txn-date">{s.date}</span>
+                                <span className="inc-txn-leading">
+                                  <span className="inc-txn-date">{s.date}</span>
+                                  {s.source ? (
+                                    <img
+                                      className="inc-txn-source"
+                                      src={
+                                        s.source === "tree"
+                                          ? incomeHistoryTreeUrl
+                                          : s.source === "storage"
+                                            ? incomeHistoryWarehouseUrl
+                                            : s.source === "juice"
+                                              ? incomeHistoryFactoryUrl
+                                              : s.source === "yard"
+                                                ? incomeHistoryYardUrl
+                                                : incomeHistoryBookUrl
+                                      }
+                                      alt=""
+                                      draggable={false}
+                                      data-income-source={s.source}
+                                    />
+                                  ) : null}
+                                </span>
                                 <span className="inc-txn-amount">+{formatRub(s.total)}</span>
                               </div>
                               <div className="inc-txn-meta">
                                 {s.kind === "metelka" && (
-                                  <span className="inc-txn-tag inc-txn-tag-bonus">Метелка</span>
+                                  <span className="inc-txn-tag inc-txn-tag-remainder">
+                                    Остаток {formatRub(s.total)}
+                                  </span>
                                 )}
                                 {s.kind === "tutorial" && (
                                   <span className="inc-txn-tag inc-txn-tag-base">
@@ -9293,7 +12225,9 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
                                     Бонус +{formatRub(s.bonus)}
                                   </span>
                                 )}
-                                {(s.kind === "activity" || s.kind === "tutorial") && (
+                                {(s.kind === "activity" ||
+                                  s.kind === "tutorial" ||
+                                  s.kind === "metelka") && (
                                   <span className="inc-txn-rate">{formatPercent(pct)} год.</span>
                                 )}
                               </div>
@@ -9305,10 +12239,12 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
                   </>
                 )}
               </div>
+              </div>
             </motion.div>
           </motion.div>
         )}
       </AnimatePresence>
+      )}
 
     </div>
   );

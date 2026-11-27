@@ -38,7 +38,13 @@ describe("economy-v3-metelka-cycle", () => {
         rootWaterSeconds: 25,
         rootSunSeconds: 25,
         rootFertilizerSeconds: 25,
-        // default absolute max 30 — 25 is not full
+      }),
+    ).toBe(true);
+    expect(
+      computeV3RootsFull({
+        rootWaterSeconds: 25,
+        rootSunSeconds: 25,
+        rootFertilizerSeconds: 24,
       }),
     ).toBe(false);
   });
@@ -209,9 +215,9 @@ describe("economy-v3-metelka-cycle", () => {
       reserveWaterSeconds: 0,
       reserveSunSeconds: 0,
       reserveFertilizerSeconds: 0,
-      dailyCapSeconds: 25,
-      streakDays: 0,
-      visitBonusSeconds: 0,
+      dailyCapSeconds: 20,
+      streakDays: 5,
+      visitBonusSeconds: 5,
       excessSeconds: 0,
       excessElapsedMs: 0,
       transferredRoots: [],

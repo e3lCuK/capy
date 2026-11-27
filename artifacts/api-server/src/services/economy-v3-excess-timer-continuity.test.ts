@@ -23,7 +23,7 @@ function excessBase(overrides: Record<string, unknown> = {}) {
     generationAnchorAt: NOW,
     generationFrozenAt: null,
     dayKey: "2026-07-29",
-    capital: 100_000,
+    capital: 10_000,
     nowMs: NOW,
     tutorialActive: false,
     reserveWaterSeconds: CAP,
@@ -57,7 +57,7 @@ function pubFromSettle(
       tutorial_done: true,
     },
     {
-      capital: 100_000,
+      capital: 10_000,
       nowMs,
       generatingExcess: settled.generatingExcess,
       excessAvailable: settled.excessSeconds >= 5,

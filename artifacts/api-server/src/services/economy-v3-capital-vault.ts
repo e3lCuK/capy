@@ -1,10 +1,16 @@
 /**
- * Tutorial capital vault: starting capital lives in vault_balance until the
- * player plants a sprout and drags capital into the tree chest (active_balance).
+ * Tutorial capital vault: plant the sprout and return stranded tutorial
+ * capital to the safe. Live distribution uses assignFarmCapital.
  */
 
 import { pool } from "@workspace/db";
 import { isEconomyV3RootsEnabled } from "./economy-v3-feature";
+import {
+  gatherTutorialCapitalIntoSafe,
+  parseFarmCapitalRow,
+  toFarmCapitalPublic,
+  type FarmCapitalPublic,
+} from "./economy-v3-farm-capital";
 
 export class EconomyV3CapitalVaultError extends Error {
   readonly status: number;
@@ -31,11 +37,11 @@ export type PlantSproutResult = {
   balances: CapitalVaultBalances;
 };
 
-export type TransferVaultResult = {
-  transferred: true;
-  alreadyTransferred: boolean;
-  amount: number;
-  sproutPlanted: boolean;
+export type RewindAbandonedTutorialResult = {
+  rewound: true;
+  alreadyReset: boolean;
+  sproutPlanted: false;
+  farmCapital: FarmCapitalPublic;
   balances: CapitalVaultBalances;
 };
 
@@ -121,70 +127,68 @@ export async function plantTutorialSprout(
 }
 
 /**
- * Idempotent: move entire vault_balance → active_balance (tree chest).
- * Requires sprout planted. No-op when vault is already empty.
+ * The speech log lives in the browser tab. After that tab is gone the tutorial
+ * opens on the first line, but capital can still sit on the tree, warehouse,
+ * factory, or yard. Pull it back into the safe and unplant the tree.
+ * A finished tutorial is left untouched.
  */
-export async function transferVaultToChest(
+export async function rewindAbandonedTutorial(
   userId: string,
-): Promise<TransferVaultResult> {
-  const { sproutPlanted } = await assertTutorialActive(userId);
-  if (!sproutPlanted) {
-    throw new EconomyV3CapitalVaultError(
-      409,
-      "sprout_not_planted",
-      "Plant the sprout before transferring capital",
-    );
-  }
-
+): Promise<RewindAbandonedTutorialResult> {
+  await assertTutorialActive(userId);
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
     const acc = await client.query(
-      `SELECT active_balance, vault_balance, active_earned
+      `SELECT active_balance, vault_balance, storage_capital, juice_capital, cleaner_capital, active_earned
        FROM accounts WHERE user_id = $1 FOR UPDATE`,
       [userId],
     );
     if (acc.rows.length === 0) {
       throw new EconomyV3CapitalVaultError(404, "not_found", "Account not found");
     }
-    const row = acc.rows[0];
-    const vault = parseMoney(row.vault_balance);
-    const active = parseMoney(row.active_balance);
-    const earned = parseMoney(row.active_earned);
-
-    if (vault <= 0) {
-      await client.query("COMMIT");
-      return {
-        transferred: true,
-        alreadyTransferred: true,
-        amount: 0,
-        sproutPlanted: true,
-        balances: {
-          balance: active,
-          vaultBalance: 0,
-          earned,
-        },
-      };
-    }
-
-    const nextActive = active + vault;
-    await client.query(
-      `UPDATE accounts
-       SET active_balance = $2,
-           vault_balance = 0
-       WHERE user_id = $1`,
-      [userId, nextActive],
+    const game = await client.query(
+      `SELECT sprout_planted FROM game_state WHERE user_id = $1 FOR UPDATE`,
+      [userId],
     );
+    const row = acc.rows[0];
+    const current = parseFarmCapitalRow(row);
+    const earned = parseMoney(row.active_earned);
+    const sproutPlanted = game.rows[0]?.sprout_planted === true;
+    const next = gatherTutorialCapitalIntoSafe(current);
+    const alreadyReset =
+      !sproutPlanted &&
+      next.safe === current.safe &&
+      current.tree === 0 &&
+      current.storage === 0 &&
+      current.juice === 0 &&
+      current.cleaner === 0;
+    if (!alreadyReset) {
+      await client.query(
+        `UPDATE accounts
+         SET vault_balance = $2,
+             active_balance = 0,
+             storage_capital = 0,
+             juice_capital = 0,
+             cleaner_capital = 0
+         WHERE user_id = $1`,
+        [userId, next.safe],
+      );
+      await client.query(
+        `UPDATE game_state SET sprout_planted = FALSE WHERE user_id = $1`,
+        [userId],
+      );
+    }
     await client.query("COMMIT");
-
+    const farmCapital = toFarmCapitalPublic(alreadyReset ? current : next);
     return {
-      transferred: true,
-      alreadyTransferred: false,
-      amount: vault,
-      sproutPlanted: true,
+      rewound: true,
+      alreadyReset,
+      sproutPlanted: false,
+      farmCapital,
       balances: {
-        balance: nextActive,
-        vaultBalance: 0,
+        balance: farmCapital.tree,
+        vaultBalance: farmCapital.safe,
         earned,
       },
     };

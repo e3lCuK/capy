@@ -2,10 +2,13 @@
 //  LEVEL SYSTEM — single source of truth for all level logic
 // ============================================================
 
-export const MAX_LEVEL = 5;
+export const MAX_LEVEL = 10;
 
-// Total XP required to reach each level (index = level - 1)
-export const LEVEL_THRESHOLDS: readonly number[] = [0, 300, 1000, 2500, 5000];
+// Total XP required to reach each level (index = level - 1).
+// Must stay identical to PLAYER_LEVEL_THRESHOLDS in economy-v2-care-xp.ts.
+export const LEVEL_THRESHOLDS: readonly number[] = [
+  0, 500, 1000, 2500, 5000, 8000, 12000, 17000, 23000, 30000,
+];
 
 export const LEVEL_NAMES = [
   "Новичок",
@@ -13,6 +16,11 @@ export const LEVEL_NAMES = [
   "Умелец",
   "Мастер",
   "Хранитель",
+  "Созидатель",
+  "Наставник",
+  "Мудрец",
+  "Легенда",
+  "Великий хранитель",
 ] as const;
 
 // XP gained per session = average care percentage (0–100)
@@ -27,7 +35,7 @@ export function calcXPGain(
   return Math.round((w + s + f) / 3);
 }
 
-// Level from total accumulated XP (1–5)
+// Level from total accumulated XP (1–10). XP above the last threshold stays on level 10.
 export function calcLevel(totalXP: number): number {
   for (let i = LEVEL_THRESHOLDS.length - 1; i >= 0; i--) {
     if (totalXP >= LEVEL_THRESHOLDS[i]) return i + 1;

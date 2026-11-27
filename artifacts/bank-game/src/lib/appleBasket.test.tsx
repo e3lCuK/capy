@@ -31,7 +31,18 @@ describe("AppleBasket on play field", () => {
     expect(pageSrc).toContain("dropHighlight={appleDropTargetActive}");
     expect(pageSrc).toContain("data-apple-basket-popup");
     expect(pageSrc).toContain("apple-basket-popup-slot");
-    expect(pageSrc).toContain('excessCleaning ? " game-area--metelka-cleaning"');
+    expect(pageSrc).toContain(
+      'metelkaFieldOnly ? " game-area--metelka-cleaning"',
+    );
+    expect(pageSrc).toContain(
+      "const metelkaFieldOnly = excessCleaning || metelkaResultOpen",
+    );
+    expect(pageSrc).toContain('data-metelka-result="true"');
+    expect(pageSrc).toContain(
+      "Отщищено: {metelkaCaught}",
+    );
+    expect(pageSrc).toContain("if (!metelkaResultOpen) return;\n    setSkyHudClosed(true);");
+    expect(pageSrc).toContain('from "@/assets/excess-web.png"');
     expect(cssSrc).not.toContain(".apple-basket-badge");
     expect(cssSrc).not.toMatch(
       /\.game-area--metelka-cleaning\s+\.apple-basket-host\s*\{[^}]*opacity:\s*0/s,
@@ -39,6 +50,18 @@ describe("AppleBasket on play field", () => {
     expect(cssSrc).toContain(
       ".game-area--metelka-cleaning .apple-basket-popup-slot",
     );
+    expect(cssSrc).toContain(".game-area--metelka-cleaning .v3-sky-row");
+    expect(cssSrc).toContain(".game-area--metelka-cleaning .field-level-badge-stack");
+    expect(cssSrc).toContain(".game-area--metelka-cleaning .field-object-capital");
+    expect(cssSrc).toContain(".game-area--metelka-cleaning .field-debug-host");
+    expect(pageSrc).toContain(
+      'excessCleaning ? " game-area--metelka-play"',
+    );
+    expect(cssSrc).toContain(
+      ".game-area.game-area--metelka-play::after",
+    );
+    expect(cssSrc).toContain("box-shadow: 0 0 0 100vmax #735f52");
+    expect(cssSrc).toContain(".game-area.game-area--metelka-play {\n  overflow: hidden;\n}");
   });
 
   it("CSS keeps apple popup out of basket flow and inside the field", () => {
@@ -54,9 +77,17 @@ describe("AppleBasket on play field", () => {
     );
   });
 
-  it("manual apple collect flies toward basket (left/down)", () => {
-    expect(pageSrc).toMatch(/y:\s*90,\s*x:\s*-22/);
-    expect(pageSrc).not.toMatch(/y:\s*-220,\s*x:\s*-90/);
+  it("apple reward click leaves like a warehouse reward", () => {
+    expect(pageSrc).not.toMatch(/y:\s*90,\s*x:\s*-22/);
+    expect(pageSrc).not.toMatch(/y:\s*120,\s*x:\s*0/);
+    const appleWindow = pageSrc.slice(
+      pageSrc.indexOf("function renderAppleWindowRewardTokens"),
+      pageSrc.indexOf("function renderWarehouseRewardTokens"),
+    );
+    expect(appleWindow).toContain("y: -56");
+    expect(appleWindow).not.toContain("appleCollectFlyYRef");
+    expect(appleWindow).not.toMatch(/y:\s*72/);
+    expect(pageSrc).not.toMatch(/y:\s*72,\s*x:\s*-20/);
   });
 
   it("CSS hosts basket near ground / left field edge", () => {
@@ -120,32 +151,73 @@ describe("AppleBasket on play field", () => {
     expect(withWarehouse).toContain("data-field-object-capital");
     expect(withWarehouse).toContain("25");
     expect(pageSrc).toContain("capital={farmCapital.storage}");
-    expect(pageSrc).toContain("overlay=");
-    expect(pageSrc).toContain('data-field-anim="fertilizer"');
-    expect(pageSrc).toContain("field-object-anim-layer--warehouse");
-    expect(pageSrc).not.toMatch(
-      /className="tree-anim-layer"[\s\S]*?fertilizer-particle/,
+    expect(pageSrc).toContain("overlay={null}");
+    expect(pageSrc).not.toContain('data-field-anim="fertilizer"');
+    expect(pageSrc).not.toContain("field-object-anim-layer--warehouse");
+    expect(pageSrc).not.toContain("fertilizer-particle");
+    expect(pageSrc).toContain("WAREHOUSE_REWARD_DROP_Y");
+    expect(pageSrc).toContain("data-apple-basket-host");
+    expect(pageSrc).toContain("data-field-warehouse-gear-gain");
+    const coinBranch = pageSrc.slice(
+      pageSrc.indexOf(
+        "// Income only — apples were already credited on sun claim.",
+      ),
+      pageSrc.indexOf("function autoCollectRemainingTreeRewards"),
     );
-    expect(cssSrc).toContain("fertilizerDropOntoWarehouse");
+    expect(coinBranch).toContain("claimApplesAndIncome()");
+    expect(coinBranch).not.toContain("handleWarehouseGearCollect");
+    expect(pageSrc).toContain("field-income-popup--above");
+    expect(pageSrc).toContain("formatPlainCredit");
+    expect(cssSrc).toContain("field-income-popup--above");
+    expect(cssSrc).toContain("#7d8ab7");
+    expect(pageSrc).toContain("reward-credit-plain");
+    expect(pageSrc).toContain("reward-credit-gear-icon");
+    expect(pageSrc).toContain("credit-gear-icon.png");
+    expect(pageSrc).toContain("reward-credit-coin-icon");
+    expect(pageSrc).toContain("credit-coin-icon.png");
+    const incomeFlash = pageSrc.slice(
+      pageSrc.indexOf("const coinMark"),
+      pageSrc.indexOf('data-field-warehouse-gear-gain="true"'),
+    );
+    expect(incomeFlash).toContain("reward-credit-coin-icon");
+    expect(incomeFlash).toContain("creditCoinArtUrl");
+    expect(incomeFlash).toContain("{coinMark}");
+    expect(incomeFlash).toContain('incomePopupTone === "stone"');
+    const fieldGearGain = pageSrc.slice(
+      pageSrc.indexOf('data-field-warehouse-gear-gain="true"'),
+      pageSrc.indexOf('data-field-warehouse-gear-gain="true"') + 700,
+    );
+    expect(fieldGearGain).toContain("reward-credit-gear-icon");
+    expect(fieldGearGain).toContain("creditGearArtUrl");
+    expect(cssSrc).toContain("img.reward-credit-gear-icon");
+    expect(cssSrc).toContain("max-width: 14px");
+    expect(cssSrc).toContain("field-income-popup--beside");
+    expect(cssSrc).toContain(".reward-credit-plain");
+    expect(pageSrc).toContain("warehouse-reward-drop");
+    expect(cssSrc).toContain(".warehouse-reward-drop .tree-reward-token");
   });
 
   it("warehouse activity coin sits on the warehouse roof, not the tree", () => {
     expect(basketSrc).toContain("coin?:");
     expect(basketSrc).toContain("data-apple-basket-coin-slot");
     expect(pageSrc).toContain(
-      'setRewardCoinHost(productionKind === "fertilizer" ? "warehouse" : "tree")',
+      'setRewardCoinHost(\n      productionKind === "fertilizer"\n        ? "warehouse"\n        : productionKind === "water"\n          ? "factory"\n          : "tree",\n    )',
     );
     expect(pageSrc).toContain('setRewardCoinHost("tree")');
-    expect(pageSrc).toContain("rewardCoinHost !== \"warehouse\"");
+    expect(pageSrc).toContain('rewardCoinHost === "tree"');
     expect(pageSrc).toContain('data-warehouse-reward-coin="true"');
     expect(pageSrc).toContain("warehouseRewardTokenOffset");
-    expect(pageSrc).toContain("warehouseRewardPaired");
-    expect(pageSrc).toContain("paired: warehouseRewardPaired");
+    expect(pageSrc).not.toContain("paired: warehouseRewardPaired");
+    expect(pageSrc).not.toContain("paired: factoryRewardPaired");
+    expect(pageSrc).toContain("paired: true,");
+    expect(pageSrc).toContain("const capitalClear = isCoin ? 10 : -10;");
+    expect(pageSrc).toContain("const capitalClear = -10;");
+    expect(pageSrc).toContain("const capitalClear = 10;");
     expect(pageSrc).toContain("data-tree-reward-slot");
     expect(pageSrc).toContain("coin=");
     expect(cssSrc).toContain(".apple-basket-coin-slot");
     expect(cssSrc).toMatch(
-      /\.apple-basket-coin-slot\s*\{[\s\S]*?top:\s*2px/,
+      /\.apple-basket-coin-slot\s*\{[\s\S]*?bottom:\s*2px/,
     );
     const withCoin = renderToStaticMarkup(
       createElement(AppleBasket, {
@@ -157,23 +229,25 @@ describe("AppleBasket on play field", () => {
     expect(withCoin).toContain("data-warehouse-reward-coin");
   });
 
-  it("warehouse gear token is a steel cog without a cream halo", () => {
+  it("activity coin and gear rewards use the low-poly art", () => {
     const tokenSrc = readFileSync(
       resolve(root, "components/v2/TreeRewardToken.tsx"),
       "utf8",
     );
     expect(tokenSrc).toContain('data-reward-kind="gear"');
-    expect(tokenSrc).toContain("GEAR_STEEL");
-    expect(tokenSrc).toContain("#7a8490");
-    expect(tokenSrc).toContain('fillRule="evenodd"');
-    expect(tokenSrc).toContain("GEAR_HOLE_D");
-    expect(tokenSrc).toContain("stroke={WOOD}");
+    expect(tokenSrc).toContain("activity-reward-gear.png");
+    expect(tokenSrc).toContain("activity-reward-coin.png");
+    expect(tokenSrc).toContain("activity-reward-apple.png");
+    expect(tokenSrc).toContain('data-reward-kind="apple"');
+    expect(tokenSrc).toContain('kind === "coin" && tone !== "stone"');
     const gearBlock =
       tokenSrc.match(/if \(kind === "gear"\) \{[\s\S]*?if \(kind === "coin"\)/)?.[0] ??
       "";
+    expect(gearBlock).toContain("<img");
     expect(gearBlock).not.toContain("rgba(255, 248, 236");
     expect(gearBlock).not.toContain("#cdc7bf");
     expect(cssSrc).toContain("coin-collect-idle-pulse-steel");
+    expect(cssSrc).toContain("object-fit: contain");
   });
 
   it("field raster stages share one slot; help modal keeps SVG viewBox", () => {
@@ -194,5 +268,35 @@ describe("AppleBasket on play field", () => {
     expect(help).toContain('viewBox="0 0 40 52"');
     expect(cssSrc).toMatch(/\.apple-basket-art\s*\{[\s\S]*?width:\s*36px/);
     expect(cssSrc).toMatch(/\.apple-basket-art\s*\{[\s\S]*?height:\s*46px/);
+  });
+
+  it("a collected reward stays on the field and the object window stays shut", () => {
+    const appleTimer = pageSrc.slice(
+      pageSrc.indexOf("const appleTimer = setTimeout"),
+      pageSrc.indexOf("growthTimeoutsRef.current.push(appleTimer)"),
+    );
+    const coinTimer = pageSrc.slice(
+      pageSrc.indexOf("const coinTimer = setTimeout"),
+      pageSrc.indexOf("growthTimeoutsRef.current.push(coinTimer)"),
+    );
+    expect(appleTimer).not.toContain("setSkyHudClosed(false)");
+    expect(coinTimer).not.toContain("setSkyHudClosed(false)");
+    expect(pageSrc).not.toContain("function measureCollectFlyY");
+    expect(pageSrc).toContain("formatFieldCollectCredit");
+    expect(pageSrc).toContain("appleFractionalAwardPoints");
+    const creditRule = cssSrc.slice(
+      cssSrc.indexOf(".game-area .apple-basket-popup-slot.apple-credit-popup-slot"),
+      cssSrc.indexOf(".game-area .apple-basket-popup-slot.apple-credit-popup-slot") + 420,
+    );
+    expect(creditRule).toContain("z-index: 230");
+    const coinRule = cssSrc.slice(
+      cssSrc.indexOf(
+        ".game-area .field-income-popup--ported.reward-credit-plain--coin",
+      ),
+      cssSrc.indexOf(
+        ".game-area .field-income-popup--ported.reward-credit-plain--coin",
+      ) + 280,
+    );
+    expect(coinRule).toContain("z-index: 230");
   });
 });

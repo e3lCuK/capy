@@ -1,3 +1,6 @@
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const { query, connect } = vi.hoisted(() => ({
@@ -15,13 +18,62 @@ vi.mock("./economy-v3-feature", () => ({
 
 import {
   plantTutorialSprout,
-  transferVaultToChest,
+  rewindAbandonedTutorial,
 } from "./economy-v3-capital-vault";
+
+const here = dirname(fileURLToPath(import.meta.url));
 
 describe("economy-v3-capital-vault", () => {
   beforeEach(() => {
     query.mockReset();
     connect.mockReset();
+  });
+
+  it("rewindAbandonedTutorial returns stranded capital to the safe", async () => {
+    const clientQuery = vi.fn();
+    connect.mockResolvedValue({
+      query: clientQuery,
+      release: vi.fn(),
+    });
+    query.mockResolvedValueOnce({
+      rows: [{ tutorial_done: false, sprout_planted: true }],
+    });
+    clientQuery
+      .mockResolvedValueOnce(undefined)
+      .mockResolvedValueOnce({
+        rows: [
+          {
+            active_balance: "40000",
+            vault_balance: "0",
+            storage_capital: "20000",
+            juice_capital: "30000",
+            cleaner_capital: "10000",
+            active_earned: "0",
+          },
+        ],
+      })
+      .mockResolvedValueOnce({
+        rows: [{ sprout_planted: true }],
+      })
+      .mockResolvedValueOnce(undefined)
+      .mockResolvedValueOnce(undefined)
+      .mockResolvedValueOnce(undefined);
+
+    const result = await rewindAbandonedTutorial("1");
+    expect(result.alreadyReset).toBe(false);
+    expect(result.sproutPlanted).toBe(false);
+    expect(result.farmCapital).toEqual({
+      safe: 100_000,
+      tree: 0,
+      storage: 0,
+      juice: 0,
+      cleaner: 0,
+      total: 100_000,
+    });
+    expect(result.balances.vaultBalance).toBe(100_000);
+    expect(result.balances.balance).toBe(0);
+    expect(String(clientQuery.mock.calls[3][0])).toContain("vault_balance = $2");
+    expect(String(clientQuery.mock.calls[4][0])).toContain("sprout_planted = FALSE");
   });
 
   it("plantTutorialSprout is idempotent", async () => {
@@ -62,47 +114,21 @@ describe("economy-v3-capital-vault", () => {
     expect(second.alreadyPlanted).toBe(true);
   });
 
-  it("transferVaultToChest moves vault into active_balance", async () => {
-    query.mockResolvedValueOnce({
-      rows: [{ tutorial_done: false, sprout_planted: true }],
-    });
-
-    const clientQuery = vi
-      .fn()
-      .mockResolvedValueOnce(undefined) // BEGIN
-      .mockResolvedValueOnce({
-        rows: [
-          {
-            active_balance: "0",
-            vault_balance: "100000",
-            active_earned: "0",
-          },
-        ],
-      })
-      .mockResolvedValueOnce({ rowCount: 1 })
-      .mockResolvedValueOnce(undefined); // COMMIT
-    connect.mockResolvedValue({
-      query: clientQuery,
-      release: vi.fn(),
-    });
-
-    const result = await transferVaultToChest("1");
-    expect(result.alreadyTransferred).toBe(false);
-    expect(result.amount).toBe(100000);
-    expect(result.balances).toEqual({
-      balance: 100000,
-      vaultBalance: 0,
-      earned: 0,
-    });
-  });
-
-  it("transferVaultToChest rejects before plant", async () => {
-    query.mockResolvedValueOnce({
-      rows: [{ tutorial_done: false, sprout_planted: false }],
-    });
-
-    await expect(transferVaultToChest("1")).rejects.toMatchObject({
-      code: "sprout_not_planted",
-    });
+  it("old vault drag is gone; farm capital assign remains", () => {
+    const vaultSrc = readFileSync(join(here, "economy-v3-capital-vault.ts"), "utf8");
+    const routeSrc = readFileSync(
+      join(here, "../routes/game-v3-farm-capital.ts"),
+      "utf8",
+    );
+    const tutorialRouteSrc = readFileSync(
+      join(here, "../routes/game-v3-tutorial.ts"),
+      "utf8",
+    );
+    expect(vaultSrc).not.toContain("transferVaultToChest");
+    expect(tutorialRouteSrc).not.toContain("capital-vault/transfer");
+    expect(routeSrc).toContain("assignFarmCapital");
+    expect(routeSrc).toContain("/game/farm-capital/assign");
+    expect(vaultSrc).toContain("plantTutorialSprout");
+    expect(vaultSrc).toContain("rewindAbandonedTutorial");
   });
 });

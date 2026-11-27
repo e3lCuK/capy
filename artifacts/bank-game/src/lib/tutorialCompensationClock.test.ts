@@ -1,33 +1,55 @@
-import { describe, expect, it, beforeEach } from "vitest";
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { beforeEach, describe, expect, it } from "vitest";
 import {
   clearTutorialCompensationClock,
-  loadTutorialCompensationClock,
-  markTutorialCompensationEnded,
-  markTutorialCompensationStarted,
   TUTORIAL_COMPENSATION_CLOCK_STORAGE_KEY,
 } from "./tutorialCompensationClock";
 
+const here = dirname(fileURLToPath(import.meta.url));
+
+function installSessionStorage(): Storage {
+  const store = new Map<string, string>();
+  const storage = {
+    getItem: (key: string) => store.get(key) ?? null,
+    setItem: (key: string, value: string) => {
+      store.set(key, String(value));
+    },
+    removeItem: (key: string) => {
+      store.delete(key);
+    },
+    clear: () => store.clear(),
+    key: (index: number) => [...store.keys()][index] ?? null,
+    get length() {
+      return store.size;
+    },
+  };
+  Object.defineProperty(globalThis, "sessionStorage", {
+    configurable: true,
+    value: storage,
+  });
+  return storage as Storage;
+}
+
 describe("tutorialCompensationClock", () => {
   beforeEach(() => {
+    installSessionStorage();
     clearTutorialCompensationClock();
-    try {
-      sessionStorage.removeItem(TUTORIAL_COMPENSATION_CLOCK_STORAGE_KEY);
-    } catch {
-      /* ignore */
-    }
   });
 
-  it("keeps first start and first end", () => {
-    const t0 = 1_700_000_000_000;
-    markTutorialCompensationStarted(t0, 100_000);
-    markTutorialCompensationStarted(t0 + 10_000, 50_000);
-    markTutorialCompensationEnded(t0 + 60_000);
-    markTutorialCompensationEnded(t0 + 90_000);
-    const clock = loadTutorialCompensationClock(t0 + 90_000);
-    expect(clock).toEqual({
-      startedAtMs: t0,
-      endedAtMs: t0 + 60_000,
-      capital: 100_000,
-    });
+  it("account wipe can still remove the retired compensation key", () => {
+    const storage = installSessionStorage();
+    storage.setItem(
+      TUTORIAL_COMPENSATION_CLOCK_STORAGE_KEY,
+      "{\"startedAtMs\":1}",
+    );
+    clearTutorialCompensationClock();
+    expect(storage.getItem(TUTORIAL_COMPENSATION_CLOCK_STORAGE_KEY)).toBeNull();
+    const src = readFileSync(join(here, "tutorialCompensationClock.ts"), "utf8");
+    const clocks = readFileSync(join(here, "persistedEconomyClocks.ts"), "utf8");
+    expect(src).not.toContain("markTutorialCompensationStarted");
+    expect(src).not.toContain("loadTutorialCompensationClock");
+    expect(clocks).toContain("clearTutorialCompensationClock()");
   });
 });

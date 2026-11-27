@@ -75,10 +75,10 @@ describe("field nature density", () => {
   });
 
   it("spaces larger stages farther apart", () => {
-    expect(natureStageSpacing("small", "small")).toBe(3);
-    expect(natureStageSpacing("medium", "small")).toBe(3);
-    expect(natureStageSpacing("large", "medium")).toBe(2);
-    expect(natureStageSpacing("large", "large")).toBe(2);
+    expect(natureStageSpacing("small", "small")).toBe(2);
+    expect(natureStageSpacing("medium", "small")).toBe(2);
+    expect(natureStageSpacing("large", "medium")).toBe(1);
+    expect(natureStageSpacing("large", "large")).toBe(1);
   });
 
   it("gives larger sprites a tighter safe plant range", () => {
@@ -103,11 +103,14 @@ describe("field nature density", () => {
         ACTIVE_ZONE_CENTER.cellY + 8,
       ),
     ).not.toBe("outer_forest");
+    expect(
+      natureZone(ACTIVE_ZONE_CENTER.cellX + 22, ACTIVE_ZONE_CENTER.cellY),
+    ).toBe("outer_forest");
     const rim = natureZone(
       ACTIVE_ZONE_CENTER.cellX + 36,
       ACTIVE_ZONE_CENTER.cellY - 8,
     );
-    expect(rim === "outer_forest" || rim === "forest_transition").toBe(true);
+    expect(rim).toBe("outer_forest");
     expect(NATURE_ZONE_CONFIG.outer_forest.large).toBeGreaterThan(
       NATURE_ZONE_CONFIG.inner_clearing.large,
     );
@@ -129,13 +132,13 @@ describe("field nature density", () => {
   });
 
   it("boosts only the top forest belt, not the global outer density", () => {
-    expect(NATURE_ZONE_CONFIG.outer_forest.density).toBe(0.98);
-    expect(NATURE_ZONE_CONFIG.forest_transition.density).toBe(0.64);
-    expect(NATURE_ZONE_CONFIG.inner_clearing.density).toBe(0.08);
-    expect(FOREST_TOP_BAND_PX).toBe(340);
-    expect(FOREST_TOP_DENSITY_BOOST).toBe(0.32);
-    expect(FOREST_TOP_CLUSTER_BOOST).toBe(0.12);
-    expect(FOREST_TOP_GAP_REDUCTION).toBe(0.62);
+    expect(NATURE_ZONE_CONFIG.outer_forest.density).toBe(1);
+    expect(NATURE_ZONE_CONFIG.forest_transition.density).toBe(0.94);
+    expect(NATURE_ZONE_CONFIG.inner_clearing.density).toBe(0.22);
+    expect(FOREST_TOP_BAND_PX).toBe(640);
+    expect(FOREST_TOP_DENSITY_BOOST).toBe(0.42);
+    expect(FOREST_TOP_CLUSTER_BOOST).toBe(0.28);
+    expect(FOREST_TOP_GAP_REDUCTION).toBe(0.94);
     expect(natureTopFactor(-61, -21)).toBeGreaterThan(0.7);
     expect(natureTopFactor(-18, -19)).toBeLessThan(0.2);
     expect(natureIsTopForestBelt(-61, -21)).toBe(true);

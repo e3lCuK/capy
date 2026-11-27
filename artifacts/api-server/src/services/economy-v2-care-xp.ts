@@ -177,10 +177,17 @@ export function parseEconomyV2CareActivityResult(
   return { skillScore, collected, maximum };
 }
 
+/** Cumulative XP to reach levels 1–10. Keep in sync with bank-game levels.ts. */
+export const PLAYER_LEVEL_THRESHOLDS: readonly number[] = [
+  0, 500, 1000, 2500, 5000, 8000, 12000, 17000, 23000, 30000,
+];
+
+export const PLAYER_LEVEL_MAX = PLAYER_LEVEL_THRESHOLDS.length;
+
 export function calcPlayerLevel(xp: number): number {
-  if (xp >= 5000) return 5;
-  if (xp >= 2500) return 4;
-  if (xp >= 1000) return 3;
-  if (xp >= 300) return 2;
+  const total = Number.isFinite(xp) ? xp : 0;
+  for (let i = PLAYER_LEVEL_THRESHOLDS.length - 1; i >= 0; i--) {
+    if (total >= PLAYER_LEVEL_THRESHOLDS[i]) return i + 1;
+  }
   return 1;
 }

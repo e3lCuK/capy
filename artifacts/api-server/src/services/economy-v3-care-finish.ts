@@ -14,8 +14,22 @@ import {
   computeV3ActivityXp,
   computeV3ActivityGears,
 } from "./economy-v3-activity-rewards";
+import {
+  clampTreeStage,
+  computeSessionAppleAward,
+  resolvePersistedTreeStage,
+  resolveTreeStageFromGrowthMm,
+} from "./economy-v3-apple-production";
+import {
+  applyTreeGrowthAward,
+  computeEconomyV3TreeGrowth,
+} from "./economy-v3-tree-growth";
 import { parseEnergySpendSnapshot } from "./economy-v3-energy-origin";
 import { V3_CARE_SESSION_AND_CYCLE_SELECT_COLUMNS } from "./economy-v3-care-columns";
+import {
+  buildV3CareActivityResult,
+  parseV3CareActivityResult,
+} from "./economy-v3-care-activity-result";
 import { farmCapitalObjectForActivityKind } from "./economy-v3-farm-capital";
 import { isEconomyV3RootsEnabled } from "./economy-v3-feature";
 import {
@@ -36,9 +50,9 @@ import type { EconomyV3DbClient } from "./economy-v3-roots-settle";
 import {
   clampJuiceProgressRemainder,
   computeSessionJuiceAward,
+  parseFactoryCharge,
   factoryPublicFromRow,
   parseFactoryInt,
-  resolveFactoryProductionApples,
   resolveFactoryStageFromLifetime,
   storeWarehouseJuice,
   type FactoryPublicState,
@@ -48,6 +62,8 @@ import {
   parseWarehouseCapacity,
   parseWarehouseInt,
   resolveWarehouseStageFromCapacity,
+  V3_WAREHOUSE_PROGRESS_UNIT,
+  storeWarehouseApples,
   warehousePublicFromRow,
   type WarehousePublicState,
 } from "./economy-v3-warehouse";
@@ -87,8 +103,17 @@ export type FinishEconomyV3CareActivityResponse = {
   treeGrowthMM: number;
   pendingBaseReward: number;
   pendingBonusReward: number;
-  /** XP awarded on this finish (water/fertilizer). Sun XP waits for shovel claim. */
+  /** XP awarded on this finish. Sun, water, and fertilizer all pay here. */
   xp: number;
+  /** Whole apples stored on this sun finish. Zero for other activities and replays. */
+  applesAwarded: number;
+  /** Whole apples produced but destroyed because the warehouse was full. */
+  applesDiscarded: number;
+  /** Apple Progress 0–99 after this sun finish. */
+  appleProgress: number;
+  /** Integer millimetres added on this sun finish. */
+  treeGrowthAwarded: number;
+  treeGrowthRemainder: number;
   playerXp: number;
   playerLevel: number;
   v3Roots: EconomyV3RootsPublicState;
@@ -115,6 +140,10 @@ const V3_CARE_FINISH_SELECT = `
   player_level,
   v2_freshness,
   total_apples,
+  apple_progress,
+  tree_stage,
+  v3_care_sun_session_stage,
+  v3_long_care_cycles,
   warehouse_capacity,
   warehouse_gear_count,
   warehouse_gear_progress,
@@ -122,6 +151,8 @@ const V3_CARE_FINISH_SELECT = `
   factory_loaded_apples,
   factory_juice_progress,
   factory_lifetime_juice,
+  factory_water_consumed_charge,
+  factory_water_session_stage,
   v3_root_water_seconds,
   v3_root_sun_seconds,
   v3_root_fertilizer_seconds,
@@ -194,6 +225,7 @@ export async function finishEconomyV3CareActivity(
   skillRaw: unknown,
   nowMs: number = Date.now(),
   collectedRaw: unknown = 0,
+  options?: { fixedTutorialReward?: boolean },
 ): Promise<FinishEconomyV3CareActivityResponse> {
   if (!isEconomyV3RootsEnabled()) {
     throw new EconomyV3CareFinishError(
@@ -407,7 +439,8 @@ export async function finishEconomyV3CareActivity(
 
     // First successful finish: calculate income into pending (do not credit balance).
     // Coin click → claimAll applies pending to accounts + history (mm is Care claim).
-    // Tutorial (trusted tutorial_done === false): compute for response only — never persist.
+    // Tutorial skips skill income. Stage-8 sun catch pays fixed apples and one ruble,
+    // plus the same skill XP as the warehouse gear activity.
     let pendingBase =
       parseFloat(String(locked.pending_base_reward ?? "0")) || 0;
     let pendingBonus =
@@ -421,6 +454,11 @@ export async function finishEconomyV3CareActivity(
     let juiceAwarded = 0;
     let juiceDiscarded = 0;
     let juiceProgressAwarded = 0;
+    let applesAwarded = 0;
+    let applesDiscarded = 0;
+    let appleProgressOut = 0;
+    let treeGrowthAwarded = 0;
+    let treeGrowthRemainderOut = 0;
     let playerXp =
       parseInt(String(locked.player_xp ?? "0"), 10) || 0;
     let playerLevel =
@@ -439,17 +477,11 @@ export async function finishEconomyV3CareActivity(
         );
       }
 
-      const freshnessRaw = (locked as { v2_freshness?: unknown }).v2_freshness;
-      const freshness =
-        freshnessRaw != null && Number.isFinite(Number(freshnessRaw))
-          ? Number(freshnessRaw)
-          : 1;
       const awarded = computeV3ActivityIncomeFromOrigin({
         snapshot: parseEnergySpendSnapshot(
           locked.v3_care_activity_energy_snapshot,
         ),
         skill01: finished.skill,
-        freshness,
       });
       income = {
         base: awarded.base,
@@ -457,6 +489,121 @@ export async function finishEconomyV3CareActivity(
         total: awarded.total,
         presetSeconds,
       };
+
+      if (
+        tutorialActive &&
+        finished.activity === "fertilizer"
+      ) {
+        income = {
+          base: 1,
+          bonus: 0,
+          total: 1,
+          presetSeconds,
+        };
+        pendingBase += 1;
+        await client.query(
+          `UPDATE game_state
+           SET pending_base_reward = $2,
+               pending_bonus_reward = $3,
+               pending_income_object = $4,
+               updated_at = NOW()
+           WHERE user_id = $1`,
+          [String(userId), pendingBase, pendingBonus, "storage"],
+        );
+        locked.pending_base_reward = pendingBase;
+        locked.pending_bonus_reward = pendingBonus;
+      }
+
+      if (
+        tutorialActive &&
+        finished.activity === "sun" &&
+        options?.fixedTutorialReward === true
+      ) {
+        income = {
+          base: 1,
+          bonus: 0,
+          total: 1,
+          presetSeconds,
+        };
+        pendingBase += 1;
+        const nextApples = parseWarehouseInt(locked.total_apples) + 3;
+        await client.query(
+          `UPDATE game_state
+           SET pending_base_reward = $2,
+               pending_bonus_reward = $3,
+               pending_income_object = $4,
+               total_apples = $5,
+               v3_root_sun_seconds = 0,
+               v3_reserve_sun_seconds = 0,
+               updated_at = NOW()
+           WHERE user_id = $1`,
+          [String(userId), pendingBase, pendingBonus, "tree", nextApples],
+        );
+        locked.pending_base_reward = pendingBase;
+        locked.pending_bonus_reward = pendingBonus;
+        locked.total_apples = nextApples;
+        locked.v3_root_sun_seconds = 0;
+        locked.v3_reserve_sun_seconds = 0;
+        applesAwarded = 3;
+      }
+
+      if (
+        tutorialActive &&
+        finished.activity === "water" &&
+        options?.fixedTutorialReward === true
+      ) {
+        income = {
+          base: 1,
+          bonus: 0,
+          total: 1,
+          presetSeconds,
+        };
+        pendingBase += 1;
+        const applesNow = parseWarehouseInt(locked.total_apples);
+        const usedApples = Math.min(3, applesNow);
+        const nextApples = applesNow - usedApples;
+        const stored = storeWarehouseJuice({
+          capacity: parseWarehouseCapacity(locked.warehouse_capacity),
+          apples: nextApples,
+          juice: parseWarehouseInt(locked.warehouse_juice),
+          gearCount: parseWarehouseInt(locked.warehouse_gear_count),
+          addJuice: 1,
+        });
+        const nextLifetime =
+          parseFactoryInt(locked.factory_lifetime_juice) + stored.stored;
+        await client.query(
+          `UPDATE game_state
+           SET pending_base_reward = $2,
+               pending_bonus_reward = $3,
+               pending_income_object = $4,
+               total_apples = $5,
+               warehouse_juice = $6,
+               factory_lifetime_juice = $7,
+               v3_root_water_seconds = 0,
+               v3_reserve_water_seconds = 0,
+               updated_at = NOW()
+           WHERE user_id = $1`,
+          [
+            String(userId),
+            pendingBase,
+            pendingBonus,
+            "juice",
+            nextApples,
+            stored.juice,
+            nextLifetime,
+          ],
+        );
+        locked.pending_base_reward = pendingBase;
+        locked.pending_bonus_reward = pendingBonus;
+        locked.total_apples = nextApples;
+        locked.warehouse_juice = stored.juice;
+        locked.factory_lifetime_juice = nextLifetime;
+        locked.v3_root_water_seconds = 0;
+        locked.v3_reserve_water_seconds = 0;
+        juiceAwarded = stored.stored;
+        juiceDiscarded = stored.discarded;
+        juiceProgressAwarded = stored.stored > 0 ? 1 : 0;
+      }
 
       if (
         !tutorialActive &&
@@ -479,47 +626,93 @@ export async function finishEconomyV3CareActivity(
         locked.pending_bonus_reward = pendingBonus;
       }
 
-      if (finished.activity !== "sun") {
+      const tutorialSunXp =
+        tutorialActive &&
+        finished.activity === "sun" &&
+        options?.fixedTutorialReward === true;
+      if (finished.activity !== "sun" || tutorialSunXp) {
         xpAwarded = computeV3ActivityXp(presetSeconds, finished.skill);
         if (xpAwarded > 0) {
           playerXp = playerXp + xpAwarded;
           playerLevel = calcPlayerLevel(playerXp);
-          await client.query(
-            `UPDATE game_state
-             SET player_xp = $2,
-                 player_level = $3,
-                 updated_at = NOW()
-             WHERE user_id = $1`,
-            [String(userId), playerXp, playerLevel],
-          );
+          if (tutorialSunXp) {
+            const settledAt = new Date(nowMs);
+            await client.query(
+              `UPDATE game_state
+               SET player_xp = $2,
+                   player_level = $3,
+                   v3_care_cycle_claimed_at = $4,
+                   v3_care_cycle_claimed_xp = $5,
+                   v3_care_cycle_claimed_tree_growth = 0,
+                   v3_care_cycle_claimed_base_income = 0,
+                   v3_care_cycle_claimed_bonus_income = 0,
+                   v3_care_cycle_claimed_total_income = 0,
+                   updated_at = NOW()
+               WHERE user_id = $1`,
+              [String(userId), playerXp, playerLevel, settledAt, xpAwarded],
+            );
+            locked.v3_care_cycle_claimed_at = settledAt;
+            locked.v3_care_cycle_claimed_xp = xpAwarded;
+            locked.v3_care_cycle_claimed_tree_growth = 0;
+            locked.v3_care_cycle_claimed_base_income = 0;
+            locked.v3_care_cycle_claimed_bonus_income = 0;
+            locked.v3_care_cycle_claimed_total_income = 0;
+          } else {
+            await client.query(
+              `UPDATE game_state
+               SET player_xp = $2,
+                   player_level = $3,
+                   updated_at = NOW()
+               WHERE user_id = $1`,
+              [String(userId), playerXp, playerLevel],
+            );
+          }
           locked.player_xp = playerXp;
           locked.player_level = playerLevel;
         }
       }
+      if (tutorialSunXp && xpAwarded <= 0 && locked.v3_care_cycle_claimed_at == null) {
+        const settledAt = new Date(nowMs);
+        await client.query(
+          `UPDATE game_state
+           SET v3_care_cycle_claimed_at = $2,
+               v3_care_cycle_claimed_xp = 0,
+               v3_care_cycle_claimed_tree_growth = 0,
+               v3_care_cycle_claimed_base_income = 0,
+               v3_care_cycle_claimed_bonus_income = 0,
+               v3_care_cycle_claimed_total_income = 0,
+               updated_at = NOW()
+           WHERE user_id = $1`,
+          [String(userId), settledAt],
+        );
+        locked.v3_care_cycle_claimed_at = settledAt;
+        locked.v3_care_cycle_claimed_xp = 0;
+        locked.v3_care_cycle_claimed_tree_growth = 0;
+        locked.v3_care_cycle_claimed_base_income = 0;
+        locked.v3_care_cycle_claimed_bonus_income = 0;
+        locked.v3_care_cycle_claimed_total_income = 0;
+      }
 
       if (finished.activity === "water" && !tutorialActive) {
-        const usedApples = resolveFactoryProductionApples({
-          warehouseApples: locked.total_apples,
-          lifetimeJuice: locked.factory_lifetime_juice,
-        });
-        if (usedApples >= 3) {
+        const consumedCharge = parseFactoryCharge(
+          locked.factory_water_consumed_charge,
+        );
+        const snapshotStage = Number(locked.factory_water_session_stage);
+        if (consumedCharge > 0 && snapshotStage >= 1 && snapshotStage <= 5) {
           const juiceAward = computeSessionJuiceAward({
-            apples: usedApples,
+            consumedCharge,
             T: presetSeconds,
             skill: finished.skill,
-            stage: resolveFactoryStageFromLifetime(
-              locked.factory_lifetime_juice,
-            ),
+            stage: snapshotStage,
             currentProgress: clampJuiceProgressRemainder(
               locked.factory_juice_progress,
             ),
           });
-          const nextApples =
-            parseWarehouseInt(locked.total_apples) - usedApples;
           const stored = storeWarehouseJuice({
             capacity: parseWarehouseCapacity(locked.warehouse_capacity),
-            apples: nextApples,
+            apples: parseWarehouseInt(locked.total_apples),
             juice: parseWarehouseInt(locked.warehouse_juice),
+            gearCount: parseWarehouseInt(locked.warehouse_gear_count),
             addJuice: juiceAward.wholeJuices,
           });
           const nextLifetime =
@@ -527,11 +720,11 @@ export async function finishEconomyV3CareActivity(
             juiceAward.wholeJuices;
           await client.query(
             `UPDATE game_state
-             SET factory_loaded_apples = 0,
-                 factory_juice_progress = $2,
+             SET factory_juice_progress = $2,
                  factory_lifetime_juice = $3,
                  warehouse_juice = $4,
-                 total_apples = $5,
+                 factory_water_consumed_charge = 0,
+                 factory_water_session_stage = NULL,
                  updated_at = NOW()
              WHERE user_id = $1`,
             [
@@ -539,31 +732,50 @@ export async function finishEconomyV3CareActivity(
               juiceAward.nextProgress,
               nextLifetime,
               stored.juice,
-              nextApples,
             ],
           );
-          locked.factory_loaded_apples = 0;
           locked.factory_juice_progress = juiceAward.nextProgress;
           locked.factory_lifetime_juice = nextLifetime;
           locked.warehouse_juice = stored.juice;
-          locked.total_apples = nextApples;
+          locked.factory_water_consumed_charge = 0;
+          locked.factory_water_session_stage = null;
           juiceAwarded = stored.stored;
           juiceDiscarded = stored.discarded;
-          juiceProgressAwarded =
-            Math.round(juiceAward.awardedPercent) / 100;
+          juiceProgressAwarded = juiceAward.awardedPercent / 100;
+        } else {
+          await client.query(
+            `UPDATE game_state
+             SET factory_water_consumed_charge = 0,
+                 factory_water_session_stage = NULL,
+                 updated_at = NOW()
+             WHERE user_id = $1`,
+            [String(userId)],
+          );
+          locked.factory_water_consumed_charge = 0;
+          locked.factory_water_session_stage = null;
         }
       }
 
-      if (finished.activity === "fertilizer" && !tutorialActive) {
-        const gearAward = computeV3ActivityGears("fertilizer", {
+      if (finished.activity === "fertilizer") {
+        const currentGearProgress = clampGearProgressRemainder(
+          locked.warehouse_gear_progress,
+        );
+        let gearAward = computeV3ActivityGears("fertilizer", {
           skill01: finished.skill,
           presetSeconds,
           stage: resolveWarehouseStageFromCapacity(locked.warehouse_capacity),
-          currentProgress: clampGearProgressRemainder(
-            locked.warehouse_gear_progress,
-          ),
+          currentProgress: currentGearProgress,
         });
-        if (gearAward.awardedPercent > 0) {
+        // Tutorial reward is exactly one gear. Skill does not add a fraction.
+        if (tutorialActive) {
+          gearAward = {
+            ...gearAward,
+            wholeGears: 1,
+            awardedPercent: V3_WAREHOUSE_PROGRESS_UNIT,
+            nextProgress: currentGearProgress,
+          };
+        }
+        if (gearAward.wholeGears > 0 || gearAward.awardedPercent > 0) {
           const nextCount =
             parseWarehouseInt(locked.warehouse_gear_count) + gearAward.wholeGears;
           await client.query(
@@ -581,6 +793,204 @@ export async function finishEconomyV3CareActivity(
             Math.round(gearAward.awardedPercent) / 100;
         }
       }
+
+      if (finished.activity === "sun" && !tutorialActive) {
+        const sunPreset = presetSeconds;
+        const sunSkill = finished.skill;
+        let appleProgress =
+          Number(locked.apple_progress);
+        if (!Number.isFinite(appleProgress) || appleProgress < 0) appleProgress = 0;
+        let treeGrowthRemainder =
+          Number(locked.tree_growth_remainder);
+        if (!Number.isFinite(treeGrowthRemainder) || treeGrowthRemainder < 0) {
+          treeGrowthRemainder = 0;
+        }
+        let totalApples = parseWarehouseInt(locked.total_apples);
+        let longCareCycles = parseWarehouseInt(locked.v3_long_care_cycles);
+        const treeStageNow = resolvePersistedTreeStage({
+          treeStage: locked.tree_stage,
+          treeGrowthMm: treeGrowthMM,
+        });
+        const sessionStage = clampTreeStage(
+          locked.v3_care_sun_session_stage != null &&
+            locked.v3_care_sun_session_stage !== ""
+            ? locked.v3_care_sun_session_stage
+            : treeStageNow,
+        );
+        xpAwarded = computeV3ActivityXp(sunPreset, sunSkill);
+        if (xpAwarded > 0) {
+          playerXp = playerXp + xpAwarded;
+          playerLevel = calcPlayerLevel(playerXp);
+        }
+        const appleAward = computeSessionAppleAward({
+          T: sunPreset,
+          skill: sunSkill,
+          stage: sessionStage,
+          currentProgress: appleProgress,
+        });
+        const storedApples = storeWarehouseApples({
+          capacity: parseWarehouseCapacity(locked.warehouse_capacity),
+          apples: totalApples,
+          juice: parseWarehouseInt(locked.warehouse_juice),
+          gearCount: parseWarehouseInt(locked.warehouse_gear_count),
+          addApples: appleAward.wholeApples,
+        });
+        applesAwarded = storedApples.stored;
+        applesDiscarded = storedApples.discarded;
+        appleProgress = appleAward.nextProgress;
+        totalApples = storedApples.apples;
+        const growth = computeEconomyV3TreeGrowth({
+          water: { presetSeconds: 5, skill: 0 },
+          sun: { presetSeconds: sunPreset, skill: sunSkill },
+          fertilizer: { presetSeconds: 5, skill: 0 },
+          longCareCycles,
+        });
+        const appliedGrowth = applyTreeGrowthAward({
+          currentMm: treeGrowthMM,
+          currentRemainder: treeGrowthRemainder,
+          growthMm:
+            growth.growthMm > 0 ? growth.growthMm : growth.awardedMm,
+        });
+        treeGrowthMM = appliedGrowth.treeGrowthMm;
+        treeGrowthRemainder = appliedGrowth.treeGrowthRemainder;
+        treeGrowthAwarded = appliedGrowth.awardedMm;
+        const treeStage = resolveTreeStageFromGrowthMm(treeGrowthMM);
+        longCareCycles = longCareCycles + 1;
+        appleProgressOut = appleProgress;
+        treeGrowthRemainderOut = treeGrowthRemainder;
+        await client.query(
+          `UPDATE game_state
+           SET player_xp = $2,
+               player_level = $3,
+               total_apples = $4,
+               apple_progress = $5,
+               tree_stage = $6,
+               v3_long_care_cycles = $7,
+               tree_growth_mm = $8,
+               tree_growth_remainder = $9,
+               v3_care_cycle_water_completed = FALSE,
+               v3_care_cycle_water_preset_seconds = NULL,
+               v3_care_cycle_water_skill = NULL,
+               v3_care_cycle_sun_completed = FALSE,
+               v3_care_cycle_sun_preset_seconds = NULL,
+               v3_care_cycle_sun_skill = NULL,
+               v3_care_cycle_fertilizer_completed = FALSE,
+               v3_care_cycle_fertilizer_preset_seconds = NULL,
+               v3_care_cycle_fertilizer_skill = NULL,
+               v3_care_cycle_started_at = NULL,
+               v3_care_cycle_completed_at = NULL,
+               v3_care_cycle_finished_at = NULL,
+               v3_care_cycle_status = NULL,
+               v3_care_hold_excess = FALSE,
+               v3_post_collect_pause = FALSE,
+               v3_care_cycle_total_preset_seconds = NULL,
+               v3_care_cycle_average_skill = NULL,
+               v3_care_cycle_claimed_at = NULL,
+               v3_care_cycle_claimed_xp = NULL,
+               v3_care_cycle_claimed_tree_growth = NULL,
+               v3_care_cycle_claimed_base_income = NULL,
+               v3_care_cycle_claimed_bonus_income = NULL,
+               v3_care_cycle_claimed_total_income = NULL,
+               v3_care_cycle_energy_snapshots = '{}'::jsonb,
+               updated_at = NOW()
+           WHERE user_id = $1`,
+          [
+            String(userId),
+            playerXp,
+            playerLevel,
+            totalApples,
+            appleProgress,
+            treeStage,
+            longCareCycles,
+            treeGrowthMM,
+            treeGrowthRemainder,
+          ],
+        );
+        locked.player_xp = playerXp;
+        locked.player_level = playerLevel;
+        locked.total_apples = totalApples;
+        locked.apple_progress = appleProgress;
+        locked.tree_stage = treeStage;
+        locked.tree_growth_mm = treeGrowthMM;
+        locked.tree_growth_remainder = treeGrowthRemainder;
+        locked.v3_long_care_cycles = longCareCycles;
+        locked.v3_care_cycle_water_completed = false;
+        locked.v3_care_cycle_water_preset_seconds = null;
+        locked.v3_care_cycle_water_skill = null;
+        locked.v3_care_cycle_sun_completed = false;
+        locked.v3_care_cycle_sun_preset_seconds = null;
+        locked.v3_care_cycle_sun_skill = null;
+        locked.v3_care_cycle_fertilizer_completed = false;
+        locked.v3_care_cycle_fertilizer_preset_seconds = null;
+        locked.v3_care_cycle_fertilizer_skill = null;
+        locked.v3_care_cycle_started_at = null;
+        locked.v3_care_cycle_completed_at = null;
+        locked.v3_care_cycle_finished_at = null;
+        locked.v3_care_cycle_status = null;
+        locked.v3_care_hold_excess = false;
+        locked.v3_post_collect_pause = false;
+        locked.v3_care_cycle_total_preset_seconds = null;
+        locked.v3_care_cycle_average_skill = null;
+        locked.v3_care_cycle_claimed_at = null;
+        locked.v3_care_cycle_claimed_xp = null;
+        locked.v3_care_cycle_claimed_tree_growth = null;
+        locked.v3_care_cycle_claimed_base_income = null;
+        locked.v3_care_cycle_claimed_bonus_income = null;
+        locked.v3_care_cycle_claimed_total_income = null;
+      }
+    }
+
+    if (!finished.alreadyCompleted) {
+      const activityResult = buildV3CareActivityResult({
+        activity: finished.activity,
+        presetSeconds,
+        skill: finished.skill,
+        xp: xpAwarded,
+        income,
+        applesAwarded,
+        applesDiscarded,
+        juiceAwarded,
+        juiceDiscarded,
+        gearsAwarded,
+        appleProgress: appleProgressOut,
+        gearProgressAwarded,
+        juiceProgressAwarded,
+        treeGrowthAwarded,
+        treeGrowthRemainder: treeGrowthRemainderOut,
+        playerXp,
+        playerLevel,
+      });
+      await client.query(
+        `UPDATE game_state
+         SET v3_care_activity_result = $2::jsonb,
+             updated_at = NOW()
+         WHERE user_id = $1`,
+        [String(userId), JSON.stringify(activityResult)],
+      );
+      locked.v3_care_activity_result = activityResult;
+    } else {
+      const saved = parseV3CareActivityResult(locked.v3_care_activity_result);
+      if (saved && saved.activity === finished.activity) {
+        xpAwarded = saved.xp;
+        income = {
+          base: saved.income.base,
+          bonus: saved.income.bonus,
+          total: saved.income.total,
+          presetSeconds: saved.presetSeconds,
+        };
+        applesAwarded = saved.stored.apples;
+        applesDiscarded = saved.discarded.apples;
+        juiceAwarded = saved.stored.juice;
+        juiceDiscarded = saved.discarded.juice;
+        gearsAwarded = saved.stored.gears;
+        gearProgressAwarded = saved.progress.gear;
+        juiceProgressAwarded = saved.progress.juice;
+        appleProgressOut = saved.progress.apple;
+        treeGrowthAwarded = saved.treeGrowthAwarded;
+        treeGrowthRemainderOut = saved.treeGrowthRemainder;
+        playerXp = saved.playerXp;
+        playerLevel = saved.playerLevel;
+      }
     }
 
     await client.query("COMMIT");
@@ -596,6 +1006,11 @@ export async function finishEconomyV3CareActivity(
       pendingBaseReward: pendingBase,
       pendingBonusReward: pendingBonus,
       xp: xpAwarded,
+      applesAwarded,
+      applesDiscarded,
+      appleProgress: appleProgressOut,
+      treeGrowthAwarded,
+      treeGrowthRemainder: treeGrowthRemainderOut,
       playerXp,
       playerLevel,
       v3Roots: buildEconomyV3RootsPublicState(locked, {

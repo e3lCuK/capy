@@ -1,5 +1,6 @@
 import type { Router } from "express";
 import { pool } from "@workspace/db";
+import { calcPlayerLevel } from "../services/economy-v2-care-xp";
 import { areDebugRoutesEnabled } from "./debug-enabled";
 
 function requireAuth(req: any, res: any, next: any) {
@@ -7,15 +8,6 @@ function requireAuth(req: any, res: any, next: any) {
   if (!userId) return res.status(401).json({ error: "Unauthorized" });
   req.userId = String(userId);
   next();
-}
-
-/** Same thresholds as session completion in game.ts / bank-game levels.ts. */
-function calcLevel(xp: number): number {
-  if (xp >= 5000) return 5;
-  if (xp >= 2500) return 4;
-  if (xp >= 1000) return 3;
-  if (xp >= 300) return 2;
-  return 1;
 }
 
 /** Finite integer (positive, negative, or zero). Rejects floats / NaN / Infinity. */
@@ -44,7 +36,7 @@ export function registerDebugResourcesRoutes(router: Router) {
       if (row.rows.length === 0) return res.status(404).json({ error: "Not found" });
 
       const playerXP = Math.max(0, (parseInt(row.rows[0].player_xp, 10) || 0) + xp);
-      const playerLevel = calcLevel(playerXP);
+      const playerLevel = calcPlayerLevel(playerXP);
       await pool.query(
         `UPDATE game_state SET player_xp = $2, player_level = $3, updated_at = NOW() WHERE user_id = $1`,
         [userId, playerXP, playerLevel],

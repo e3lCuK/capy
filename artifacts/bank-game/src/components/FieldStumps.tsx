@@ -4,6 +4,8 @@
  */
 
 import stumpUrl from "@/assets/field-stump.png";
+
+export const FIELD_STUMP_BOOT_URL = stumpUrl;
 import IsoAnchorMarker from "@/components/IsoAnchorMarker";
 import { fieldStumpArtStyle } from "@/lib/fieldStumpArt";
 import {
@@ -40,7 +42,8 @@ export default function FieldStumps() {
           >
             <img
               className="field-stump-art"
-              src={stumpUrl}
+              data-field-boot-art=""
+              src={FIELD_STUMP_BOOT_URL}
               alt=""
               draggable={false}
               aria-hidden="true"

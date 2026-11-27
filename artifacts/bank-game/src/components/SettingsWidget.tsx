@@ -1,6 +1,12 @@
 import { useState } from "react";
-import { Mail, Lock, Check, X, LogOut, Bell } from "lucide-react";
 import { useAuth } from "@/lib/auth";
+import HudNoticeOutline from "@/components/HudNoticeOutline";
+import hudBellArtUrl from "@/assets/hud-bell.png";
+import hudMailArtUrl from "@/assets/hud-mail.png";
+import hudLockArtUrl from "@/assets/hud-lock.png";
+import hudLogoutArtUrl from "@/assets/hud-logout.png";
+import hudCheckArtUrl from "@/assets/hud-check.png";
+import hudCloseArtUrl from "@/assets/hud-close.png";
 
 type SettingsPanel = "email" | "password" | null;
 
@@ -8,9 +14,16 @@ interface SettingsWidgetProps {
   onClose: () => void;
   onOpenDailyReward: () => void;
   dailyAvailable: boolean;
+  /** Visit-day bell. Omitted during the tutorial; the main game keeps it. */
+  showDailyReward?: boolean;
 }
 
-export default function SettingsWidget({ onClose, onOpenDailyReward, dailyAvailable }: SettingsWidgetProps) {
+export default function SettingsWidget({
+  onClose,
+  onOpenDailyReward,
+  dailyAvailable,
+  showDailyReward = true,
+}: SettingsWidgetProps) {
   const { logout, updateEmail, changePassword } = useAuth();
   const [panel, setPanel] = useState<SettingsPanel>(null);
 
@@ -65,10 +78,10 @@ export default function SettingsWidget({ onClose, onOpenDailyReward, dailyAvaila
             onKeyDown={e => e.key === "Enter" && saveEmail()}
           />
           <button className="settings-save-sm" onClick={saveEmail} disabled={emailBusy} title="Сохранить">
-            {emailBusy ? "…" : <Check size={12} strokeWidth={2.25} />}
+            {emailBusy ? "…" : <img className="game-hud-art" src={hudCheckArtUrl} alt="" draggable={false} />}
           </button>
           <button className="settings-save-sm settings-close-sm" onClick={close} title="Закрыть">
-            <X size={12} strokeWidth={2.25} />
+            <img className="game-hud-art" src={hudCloseArtUrl} alt="" draggable={false} />
           </button>
         </div>
         {emailErr && <p className="settings-err">{emailErr}</p>}
@@ -91,10 +104,10 @@ export default function SettingsWidget({ onClose, onOpenDailyReward, dailyAvaila
             onKeyDown={e => e.key === "Enter" && savePw()}
           />
           <button className="settings-save-sm" onClick={savePw} disabled={pwBusy} title="Сохранить">
-            {pwBusy ? "…" : <Check size={12} strokeWidth={2.25} />}
+            {pwBusy ? "…" : <img className="game-hud-art" src={hudCheckArtUrl} alt="" draggable={false} />}
           </button>
           <button className="settings-save-sm settings-close-sm" onClick={close} title="Закрыть">
-            <X size={12} strokeWidth={2.25} />
+            <img className="game-hud-art" src={hudCloseArtUrl} alt="" draggable={false} />
           </button>
         </div>
         {pwErr && <p className="settings-err">{pwErr}</p>}
@@ -106,18 +119,26 @@ export default function SettingsWidget({ onClose, onOpenDailyReward, dailyAvaila
   return (
     <div className="settings-widget">
       <div className="settings-icon-row">
-        <button className="settings-action-btn settings-bell-btn" onClick={onOpenDailyReward} title="Ежедневные награды">
-          <Bell size={14} strokeWidth={2.25} />
-          {dailyAvailable && <span className="settings-bell-dot" />}
-        </button>
+        {showDailyReward ? (
+          <button
+            type="button"
+            className="settings-action-btn"
+            data-settings-daily="true"
+            onClick={onOpenDailyReward}
+            title="Ежедневные награды"
+          >
+            <img className="game-hud-art" src={hudBellArtUrl} alt="" draggable={false} />
+            {dailyAvailable ? <HudNoticeOutline /> : null}
+          </button>
+        ) : null}
         <button className="settings-action-btn" onClick={() => setPanel("email")} title="Почта">
-          <Mail size={14} strokeWidth={2.25} />
+          <img className="game-hud-art" src={hudMailArtUrl} alt="" draggable={false} />
         </button>
         <button className="settings-action-btn" onClick={() => setPanel("password")} title="Пароль">
-          <Lock size={14} strokeWidth={2.25} />
+          <img className="game-hud-art" src={hudLockArtUrl} alt="" draggable={false} />
         </button>
         <button className="settings-action-btn settings-action-logout" onClick={() => logout()} title="Выйти">
-          <LogOut size={14} strokeWidth={2.25} />
+          <img className="game-hud-art" src={hudLogoutArtUrl} alt="" draggable={false} />
         </button>
       </div>
     </div>

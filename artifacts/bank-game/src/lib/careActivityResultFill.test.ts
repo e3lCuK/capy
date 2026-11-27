@@ -83,8 +83,7 @@ describe("careActivityResultFill — итоговое заполнение ку�
     expect(careCompletedToTransitionDelayMs()).toBe(
       CARE_FILL_ANIMATION_MS + CARE_RESULT_HOLD_MS,
     );
-    expect(CARE_RESULT_HOLD_MS).toBeGreaterThanOrEqual(250);
-    expect(CARE_RESULT_HOLD_MS).toBeLessThanOrEqual(350);
+    expect(CARE_RESULT_HOLD_MS).toBe(500);
     const path = [
       { type: "all_done" as const },
       { type: "start_transition" as const },
@@ -95,7 +94,7 @@ describe("careActivityResultFill — итоговое заполнение ку�
       "activities" as const,
     );
     expect(path).toBe("care_button");
-    expect(CARE_TO_SHOVEL_MS).toBeLessThanOrEqual(450);
+    expect(CARE_TO_SHOVEL_MS).toBe(900);
   });
 
   it("8. snapshot/rerender merge does not reset fill", () => {

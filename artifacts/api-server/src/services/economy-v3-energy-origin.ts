@@ -428,6 +428,25 @@ export function applyEnergyOriginSettle(input: {
  * Move the oldest `acceptedSeconds` from root → reserve; remaining root
  * seconds are discarded (excess overflow). Root bank is cleared.
  */
+/** Move a slice of root energy into the reserve and keep the rest on the root. */
+export function moveEnergyOriginRootSecondsToReserve(
+  ledger: EnergyOriginLedger,
+  kind: EnergyOriginKind,
+  seconds: number,
+): EnergyOriginLedger {
+  const { consumed, remaining } = consumeEnergyOriginFifo(
+    ledger[kind].root,
+    seconds,
+  );
+  const next = cloneEnergyOriginLedger(ledger);
+  next[kind].root = remaining;
+  next[kind].reserve = coalesceEnergyOriginEntries([
+    ...next[kind].reserve,
+    ...consumed,
+  ]);
+  return next;
+}
+
 export function transferEnergyOriginRootToReserve(
   ledger: EnergyOriginLedger,
   kind: EnergyOriginKind,

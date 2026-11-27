@@ -15,11 +15,8 @@ import {
   shouldThemeV3ActivityButton,
 } from "./v3ActivityCards";
 import {
-  areV3TutorialAllReservesReady,
   isV3TutorialActivitiesInteractionLocked,
-  nextV3TutorialStepFromCompletedActivities,
-  nextV3TutorialStepAfterRootTransfer,
-  resolveV3TutorialStepFromServer,
+  V3_TUTORIAL_FARMER_SPEECH,
   v3TutorialOverlayConfig,
 } from "./tutorialFlow";
 
@@ -176,50 +173,24 @@ function transferredRoot(
   };
 }
 
-describe("tutorial v3: all roots then all activities", () => {
-  it("1. requires three roots in a row; Care activities free order after that", () => {
-    expect(nextV3TutorialStepAfterRootTransfer("water")).toBe("v3-root-sun");
-    expect(nextV3TutorialStepAfterRootTransfer("sun")).toBe(
-      "v3-root-fertilizer",
+describe("tutorial plant step and live activity cards", () => {
+  it("locks Care until finishV3FarmTutorial", () => {
+    expect(isV3TutorialActivitiesInteractionLocked("plant-sprout", false)).toBe(
+      true,
     );
-    expect(nextV3TutorialStepAfterRootTransfer("fertilizer")).toBe(
-      "v3-activities-intro",
-    );
-    expect(
-      nextV3TutorialStepFromCompletedActivities({
-        water: true,
-        sun: false,
-        fertilizer: false,
-      }),
-    ).toBe("v3-activities-intro");
-    expect(
-      nextV3TutorialStepFromCompletedActivities({
-        water: false,
-        sun: true,
-        fertilizer: true,
-      }),
-    ).toBe("v3-activities-intro");
-    expect(
-      nextV3TutorialStepFromCompletedActivities({
-        water: true,
-        sun: true,
-        fertilizer: true,
-      }),
-    ).toBe("complete");
-  });
-
-  it("2–3. after 1st/2nd transfer the collected activity can start", () => {
-    const afterWater = sampleV3(transferredRoot("water", ["water"]));
-    expect(areV3TutorialAllReservesReady(afterWater)).toBe(false);
-    expect(
-      resolveV3TutorialStepFromServer({
-        tutorialDone: false,
-        v3Roots: afterWater,
-      }),
-    ).toBe("v3-root-sun");
-    expect(isV3TutorialActivitiesInteractionLocked("v3-root-sun", false)).toBe(
+    expect(isV3TutorialActivitiesInteractionLocked("plant-sprout", true)).toBe(
       false,
     );
+    expect(isV3TutorialActivitiesInteractionLocked(null, false)).toBe(false);
+    const flowSrc = readFileSync(join(here, "tutorialFlow.ts"), "utf8");
+    expect(flowSrc).not.toContain("areV3TutorialAllReservesReady");
+    expect(flowSrc).not.toContain("resolveV3TutorialStepFromServer");
+    expect(flowSrc).not.toContain("nextV3TutorialStepAfterRootTransfer");
+    expect(pageSrc).toContain("isV3TutorialActivitiesInteractionLocked");
+  });
+
+  it("collected reserves still theme the live activity card", () => {
+    const afterWater = sampleV3(transferredRoot("water", ["water"]));
     expect(
       shouldThemeV3ActivityButton(resolveV3ActivityCard("water", afterWater)),
     ).toBe(true);
@@ -230,34 +201,9 @@ describe("tutorial v3: all roots then all activities", () => {
       ),
     ).toBe(false);
 
-    const afterSun = sampleV3(transferredRoot("sun", ["water", "sun"]));
-    expect(areV3TutorialAllReservesReady(afterSun)).toBe(false);
-    expect(
-      resolveV3TutorialStepFromServer({
-        tutorialDone: false,
-        v3Roots: afterSun,
-      }),
-    ).toBe("v3-root-fertilizer");
-    expect(
-      isV3TutorialActivitiesInteractionLocked("v3-root-fertilizer", false),
-    ).toBe(false);
-  });
-
-  it("4–5. after third transfer all three activities unlock together", () => {
     const afterAll = sampleV3(
       transferredRoot("fertilizer", ["water", "sun", "fertilizer"]),
     );
-    expect(areV3TutorialAllReservesReady(afterAll)).toBe(true);
-    expect(
-      resolveV3TutorialStepFromServer({
-        tutorialDone: false,
-        v3Roots: afterAll,
-      }),
-    ).toBe("v3-activities-intro");
-    expect(
-      isV3TutorialActivitiesInteractionLocked("v3-activities-intro", false),
-    ).toBe(false);
-
     for (const kind of ["water", "sun", "fertilizer"] as const) {
       const card = resolveV3ActivityCard(kind, afterAll);
       expect(card.playable).toBe(true);
@@ -266,123 +212,11 @@ describe("tutorial v3: all roots then all activities", () => {
     }
   });
 
-  it("6. F5 recovery stays on roots until all three, then activities", () => {
-    expect(
-      resolveV3TutorialStepFromServer({
-        tutorialDone: false,
-        v3Roots: sampleV3(transferredRoot("water", ["water"])),
-      }),
-    ).toBe("v3-root-sun");
-
-    expect(
-      resolveV3TutorialStepFromServer({
-        tutorialDone: false,
-        v3Roots: sampleV3(
-          transferredRoot("fertilizer", ["water", "sun", "fertilizer"]),
-        ),
-      }),
-    ).toBe("v3-activities-intro");
-
-    const afterWaterActivity = sampleV3({
-      ...transferredRoot("fertilizer", ["water", "sun", "fertilizer"]),
-      reserves: {
-        water: { seconds: 0, capacitySeconds: 20, playable: false },
-        sun: { seconds: 5, capacitySeconds: 20, playable: true },
-        fertilizer: { seconds: 5, capacitySeconds: 20, playable: true },
-      },
-      careAvailability: {
-        water: { reserveSeconds: 0, playable: false, maxPresetSeconds: 0 },
-        sun: { reserveSeconds: 5, playable: true, maxPresetSeconds: 5 },
-        fertilizer: { reserveSeconds: 5, playable: true, maxPresetSeconds: 5 },
-      },
-      careCycle: {
-        ...sampleV3().careCycle,
-        activities: {
-          water: { completed: true, presetSeconds: 5, skill: 0.7 },
-          sun: { completed: false, presetSeconds: null, skill: null },
-          fertilizer: { completed: false, presetSeconds: null, skill: null },
-        },
-      },
-    });
-    expect(
-      resolveV3TutorialStepFromServer({
-        tutorialDone: false,
-        v3Roots: afterWaterActivity,
-      }),
-    ).toBe("v3-activities-intro");
-
-    const afterSunOnly = sampleV3({
-      ...transferredRoot("fertilizer", ["water", "sun", "fertilizer"]),
-      reserves: {
-        water: { seconds: 5, capacitySeconds: 20, playable: true },
-        sun: { seconds: 0, capacitySeconds: 20, playable: false },
-        fertilizer: { seconds: 5, capacitySeconds: 20, playable: true },
-      },
-      careAvailability: {
-        water: { reserveSeconds: 5, playable: true, maxPresetSeconds: 5 },
-        sun: { reserveSeconds: 0, playable: false, maxPresetSeconds: 0 },
-        fertilizer: { reserveSeconds: 5, playable: true, maxPresetSeconds: 5 },
-      },
-      careCycle: {
-        ...sampleV3().careCycle,
-        startedAt: "2026-07-25T12:00:00.000Z",
-        status: "in_progress",
-        activities: {
-          water: { completed: false, presetSeconds: null, skill: null },
-          sun: { completed: true, presetSeconds: 5, skill: 0.7 },
-          fertilizer: { completed: false, presetSeconds: null, skill: null },
-        },
-      },
-    });
-    expect(
-      resolveV3TutorialStepFromServer({
-        tutorialDone: false,
-        v3Roots: afterSunOnly,
-      }),
-    ).toBe("v3-activities-intro");
-  });
-
-  it("activity-phase overlay remains; root-phase has collect-energy card", () => {
-    expect(v3TutorialOverlayConfig("v3-root-water")).toEqual({
-      icon: "energy",
-      text: "Соберите энергию из\u00A0корней",
-      hint: "Нажмите на\u00A0корневые ячейки по\u00A0очереди.",
-      accent: "#c9920a",
-    });
-    expect(
-      v3TutorialOverlayConfig("v3-activities-intro", {
-        recommendedActivity: "water",
-      }),
-    ).toEqual({
-      icon: "water",
-      text: "Пройдите активность",
-      hint: "Ловите капли воды.",
-      accent: "#ef4444",
-    });
-    expect(
-      v3TutorialOverlayConfig("v3-activities-intro", {
-        recommendedActivity: "sun",
-      }),
-    ).toEqual({
-      icon: "sun",
-      text: "Пройдите активность",
-      hint: "Собирайте солнечные лучи.",
-      accent: "#ffc107",
-    });
-    expect(
-      v3TutorialOverlayConfig("v3-activities-intro", {
-        recommendedActivity: "fertilizer",
-      }),
-    ).toEqual({
-      icon: "fertilizer",
-      text: "Пройдите активность",
-      hint: "Собирайте гранулы в\u00A0ряд.",
-      accent: "#f0a020",
-    });
-    expect(pageSrc).toContain(
-      "after roots, all playable activities stay clickable",
+  it("plant overlay is Max's first line", () => {
+    expect(v3TutorialOverlayConfig("plant-sprout")).toEqual(
+      V3_TUTORIAL_FARMER_SPEECH[0],
     );
+    expect(v3TutorialOverlayConfig(null)).toBeNull();
     expect(pageSrc).toContain("pulse is recommendation only");
   });
 });
-

@@ -1,16 +1,16 @@
 import { useState, useEffect, useRef } from "react";
-import GameTimer from "./GameTimer";
-import FertilizerIcon, { WarehouseGearIcon } from "./FertilizerIcon";
-import FertilizerGranuleIcon, { GearTileIcon } from "./FertilizerGranuleIcon";
-import {
-  V3_ACTIVITY_ACCENT_COLORS,
-  V3_ACTIVITY_FILL_WASH_COLORS,
-} from "@/lib/v3ActivityColors";
-import { minigameResultLabel, minigameSkillPercent, fertilizerMaxMatchesForDuration } from "@/lib/minigameSkill";
+import { minigameSkillPercent, fertilizerMaxMatchesForDuration } from "@/lib/minigameSkill";
+import headerGearArtUrl from "@/assets/activity-gear-banner.png";
+import hourglassArtUrl from "@/assets/warehouse-energy-hourglass.png";
+import gearMoveHintArrowUrl from "@/assets/hint-arrow.png";
+import matchGearRedUrl from "@/assets/match-gear-red.png";
+import matchGearOrangeUrl from "@/assets/match-gear-orange.png";
+import matchGearBrownUrl from "@/assets/match-gear-brown.png";
+import matchGearGreenUrl from "@/assets/match-gear-green.png";
+import matchGearPurpleUrl from "@/assets/match-gear-purple.png";
 
 /**
- * Match-3 fertilizer activity (former leaf collector).
- * Tiles: warehouse = filled cogs; tutorial Care = chestnut granules.
+ * Match-3 gear activity. The old granule card is gone.
  */
 
 interface Props {
@@ -18,30 +18,25 @@ interface Props {
   bonusSeconds?: number;
   /** Economy v2: absolute duration in whole seconds (overrides 15 + bonus). */
   durationSec?: number;
-  /** Warehouse field: gears instead of fertilizer pellets. */
-  gears?: boolean;
+  /** Tutorial only: point at a swap that lines up three gears. */
+  showMoveHints?: boolean;
 }
 
 const GRID = 5;
 const TYPES = 5;
-const GAME_MS = 15_000;
 
 const COLORS = ["green", "brown", "yellow", "blue", "purple"] as const;
 type Color = (typeof COLORS)[number];
 type Grid = (Color | null)[][];
 
-const TILE_BG: Record<Color, string> = {
-  green:  "#22c55e",
-  // Activity amber — keep identical to fertilizer button --ac.
-  brown:  V3_ACTIVITY_ACCENT_COLORS.fertilizer,
-  // Darker gold so it does not merge with fertilizer amber (#f0a020).
-  yellow: "#a16207",
-  blue:   V3_ACTIVITY_ACCENT_COLORS.water,
-  purple: "#a855f7",
+/** Tile key → painted gear. Keys stay the match-3 ids; files are the visible hues. */
+const MATCH_GEAR_ART: Record<Color, string> = {
+  blue: matchGearRedUrl,
+  brown: matchGearOrangeUrl,
+  yellow: matchGearBrownUrl,
+  green: matchGearGreenUrl,
+  purple: matchGearPurpleUrl,
 };
-
-const FERT_TIMER = V3_ACTIVITY_ACCENT_COLORS.fertilizer;
-const FERT_TIMER_TRACK = V3_ACTIVITY_FILL_WASH_COLORS.fertilizer;
 
 interface Result {
   matchCount: number;
@@ -91,13 +86,71 @@ function findMatches(g: Grid): { cells: Set<string>; events: number } {
 }
 
 function hasMove(g: Grid): boolean {
-  for (let r = 0; r < GRID; r++) {
-    for (let c = 0; c < GRID; c++) {
-      if (c + 1 < GRID && findMatches(swapCells(g, r, c, r, c + 1)).cells.size > 0) return true;
-      if (r + 1 < GRID && findMatches(swapCells(g, r, c, r + 1, c)).cells.size > 0) return true;
+  return findHintMoves(g).length > 0;
+}
+
+type HintDir = "right" | "left" | "down" | "up";
+type HintMove = { r: number; c: number; dir: HintDir };
+
+function hintDir(fromR: number, fromC: number, toR: number, toC: number): HintDir {
+  if (toC > fromC) return "right";
+  if (toC < fromC) return "left";
+  if (toR > fromR) return "down";
+  return "up";
+}
+
+/** How long a line the gear forms after it lands. */
+function landedLine(g: Grid, r: number, c: number): number {
+  const color = g[r]?.[c];
+  if (!color) return 0;
+  let horizontal = 1;
+  for (let i = c - 1; i >= 0 && g[r][i] === color; i -= 1) horizontal += 1;
+  for (let i = c + 1; i < GRID && g[r][i] === color; i += 1) horizontal += 1;
+  let vertical = 1;
+  for (let i = r - 1; i >= 0 && g[i][c] === color; i -= 1) vertical += 1;
+  for (let i = r + 1; i < GRID && g[i][c] === color; i += 1) vertical += 1;
+  return Math.max(horizontal, vertical);
+}
+
+/**
+ * Arrow from the gear the player should drag to the cell where it completes a row.
+ * A swap of two neighbours is one move; the arrow follows the gear that joins the line.
+ */
+function orientSwap(
+  g: Grid,
+  r1: number,
+  c1: number,
+  r2: number,
+  c2: number,
+): HintMove | null {
+  const swapped = swapCells(g, r1, c1, r2, c2);
+  const { cells } = findMatches(swapped);
+  if (cells.size === 0) return null;
+  const firstJoins = cells.has(`${r2},${c2}`);
+  const secondJoins = cells.has(`${r1},${c1}`);
+  if (!firstJoins && !secondJoins) return null;
+  const moveFirst = !secondJoins || landedLine(swapped, r2, c2) >= landedLine(swapped, r1, c1);
+  return moveFirst
+    ? { r: r1, c: c1, dir: hintDir(r1, c1, r2, c2) }
+    : { r: r2, c: c2, dir: hintDir(r2, c2, r1, c1) };
+}
+
+function findHintMoves(g: Grid): HintMove[] {
+  const moves: HintMove[] = [];
+  for (let r = 0; r < GRID; r += 1) {
+    for (let c = 0; c < GRID; c += 1) {
+      if (!g[r][c]) continue;
+      if (c + 1 < GRID && g[r][c + 1]) {
+        const move = orientSwap(g, r, c, r, c + 1);
+        if (move) moves.push(move);
+      }
+      if (r + 1 < GRID && g[r + 1][c]) {
+        const move = orientSwap(g, r, c, r + 1, c);
+        if (move) moves.push(move);
+      }
     }
   }
-  return false;
+  return moves;
 }
 
 function applyGravity(g: Grid): Grid {
@@ -141,22 +194,10 @@ export default function FertilizerMatchGame({
   onComplete,
   bonusSeconds = 0,
   durationSec,
-  gears = false,
+  showMoveHints = false,
 }: Props) {
   const resolvedSec = durationSec != null ? Math.max(1, Math.floor(durationSec)) : 15 + bonusSeconds;
   const totalMs = resolvedSec * 1000;
-  const hudIcon = gears ? (
-    <WarehouseGearIcon
-      size={20}
-      color={V3_ACTIVITY_ACCENT_COLORS.fertilizer}
-    />
-  ) : (
-    <FertilizerIcon
-      size={20}
-      filled={false}
-      color={V3_ACTIVITY_ACCENT_COLORS.fertilizer}
-    />
-  );
   const maxMatches = fertilizerMaxMatchesForDuration(resolvedSec);
   const [grid, setGrid] = useState<Grid>(() => makeGrid());
   const [selected, setSelected] = useState<[number, number] | null>(null);
@@ -173,6 +214,9 @@ export default function FertilizerMatchGame({
   const procRef = useRef(false);
   const onDoneRef = useRef(onComplete);
   useEffect(() => { onDoneRef.current = onComplete; }, [onComplete]);
+  const hintMoves =
+    showMoveHints && !gameOver && !processing ? findHintMoves(grid) : [];
+  const hintMove = hintMoves[0] ?? null;
 
   function forceClose() {
     endGame();
@@ -302,35 +346,12 @@ export default function FertilizerMatchGame({
     setTimeout(() => resolveChains(swapped, matchRef.current), 50);
   }
 
-  return (
-    <div
-      className="mini-game-card"
-      style={{
-        background: "rgba(255, 251, 235, 0.97)",
-        border: `2px solid ${FERT_TIMER}`,
-      }}
-    >
-      <div className="mini-game-top-bar">
-        <button
-          className="mini-game-force-close"
-          style={{ color: FERT_TIMER }}
-          onClick={() => result ? handleContinue(result.skillScore, result.matchCount) : forceClose()}
-        >✕</button>
-      </div>
-      <div className="mini-game-header">
-        <GameTimer
-          timeLeftMs={timeLeft}
-          totalMs={totalMs}
-          color={FERT_TIMER}
-          trackColor={FERT_TIMER_TRACK}
-        />
-        <div className="mini-game-counter">
-          {hudIcon}
-          <span className="mini-game-counter-val">{matchCount}</span>
-        </div>
-      </div>
+  const closeGame = () =>
+    result
+      ? handleContinue(result.skillScore, result.matchCount)
+      : forceClose();
 
-      <div className="game-content">
+  const gridView = (
       <div className={`m3-grid${processing ? " m3-busy" : ""}`}>
         {grid.map((row, r) =>
           row.map((cell, c) => {
@@ -340,56 +361,83 @@ export default function FertilizerMatchGame({
             return (
               <button
                 key={key}
-                className={`m3-cell${isSel ? " m3-sel" : ""}${isHi ? " m3-hi" : ""}`}
+                className={`m3-cell${isSel ? " m3-sel" : ""}${isHi ? " m3-hi" : ""}${
+                  hintMove && hintMove.r === r && hintMove.c === c
+                    ? " m3-cell--hint"
+                    : ""
+                }`}
                 onClick={() => handleClick(r, c)}
                 disabled={gameOver}
               >
                 {cell && (
-                  <div
-                    className={`m3-tile ${
-                      gears ? "m3-tile--gear" : "m3-tile--granule"
-                    }`}
-                  >
-                    {gears ? (
-                      <GearTileIcon size={34} color={TILE_BG[cell]} />
-                    ) : (
-                      <FertilizerGranuleIcon size={34} color={TILE_BG[cell]} />
-                    )}
+                  <div className="m3-tile m3-tile--gear">
+                    <img
+                      className="m3-gear-art"
+                      data-match-gear={cell}
+                      src={MATCH_GEAR_ART[cell]}
+                      alt=""
+                      draggable={false}
+                    />
                   </div>
                 )}
+                {hintMove && hintMove.r === r && hintMove.c === c ? (
+                  <span
+                    className={`m3-move-hint m3-move-hint--${hintMove.dir}`}
+                    data-gear-move-hint={hintMove.dir}
+                    aria-hidden="true"
+                  >
+                    <img src={gearMoveHintArrowUrl} alt="" draggable={false} />
+                  </span>
+                ) : null}
               </button>
             );
           })
         )}
       </div>
-      </div>
+  );
 
-      {gameOver && result && (
-        <div
-          className="mini-game-result"
-          style={{ background: "rgba(255, 251, 235, 0.97)" }}
-          onClick={() => handleContinue(result.skillScore, result.matchCount)}
-        >
-          <span className="mini-game-result-emoji" aria-hidden="true">
-            {gears ? (
-              <WarehouseGearIcon
-                size={42}
-                color={V3_ACTIVITY_ACCENT_COLORS.fertilizer}
-              />
-            ) : (
-              <FertilizerIcon
-                size={42}
-                filled={false}
-                color={V3_ACTIVITY_ACCENT_COLORS.fertilizer}
-              />
-            )}
-          </span>
-          <p className="mini-game-result-count" style={{ color: FERT_TIMER }}>
-            Собрано: {result.matchCount}
-          </p>
-          <p className="mini-game-result-label">{minigameResultLabel(result.matchCount, maxMatches)}</p>
+  const secs = Math.ceil(timeLeft / 1000);
+  const pct = Math.max(0, (timeLeft / totalMs) * 100);
+  return (
+      <div className="mini-game-card mini-game-card--gears" data-gear-activity="true">
+        <div className="gear-activity-banner">
+          <h2 className="gear-activity-banner-title">Сбор шестерёнок</h2>
+          <button
+            type="button"
+            className="gear-activity-close"
+            aria-label="Закрыть"
+            onClick={closeGame}
+          />
         </div>
-      )}
-    </div>
+        <div className="gear-activity-sheet">
+          <div className="gear-activity-hud">
+            <img className="gear-activity-hourglass" src={hourglassArtUrl} alt="" draggable={false} />
+            <span className="gear-activity-time">{secs}с</span>
+            <div className="gear-activity-track" style={{ background: "#e4e6ea" }}>
+              <div className="gear-activity-fill" style={{ width: `${pct}%`, background: "#8d95a3" }} />
+            </div>
+            <div className="gear-activity-score">
+              <img src={headerGearArtUrl} alt="" draggable={false} />
+              <span>{matchCount}</span>
+            </div>
+          </div>
+          {gridView}
+        </div>
+        <img className="gear-activity-banner-art" src={headerGearArtUrl} alt="" draggable={false} />
+        {gameOver && result && (
+          <div
+            className="mini-game-result"
+            style={{ background: "rgba(255, 251, 235, 0.97)" }}
+            onClick={() => handleContinue(result.skillScore, result.matchCount)}
+          >
+            <span className="mini-game-result-emoji" aria-hidden="true">
+              <img src={headerGearArtUrl} alt="" width={56} height={56} draggable={false} />
+            </span>
+            <p className="mini-game-result-count" style={{ color: "#6d7d9e" }}>
+              Собрано: {result.matchCount}
+            </p>
+          </div>
+        )}
+      </div>
   );
 }

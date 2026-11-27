@@ -1,4 +1,4 @@
-import { useEffect, useCallback, useState } from "react";
+import { useEffect, useLayoutEffect, useCallback, useRef, useState } from "react";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { queryClient } from "@/lib/queryClient";
 import { api } from "@/lib/api";
@@ -14,15 +14,130 @@ import { isEconomyV3GameCycleEnabled } from "@/lib/v3GameCycle";
 import { normalizeV2Excess } from "@/components/v2/EconomyV2EnergyDebugControls";
 import { clearPersistedEconomyClocks } from "@/lib/persistedEconomyClocks";
 import { hydrateAppleProgress } from "@/lib/appleProgressStorage";
-import RostokTreeIcon from "@/components/RostokTreeIcon";
+import landingFarmMarkUrl from "@/assets/landing-farm-mark.png";
+import bootProgressTrackUrl from "@/assets/boot-progress-track.png";
+import bootProgressFillUrl from "@/assets/boot-progress-fill.png";
+import {
+  BOOT_CAP_LEFT,
+  BOOT_FILL_END,
+  BOOT_MIN_MS,
+  bootCreep,
+  bootFillEdge,
+} from "@/lib/bootScreen";
+import {
+  BOOT_FRAME_TIMEOUT_MS,
+  confirmFieldBootImages,
+  fieldBootArtUrls,
+  fieldBootFrameLabel,
+  preloadFieldBootArt,
+  waitForFieldCamera,
+} from "@/lib/fieldBootFrame";
 import GamePage from "@/pages/GamePage";
 import OnboardingPage from "@/pages/OnboardingPage";
 import AuthPage from "@/pages/AuthPage";
 import LandingPage from "@/pages/LandingPage";
+import AppBuildMarks from "@/components/AppBuildMarks";
 import "@/bank.css";
 
 // Локальные расширения (файлы исключены из репозитория)
 import.meta.glob("/src/local/*.tsx", { eager: true });
+
+let bootStartMs = 0;
+
+function bootOrigin() {
+  if (!bootStartMs) bootStartMs = Date.now();
+  return bootStartMs;
+}
+
+function resetBootOrigin() {
+  bootStartMs = 0;
+}
+
+function BootScreen({
+  progress,
+  fading = false,
+}: {
+  progress: number;
+  fading?: boolean;
+}) {
+  const edge = bootFillEdge(progress);
+  const capSpan = BOOT_FILL_END - BOOT_CAP_LEFT;
+  const bodyEdge = Math.max(0.022, edge - capSpan + 0.012);
+  const shift = (BOOT_FILL_END - edge) * 100;
+  const showGreen = progress > 0.012;
+  return (
+    <div className={`kapitsa-boot-overlay${fading ? " is-fading" : ""}`} role="status" aria-label="Загрузка">
+      <div className="bank-app">
+        <div className="kapitsa-stage kapitsa-field-bg bank-app--boot">
+          <div className="bank-loading">
+        <div className="boot-composition">
+        <span className="bank-loading-icon" aria-hidden="true">
+          <img
+            className="bank-loading-safe"
+            src={landingFarmMarkUrl}
+            alt=""
+            draggable={false}
+          />
+        </span>
+        <div className="boot-bar" aria-hidden="true">
+          <img
+            className="boot-bar-art"
+            src={bootProgressTrackUrl}
+            alt=""
+            draggable={false}
+          />
+          {showGreen ? (
+            <>
+              <div
+                className="boot-bar-fill"
+                style={{ clipPath: `inset(0 ${(1 - bodyEdge) * 100}% 0 0)` }}
+              >
+                <img
+                  className="boot-bar-art"
+                  src={bootProgressFillUrl}
+                  alt=""
+                  draggable={false}
+                />
+              </div>
+              <div
+                className="boot-bar-cap"
+                style={{
+                  clipPath: `inset(0 0 0 ${BOOT_CAP_LEFT * 100}%)`,
+                  transform: `translateX(-${shift}%)`,
+                }}
+              >
+                <img
+                  className="boot-bar-art"
+                  src={bootProgressFillUrl}
+                  alt=""
+                  draggable={false}
+                />
+              </div>
+            </>
+          ) : null}
+        </div>
+        </div>
+      </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function AuthBoot() {
+  const [progress, setProgress] = useState(0);
+  useEffect(() => {
+    bootOrigin();
+    let raf = 0;
+    const tick = () => {
+      setProgress(bootCreep(Date.now() - bootOrigin()));
+      raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, []);
+  return <BootScreen progress={progress} />;
+}
 
 // ---- Main app shell (authenticated) ----
 function AppShell() {
@@ -30,8 +145,32 @@ function AppShell() {
   const [loading, setLoading] = useState(true);
   const [state, setState] = useState<UserState | null>(null);
   const [onboarding, setOnboarding] = useState(false);
+  const [bootProgressValue, setBootProgressValue] = useState(() =>
+    bootCreep(Date.now() - bootOrigin()),
+  );
+  const [bootFading, setBootFading] = useState(false);
+  const [bootHold, setBootHold] = useState(true);
+  const [frameReady, setFrameReady] = useState(false);
+  const [worldMounted, setWorldMounted] = useState(false);
+  const [bootToken, setBootToken] = useState(0);
+  const bootAgain = useRef(false);
+  const fullSince = useRef(0);
+  const frameDeadlineRef = useRef(0);
+  const bootRunRef = useRef(0);
 
   const loadState = useCallback(async () => {
+    if (bootAgain.current) {
+      resetBootOrigin();
+      bootOrigin();
+      fullSince.current = 0;
+      setBootProgressValue(0.02);
+      setBootFading(false);
+      setBootHold(true);
+    }
+    bootAgain.current = true;
+    setBootToken((token) => token + 1);
+    setFrameReady(false);
+    setWorldMounted(false);
     try {
       setLoading(true);
       const data = await api.getState();
@@ -91,6 +230,122 @@ function AppShell() {
 
   useEffect(() => { loadState(); }, [loadState]);
 
+  useEffect(() => {
+    if (loading || !bootHold || bootFading || onboarding || !state) return;
+    const game = state.game;
+    const run = ++bootRunRef.current;
+    const deadline = Date.now() + BOOT_FRAME_TIMEOUT_MS;
+    frameDeadlineRef.current = deadline;
+    setFrameReady(false);
+    setWorldMounted(false);
+    let cancelled = false;
+    let mountTimer = 0;
+    const urls = fieldBootArtUrls(game);
+    void preloadFieldBootArt(urls, deadline).then(() => {
+      if (cancelled || bootRunRef.current !== run) return;
+      // Keep GamePage unmounted for the existing logo minimum so its
+      // mount effects do not run while the player still has to see the boot screen.
+      const wait = Math.max(0, BOOT_MIN_MS - (Date.now() - bootOrigin()));
+      mountTimer = window.setTimeout(() => {
+        if (cancelled || bootRunRef.current !== run) return;
+        setWorldMounted(true);
+      }, wait);
+    });
+    return () => {
+      cancelled = true;
+      window.clearTimeout(mountTimer);
+    };
+    // state is read for this boot cycle only. Later game updates must not reload the field.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loading, bootHold, bootFading, onboarding, bootToken]);
+
+  useLayoutEffect(() => {
+    if (!worldMounted || onboarding) return;
+    let cancelled = false;
+    const deadline = frameDeadlineRef.current || Date.now() + BOOT_FRAME_TIMEOUT_MS;
+    const start = () => {
+      if (cancelled) return;
+      const area = document.querySelector(".game-area");
+      if (!(area instanceof HTMLElement)) {
+        if (Date.now() >= deadline) {
+          setFrameReady(true);
+          return;
+        }
+        requestAnimationFrame(start);
+        return;
+      }
+      void (async () => {
+        const arts = await confirmFieldBootImages(area, deadline);
+        if (cancelled) return;
+        if (arts.length === 0) {
+          if (Date.now() < deadline) {
+            requestAnimationFrame(start);
+            return;
+          }
+          area.dataset.fieldBootFrame = "partial";
+          area.dataset.fieldBootFrameErrors = "1";
+          setFrameReady(true);
+          return;
+        }
+        const camera = await waitForFieldCamera(area, deadline);
+        if (cancelled) return;
+        const label = fieldBootFrameLabel(arts, camera);
+        area.dataset.fieldBootFrame = label;
+        area.dataset.fieldBootFrameErrors = String(
+          arts.filter((art) => art.status !== "decoded").length +
+            (camera === "timeout" ? 1 : 0),
+        );
+        setFrameReady(true);
+      })();
+    };
+    start();
+    return () => {
+      cancelled = true;
+    };
+  }, [worldMounted, onboarding]);
+
+  useEffect(() => {
+    if (bootFading || !bootHold) return;
+    let raf = 0;
+    const tick = () => {
+      const elapsed = Date.now() - bootOrigin();
+      const dataReady = !loading && (state !== null || onboarding);
+      const ready = dataReady && (onboarding || frameReady);
+      const failed = !loading && state === null && !onboarding;
+      if (failed) {
+        if (elapsed >= BOOT_MIN_MS) {
+          setBootHold(false);
+          return;
+        }
+        setBootProgressValue(bootCreep(elapsed));
+        raf = requestAnimationFrame(tick);
+        return;
+      }
+      if (ready && elapsed >= BOOT_MIN_MS) {
+        setBootProgressValue((prev) => {
+          const next = Math.min(1, Math.max(prev, bootCreep(elapsed)) + 0.018);
+          if (next >= 1) {
+            if (!fullSince.current) fullSince.current = Date.now();
+            if (Date.now() - fullSince.current >= 120) setBootFading(true);
+          }
+          return next;
+        });
+      } else {
+        fullSince.current = 0;
+        setBootProgressValue(bootCreep(elapsed));
+      }
+      raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [bootFading, bootHold, loading, onboarding, state, frameReady]);
+
+  useEffect(() => {
+    if (!bootFading) return;
+    const hide = window.setTimeout(() => setBootHold(false), 320);
+    return () => window.clearTimeout(hide);
+  }, [bootFading]);
+
   async function handleOnboardingComplete(capital: number) {
     try {
       clearPersistedEconomyClocks();
@@ -108,38 +363,17 @@ function AppShell() {
 
   function handleStateChange(next: UserState) { setState(next); }
 
-  if (loading) {
-    return (
-      <div className="bank-app">
-        <div className="bank-loading">
-          <span className="bank-loading-icon" aria-hidden="true">
-            <RostokTreeIcon size={104} />
-          </span>
-          <p>Загрузка...</p>
-        </div>
+  const shell = onboarding ? (
+    <div className="bank-app">
+      <OnboardingPage onComplete={handleOnboardingComplete} />
+    </div>
+  ) : !state ? (
+    <div className="bank-app">
+      <div className="bank-loading">
+        <p>Ошибка загрузки. Попробуйте обновить страницу.</p>
       </div>
-    );
-  }
-
-  if (onboarding) {
-    return (
-      <div className="bank-app">
-        <OnboardingPage onComplete={handleOnboardingComplete} />
-      </div>
-    );
-  }
-
-  if (!state) {
-    return (
-      <div className="bank-app">
-        <div className="bank-loading">
-          <p>Ошибка загрузки. Попробуйте обновить страницу.</p>
-        </div>
-      </div>
-    );
-  }
-
-  return (
+    </div>
+  ) : (
     <div className="bank-app">
       <div className="status-bar" />
       <main className="bank-main bank-main-full">
@@ -153,28 +387,65 @@ function AppShell() {
       </main>
     </div>
   );
+
+  const mountWorld = state !== null && !onboarding && worldMounted;
+
+  if (loading || (bootHold && !bootFading && !mountWorld)) {
+    return <BootScreen progress={bootProgressValue} />;
+  }
+
+  return (
+    <>
+      {shell}
+      {bootHold ? (
+        <BootScreen progress={bootProgressValue} fading={bootFading} />
+      ) : null}
+    </>
+  );
 }
 
 // ---- Root ----
 type Screen = "landing" | "login" | "register";
 
+function authScreenFromLocation(): Screen {
+  const auth = new URLSearchParams(window.location.search).get("auth");
+  if (auth === "login" || auth === "register") return auth;
+  return "landing";
+}
+
+function writeAuthScreen(screen: Screen) {
+  const url = new URL(window.location.href);
+  if (screen === "landing") url.searchParams.delete("auth");
+  else url.searchParams.set("auth", screen);
+  const next = `${url.pathname}${url.search}${url.hash}`;
+  const current = `${window.location.pathname}${window.location.search}${window.location.hash}`;
+  if (next === current) return;
+  window.history.pushState({ authScreen: screen }, "", next);
+}
+
 function Root() {
   const { user, loading } = useAuth();
-  const [screen, setScreen] = useState<Screen>("landing");
+  const [screen, setScreenState] = useState<Screen>(authScreenFromLocation);
   const hasResetToken =
     Boolean(new URLSearchParams(window.location.search).get("token"));
 
+  function setScreen(next: Screen) {
+    setScreenState(next);
+    writeAuthScreen(next);
+  }
+
+  useEffect(() => {
+    const onPop = () => setScreenState(authScreenFromLocation());
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, []);
+
+  useEffect(() => {
+    if (!loading && !user) resetBootOrigin();
+  }, [loading, user]);
+
   if (loading) {
-    return (
-      <div className="bank-app">
-        <div className="bank-loading">
-          <span className="bank-loading-icon" aria-hidden="true">
-            <RostokTreeIcon size={104} />
-          </span>
-          <p>Загрузка...</p>
-        </div>
-      </div>
-    );
+    return <AuthBoot />;
   }
 
   if (!user) {
@@ -190,6 +461,7 @@ function Root() {
       <div className="bank-app">
         <AuthPage
           initialMode={screen === "landing" ? "login" : screen}
+          onScreenChange={setScreen}
           onBack={hasResetToken ? undefined : () => setScreen("landing")}
         />
       </div>
@@ -204,6 +476,7 @@ export default function App() {
     <QueryClientProvider client={queryClient}>
       <AuthProvider>
         <Root />
+        <AppBuildMarks />
       </AuthProvider>
     </QueryClientProvider>
   );

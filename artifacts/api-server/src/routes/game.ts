@@ -6,16 +6,12 @@ import {
 } from "../services/economy-v2-energy-settle";
 import { V2_ENERGY_BANK_MAX } from "../services/economy-v2";
 import { buildIncomeByPresetTable } from "../services/economy-v2-care-income";
+import { calcPlayerLevel } from "../services/economy-v2-care-xp";
 import { mapGameStateRowToV2Care } from "../services/economy-v2-care";
 import { isEconomyV3RootsEnabled } from "../services/economy-v3-feature";
 import { buildEconomyV3RootsPublicState } from "../services/economy-v3-roots";
 import { settleAndPersistEconomyV3Roots } from "../services/economy-v3-roots-settle";
-import { V3_TUTORIAL_COMPLETE_CLEAR_SQL } from "../services/economy-v3-tutorial";
-import { computeTutorialCompensation } from "../services/economy-v3-tutorial-compensation";
-import {
-  formatIncomeHistoryDate,
-  incomeHistoryDateNow,
-} from "../services/income-history-date";
+import { formatIncomeHistoryDate } from "../services/income-history-date";
 import { readMetelkaPendingRewardFromRow } from "../services/economy-v2-excess-metelka-pending";
 import { computeVisitStreakOnLogin } from "../services/economy-v3-visit-streak";
 import { nextVisitStreakDays } from "../services/economy-v3-effective-capacity";
@@ -26,6 +22,8 @@ import {
   parseFarmCapitalRow,
   resolveClaimedActivityIncomeObject,
   toFarmCapitalPublic,
+  tutorialActivityClaimAllowed,
+  tutorialClaimIncomeObject,
   type FarmActivityIncomeObject,
 } from "../services/economy-v3-farm-capital";
 import {
@@ -101,7 +99,7 @@ router.get("/game/state", requireAuth, async (req: any, res) => {
       pool.query("SELECT * FROM accounts WHERE user_id = $1", [userId]),
       pool.query("SELECT * FROM game_state WHERE user_id = $1", [userId]),
       pool.query(
-        "SELECT amount, type, earned_date FROM income_history WHERE user_id = $1 ORDER BY id DESC LIMIT 30",
+        "SELECT amount, type, source, earned_date FROM income_history WHERE user_id = $1 ORDER BY id DESC LIMIT 30",
         [userId],
       ),
     ]);
@@ -233,6 +231,22 @@ router.get("/game/state", requireAuth, async (req: any, res) => {
           if (v3Settled.excessLedger) {
             v2Excess = v3Settled.excessLedger.excess;
           }
+          const xpRow = await pool.query(
+            `SELECT player_xp, player_level, pending_base_reward, pending_bonus_reward,
+                    pending_income_object, total_apples, warehouse_juice, factory_lifetime_juice
+             FROM game_state WHERE user_id = $1`,
+            [userId],
+          );
+          if (xpRow.rows[0]) {
+            game.player_xp = xpRow.rows[0].player_xp;
+            game.player_level = xpRow.rows[0].player_level;
+            game.pending_base_reward = xpRow.rows[0].pending_base_reward;
+            game.pending_bonus_reward = xpRow.rows[0].pending_bonus_reward;
+            game.pending_income_object = xpRow.rows[0].pending_income_object;
+            game.total_apples = xpRow.rows[0].total_apples;
+            game.warehouse_juice = xpRow.rows[0].warehouse_juice;
+            game.factory_lifetime_juice = xpRow.rows[0].factory_lifetime_juice;
+          }
         } else {
           const capital = parseFloat(String(acc.active_balance ?? "0")) || 0;
           v3RootsSnapshot = buildEconomyV3RootsPublicState(game, {
@@ -275,7 +289,7 @@ router.get("/game/state", requireAuth, async (req: any, res) => {
         warehouse: warehousePublicFromRow(game),
         factory: factoryPublicFromRow(game),
         playerXP: parseInt(game.player_xp) || 0,
-        playerLevel: parseInt(game.player_level) || 1,
+        playerLevel: calcPlayerLevel(parseInt(game.player_xp) || 0),
         totalApples: parseInt(game.total_apples) || 0,
         purchasedItems: Array.isArray(game.purchased_items)
           ? game.purchased_items
@@ -320,6 +334,7 @@ router.get("/game/state", requireAuth, async (req: any, res) => {
         amount: parseFloat(r.amount),
         type: r.type,
         date: formatIncomeHistoryDate(r.earned_date),
+        source: r.source == null || r.source === "" ? null : String(r.source),
       })),
       /** Catalog: income for one completed mini-game by duration (SoT). */
       incomeByPreset: buildIncomeByPresetTable({
@@ -332,10 +347,10 @@ router.get("/game/state", requireAuth, async (req: any, res) => {
   }
 });
 
-// POST /api/game/init — create account with fixed starting capital (100 000)
+// POST /api/game/init — create account with fixed starting capital (10 000)
 router.post("/game/init", requireAuth, async (req: any, res) => {
   const userId = req.userId;
-  const capital = 100_000;
+  const capital = 10_000;
   const now = Date.now();
 
   try {
@@ -360,158 +375,6 @@ router.post("/game/init", requireAuth, async (req: any, res) => {
     return res.json({ success: true });
   } catch (err) {
     req.log.error({ err }, "Error initializing account");
-    return res.status(500).json({ error: "Internal server error" });
-  }
-});
-
-// POST /game/tutorial/complete — mark tutorial done, award capital-idle
-// compensation (12% APR from capital-on-chest → gold flask start), keep apple,
-// continue v3 generation from the tutorial 12:00 wait start when provided.
-router.post("/game/tutorial/complete", requireAuth, async (req: any, res) => {
-  const userId = req.userId;
-  const now = Date.now();
-  try {
-    // Idempotent: a second complete (heal / F5) must not wipe the live cycle
-    // back to a fresh 12:00 (progress=0 + anchor=now).
-    if (isEconomyV3RootsEnabled()) {
-      const existing = await pool.query(
-        `SELECT tutorial_done, v3_generation_anchor_at
-         FROM game_state WHERE user_id = $1`,
-        [userId],
-      );
-      const row = existing.rows[0] as
-        | { tutorial_done?: boolean; v3_generation_anchor_at?: Date | string | null }
-        | undefined;
-      if (row?.tutorial_done === true) {
-        const existingAnchor = row.v3_generation_anchor_at
-          ? new Date(row.v3_generation_anchor_at).getTime()
-          : null;
-        return res.json({
-          success: true,
-          alreadyComplete: true,
-          energyAnchorAt: now,
-          generationAnchorAt: Number.isFinite(existingAnchor)
-            ? existingAnchor
-            : now,
-        });
-      }
-    }
-
-    const capitalRow = await pool.query(
-      `SELECT starting_capital FROM accounts WHERE user_id = $1`,
-      [userId],
-    );
-    const startingCapital = Number(capitalRow.rows[0]?.starting_capital);
-    const compensation = computeTutorialCompensation({
-      capital: startingCapital,
-      startedAtMs: req.body?.compensationStartedAt,
-      endedAtMs: req.body?.compensationEndedAt,
-      nowMs: now,
-    });
-    const amountRub = compensation.amountRub;
-    const growthMm = compensation.growthMm;
-
-    // Starting capital + idle compensation (closes the tutorial no-pay window).
-    // NULLIF: legacy rows may have starting_capital=0 (column default).
-    await pool.query(
-      `UPDATE accounts
-       SET active_balance = COALESCE(NULLIF(starting_capital, 0), 100000) + $2,
-           vault_balance = 0,
-           active_earned = $2,
-           standard_earned = 0
-       WHERE user_id = $1`,
-      [userId, amountRub],
-    );
-    // Replace any mid-tutorial income rows with the compensation entry.
-    await pool.query(`DELETE FROM income_history WHERE user_id = $1`, [userId]);
-    await pool.query(
-      `INSERT INTO income_history(user_id, amount, type, earned_date)
-       VALUES ($1, $2, 'tutorial', $3)`,
-      [userId, amountRub, incomeHistoryDateNow(now)],
-    );
-
-    // Keep tutorial collectibles (compensation мм / 1 apple / claimed skill XP).
-    // v3 generation clock continues from the tutorial wait start (not "now"),
-    // so a 9:54 leftover on the tutorial capsule becomes the live wait timer.
-    if (isEconomyV3RootsEnabled()) {
-      const rawAnchor = req.body?.generationAnchorAt;
-      const parsedAnchor = Number(rawAnchor);
-      const maxAgeMs = 30 * 60 * 1000;
-      const bodyAnchorOk =
-        Number.isFinite(parsedAnchor) &&
-        parsedAnchor <= now &&
-        parsedAnchor >= now - maxAgeMs;
-      // Prefer client wait-start; else keep any existing DB anchor; never invent "now"
-      // when a prior anchor exists (that is the classic F5 → 12:00 reset).
-      let generationAnchorAt: number;
-      if (bodyAnchorOk) {
-        generationAnchorAt = Math.trunc(parsedAnchor);
-      } else {
-        const existing = await pool.query(
-          `SELECT v3_generation_anchor_at FROM game_state WHERE user_id = $1`,
-          [userId],
-        );
-        const rawExisting = existing.rows[0]?.v3_generation_anchor_at;
-        const existingMs = rawExisting
-          ? new Date(rawExisting).getTime()
-          : NaN;
-        generationAnchorAt =
-          Number.isFinite(existingMs) &&
-          existingMs <= now &&
-          existingMs >= now - maxAgeMs
-            ? Math.trunc(existingMs)
-            : now;
-      }
-      await pool.query(
-        `UPDATE game_state
-         SET tutorial_done = TRUE,
-             v2_energy_anchor_at = $2,
-             v2_root_generation_progress = 0,
-             v2_root_ready_mask = '0',
-             ${V3_TUTORIAL_COMPLETE_CLEAR_SQL},
-             updated_at = NOW()
-         WHERE user_id = $1`,
-        // $2 = v2 bigint epoch-ms; $3 = v3 TIMESTAMP; $4 = growth floor
-        [userId, now, new Date(generationAnchorAt), growthMm],
-      );
-      return res.json({
-        success: true,
-        energyAnchorAt: now,
-        generationAnchorAt,
-        compensationRub: amountRub,
-        compensationGrowthMm: growthMm,
-        compensationUsedFallback: compensation.usedFallback,
-      });
-    } else {
-      await pool.query(
-        `UPDATE game_state
-         SET tutorial_done = TRUE,
-             v2_energy_anchor_at = $2,
-             v2_root_generation_progress = 0,
-             v2_root_ready_mask = '0',
-             tree_growth_mm = GREATEST(COALESCE(tree_growth_mm, 0), $3),
-             tree_growth_remainder = 0,
-             total_apples = GREATEST(COALESCE(total_apples, 0), 1),
-             total_sessions = 0,
-             streak_days = 0,
-             last_streak_date = NULL,
-             pending_base_reward = 0,
-             pending_bonus_reward = 0,
-             pending_income_object = NULL,
-             updated_at = NOW()
-         WHERE user_id = $1`,
-        [userId, now, growthMm],
-      );
-    }
-    return res.json({
-      success: true,
-      energyAnchorAt: now,
-      compensationRub: amountRub,
-      compensationGrowthMm: growthMm,
-      compensationUsedFallback: compensation.usedFallback,
-    });
-  } catch (err) {
-    req.log.error({ err }, "Error completing tutorial");
     return res.status(500).json({ error: "Internal server error" });
   }
 });
@@ -699,16 +562,10 @@ router.post("/game/session/action", requireAuth, async (req: any, res) => {
       const newXpEntry = { date: today, n: sameDayCount + 1, pct: skillPct, xp: xpGained };
       const newXpHistory = [newXpEntry, ...prevXpHistory].slice(0, 5);
 
-      const prevLevel = g.player_level || 1;
-      const newTotalXP = (g.player_xp || 0) + xpGained;
-      function calcLevel(xp: number): number {
-        if (xp >= 5000) return 5;
-        if (xp >= 2500) return 4;
-        if (xp >= 1000) return 3;
-        if (xp >= 300)  return 2;
-        return 1;
-      }
-      const newLevel = calcLevel(newTotalXP);
+      const prevXp = g.player_xp || 0;
+      const prevLevel = calcPlayerLevel(prevXp);
+      const newTotalXP = prevXp + xpGained;
+      const newLevel = calcPlayerLevel(newTotalXP);
       const levelUp = newLevel > prevLevel;
 
       req.log.info(
@@ -759,16 +616,21 @@ router.post("/game/session/claimAll", requireAuth, async (req: any, res) => {
     if (gameRow.rows.length === 0) return res.status(404).json({ error: "Account not found" });
 
     const g = gameRow.rows[0];
-    if (isEconomyV2TutorialActive(g.tutorial_done)) {
+    const baseAmount = parseFloat(g.pending_base_reward) || 0;
+    const bonusAmount = parseFloat(g.pending_bonus_reward) || 0;
+    const totalAmount = baseAmount + bonusAmount;
+    if (
+      !tutorialActivityClaimAllowed({
+        tutorialDone: g.tutorial_done,
+        pendingObject: g.pending_income_object,
+        amount: totalAmount,
+      })
+    ) {
       return res.status(409).json({
         error: "Tutorial active — rewards are not claimable",
         code: "tutorial_active",
       });
     }
-
-    const baseAmount = parseFloat(g.pending_base_reward) || 0;
-    const bonusAmount = parseFloat(g.pending_bonus_reward) || 0;
-    const totalAmount = baseAmount + bonusAmount;
 
     if (totalAmount <= 0) {
       return res.status(409).json({ error: "Nothing to claim" });
@@ -783,11 +645,13 @@ router.post("/game/session/claimAll", requireAuth, async (req: any, res) => {
     const applesCollected = Math.max(0, parseInt(req.body?.applesCollected, 10) || 0);
     const prevApples = parseInt(g.total_apples, 10) || 0;
     const totalApples = prevApples + applesCollected;
-    const incomeObject = resolveClaimedActivityIncomeObject({
-      pendingObject: g.pending_income_object,
-      activityKind: g.v3_care_activity_kind,
-      clientHint: req.body?.incomeObject,
-    });
+    const incomeObject = isEconomyV2TutorialActive(g.tutorial_done)
+      ? tutorialClaimIncomeObject(g.pending_income_object)
+      : resolveClaimedActivityIncomeObject({
+          pendingObject: g.pending_income_object,
+          activityKind: g.v3_care_activity_kind,
+          clientHint: req.body?.incomeObject,
+        });
     await pool.query(
       `UPDATE game_state SET pending_base_reward = 0, pending_bonus_reward = 0, pending_income_object = NULL, total_apples = $2, updated_at = NOW() WHERE user_id = $1`,
       [userId, totalApples],
@@ -799,14 +663,14 @@ router.post("/game/session/claimAll", requireAuth, async (req: any, res) => {
     );
     if (baseAmount > 0) {
       await pool.query(
-        `INSERT INTO income_history(user_id, amount, type, earned_date) VALUES($1, $2, 'base', $3)`,
-        [userId, baseAmount, earnedDate],
+        `INSERT INTO income_history(user_id, amount, type, source, earned_date) VALUES($1, $2, 'base', $3, $4)`,
+        [userId, baseAmount, incomeObject, earnedDate],
       );
     }
     if (bonusAmount > 0) {
       await pool.query(
-        `INSERT INTO income_history(user_id, amount, type, earned_date) VALUES($1, $2, 'bonus', $3)`,
-        [userId, bonusAmount, earnedDate],
+        `INSERT INTO income_history(user_id, amount, type, source, earned_date) VALUES($1, $2, 'bonus', $3, $4)`,
+        [userId, bonusAmount, incomeObject, earnedDate],
       );
     }
 
@@ -845,14 +709,19 @@ router.post("/game/session/claim", requireAuth, async (req: any, res) => {
     if (gameRow.rows.length === 0) return res.status(404).json({ error: "Account not found" });
 
     const g = gameRow.rows[0];
-    if (isEconomyV2TutorialActive(g.tutorial_done)) {
+    const amount = parseFloat(g[col]) || 0;
+    if (
+      !tutorialActivityClaimAllowed({
+        tutorialDone: g.tutorial_done,
+        pendingObject: g.pending_income_object,
+        amount,
+      })
+    ) {
       return res.status(409).json({
         error: "Tutorial active — rewards are not claimable",
         code: "tutorial_active",
       });
     }
-
-    const amount = parseFloat(g[col]) || 0;
 
     if (amount <= 0) {
       return res.status(409).json({ error: "Nothing to claim" });
@@ -864,11 +733,13 @@ router.post("/game/session/claim", requireAuth, async (req: any, res) => {
     const newGrowthMM = parseInt(g.tree_growth_mm) || 0;
     const newGrowthRemainder = parseFloat(g.tree_growth_remainder) || 0;
 
-    const incomeObject = resolveClaimedActivityIncomeObject({
-      pendingObject: g.pending_income_object,
-      activityKind: g.v3_care_activity_kind,
-      clientHint: req.body?.incomeObject,
-    });
+    const incomeObject = isEconomyV2TutorialActive(g.tutorial_done)
+      ? tutorialClaimIncomeObject(g.pending_income_object)
+      : resolveClaimedActivityIncomeObject({
+          pendingObject: g.pending_income_object,
+          activityKind: g.v3_care_activity_kind,
+          clientHint: req.body?.incomeObject,
+        });
     await pool.query(
       `UPDATE game_state SET ${col} = 0, pending_income_object = NULL, updated_at = NOW() WHERE user_id = $1`,
       [userId],
@@ -879,9 +750,9 @@ router.post("/game/session/claim", requireAuth, async (req: any, res) => {
       incomeObject,
     );
     await pool.query(
-      `INSERT INTO income_history(user_id, amount, type, earned_date)
-       VALUES($1, $2, $3, $4)`,
-      [userId, amount, historyType, earnedDate],
+      `INSERT INTO income_history(user_id, amount, type, source, earned_date)
+       VALUES($1, $2, $3, $4, $5)`,
+      [userId, amount, historyType, incomeObject, earnedDate],
     );
 
     req.log.info({ type, amount, newGrowthMM }, "Reward claimed");
@@ -928,7 +799,7 @@ router.get("/game/leaderboard", requireAuth, async (req: any, res) => {
         rank: i + 1,
         nickname: r.nickname,
         xp: r.player_xp ?? 0,
-        level: r.player_level ?? 1,
+        level: calcPlayerLevel(parseInt(String(r.player_xp ?? 0), 10) || 0),
         loginDays: parseInt(String(r.total_login_days ?? 0), 10) || 0,
         lastSessionXp: lastSession?.xp ?? 0,
         isMe: r.user_id === me,
@@ -985,7 +856,7 @@ router.get("/game/achievements", requireAuth, async (req: any, res) => {
   }
 });
 
-// POST /api/game/achievements/claim — apple / gear / juice (1 each)
+// POST /api/game/achievements/claim — gear / juice (1 each). Simple tier grants nothing.
 router.post("/game/achievements/claim", requireAuth, async (req: any, res) => {
   const userId = req.userId;
   const { id } = req.body;
@@ -1053,8 +924,8 @@ router.post("/game/achievements/claim", requireAuth, async (req: any, res) => {
     return res.json({
       success: true,
       rewardKind: def.rewardKind,
-      amount: 1,
-      applesAwarded: def.rewardKind === "apple" ? 1 : 0,
+      amount: def.rewardKind === "none" ? 0 : 1,
+      applesAwarded: 0,
       totalApples: nextStock.apples,
       warehouse,
     });

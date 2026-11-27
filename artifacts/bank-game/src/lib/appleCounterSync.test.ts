@@ -21,7 +21,7 @@ describe("apple counter sync (Care reward wave)", () => {
   });
 
   it("live red apple sprites do not change server/client apple balance", () => {
-    expect(pageSrc).toContain("applesCreditedThisWaveRef.current += 1");
+    expect(pageSrc).toContain("applesCreditedThisWaveRef.current += left");
     expect(pageSrc).toContain("applesCreditedThisWaveRef.current < redsInWave");
     const liveClick =
       pageSrc.match(

@@ -8,6 +8,7 @@ import { pool } from "@workspace/db";
 import { V3_CARE_SESSION_AND_CYCLE_SELECT_COLUMNS } from "./economy-v3-care-columns";
 import {
   computeV3EffectivePresetSeconds,
+  tutorialFertilizerStorageCapacity,
 } from "./economy-v3-effective-capacity";
 import {
   areAllV3RootsTransferred,
@@ -26,6 +27,7 @@ import {
   normalizeTransferredRoots,
   parseNullableTimestampMs,
   transferEconomyV3RootPure,
+  transferEconomyV3RootSegmentPure,
   validateRootKind,
   type EconomyV3AutoTransferPublic,
   type EconomyV3RootsPublicState,
@@ -60,11 +62,6 @@ import {
   readV3MetelkaCompletedForCycle,
   readV3MetelkaRequired,
 } from "./economy-v3-metelka-cycle";
-import {
-  forceTutorialRootFillSeconds,
-  grantTutorialV3RootsPure,
-} from "./economy-v3-tutorial-pure";
-
 export class EconomyV3RootsTransferError extends Error {
   readonly status: number;
   readonly code: string;
@@ -128,6 +125,14 @@ export async function transferEconomyV3Root(
   userId: string | number,
   rootRaw: unknown,
   nowMs: number = Date.now(),
+  options?: {
+    segment?: boolean;
+    seconds?: number;
+    /** Tutorial warehouse accelerator: collect the fertilizer row without refilling it. */
+    preserveFertilizerRow?: boolean;
+    /** Tutorial apple accelerator: collect the sun row without refilling it. */
+    preserveSunRow?: boolean;
+  },
 ): Promise<TransferEconomyV3RootResult> {
   if (!isEconomyV3RootsEnabled()) {
     throw new EconomyV3RootsTransferError(
@@ -244,89 +249,36 @@ export async function transferEconomyV3Root(
     const firstTransferredRoot =
       firstRaw != null && validateRootKind(firstRaw) ? firstRaw : null;
 
-    // Tutorial: floor stale fills to 10s before collect so activity presets
-    // are at least 10 с. Extra wait-clock energy above 10 is kept.
-    let rootWaterSeconds = settled.rootWaterSeconds;
-    let rootSunSeconds = settled.rootSunSeconds;
-    let rootFertilizerSeconds = settled.rootFertilizerSeconds;
-    if (isEconomyV2TutorialActive(locked.tutorial_done)) {
-      const transferredSet = new Set(
-        normalizeTransferredRoots(locked.v3_transferred_roots),
-      );
-      const forceTutorialFill = (kind: RootKind, sec: number): number =>
-        forceTutorialRootFillSeconds(sec, {
-          transferred: transferredSet.has(kind),
-          isCollecting: kind === rootRaw,
-        });
-      const bumped = grantTutorialV3RootsPure({
-        rootWaterSeconds,
-        rootSunSeconds,
-        rootFertilizerSeconds,
-        reserveWaterSeconds: clampReserveSeconds(
-          locked.v3_reserve_water_seconds,
-          effectivePresetSeconds,
-        ),
-        reserveSunSeconds: clampReserveSeconds(
-          locked.v3_reserve_sun_seconds,
-          effectivePresetSeconds,
-        ),
-        reserveFertilizerSeconds: clampReserveSeconds(
-          locked.v3_reserve_fertilizer_seconds,
-          effectivePresetSeconds,
-        ),
-        transferredRoots: normalizeTransferredRoots(locked.v3_transferred_roots),
-        effectivePresetSeconds,
-      });
-      rootWaterSeconds = forceTutorialFill("water", bumped.rootWaterSeconds);
-      rootSunSeconds = forceTutorialFill("sun", bumped.rootSunSeconds);
-      rootFertilizerSeconds = forceTutorialFill(
-        "fertilizer",
-        bumped.rootFertilizerSeconds,
-      );
-      const rootsChanged =
-        rootWaterSeconds !== settled.rootWaterSeconds ||
-        rootSunSeconds !== settled.rootSunSeconds ||
-        rootFertilizerSeconds !== settled.rootFertilizerSeconds;
-      if (rootsChanged) {
-        await client.query(
-          `UPDATE game_state
-           SET v3_root_water_seconds = $2,
-               v3_root_sun_seconds = $3,
-               v3_root_fertilizer_seconds = $4,
-               updated_at = NOW()
-           WHERE user_id = $1`,
-          [
-            String(userId),
-            rootWaterSeconds,
-            rootSunSeconds,
-            rootFertilizerSeconds,
-          ],
-        );
-        locked.v3_root_water_seconds = rootWaterSeconds;
-        locked.v3_root_sun_seconds = rootSunSeconds;
-        locked.v3_root_fertilizer_seconds = rootFertilizerSeconds;
-      }
-    }
+    const rootWaterSeconds = settled.rootWaterSeconds;
+    const rootSunSeconds = settled.rootSunSeconds;
+    const rootFertilizerSeconds = settled.rootFertilizerSeconds;
 
-    const transferred = transferEconomyV3RootPure({
+    const collectCapacity = isEconomyV2TutorialActive(locked.tutorial_done)
+      ? tutorialFertilizerStorageCapacity(effectivePresetSeconds)
+      : effectivePresetSeconds;
+    const transferPure =
+      options?.segment === true
+        ? transferEconomyV3RootSegmentPure
+        : transferEconomyV3RootPure;
+    const transferred = transferPure({
       root: rootRaw,
       rootWaterSeconds,
       rootSunSeconds,
       rootFertilizerSeconds,
       reserveWaterSeconds: clampReserveSeconds(
         locked.v3_reserve_water_seconds,
-        effectivePresetSeconds,
+        collectCapacity,
       ),
       reserveSunSeconds: clampReserveSeconds(
         locked.v3_reserve_sun_seconds,
-        effectivePresetSeconds,
+        collectCapacity,
       ),
       reserveFertilizerSeconds: clampReserveSeconds(
         locked.v3_reserve_fertilizer_seconds,
-        effectivePresetSeconds,
+        collectCapacity,
       ),
-      dailyCapSeconds: effectivePresetSeconds,
-      capacitySeconds: effectivePresetSeconds,
+      dailyCapSeconds: collectCapacity,
+      capacitySeconds: collectCapacity,
       transferredRoots: normalizeTransferredRoots(locked.v3_transferred_roots),
       firstTransferredRoot,
       nowMs,
@@ -339,6 +291,7 @@ export async function transferEconomyV3Root(
       generationProgress: settled.generationProgress,
       generationAnchorAt: settled.generationAnchorAt,
       energyLedger: locked.v3_energy_ledger,
+      ...(options?.segment === true ? { seconds: options.seconds } : {}),
     });
 
     if (!transferred.ok) {

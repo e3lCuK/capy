@@ -15,6 +15,7 @@ import {
   v3VisibleActivityKinds,
   v3VisibleRootKinds,
   v3SkyChromeAccent,
+  v3ObjectFlaskChrome,
   v3ActivityButtonLabel,
   skyObjectStageLabel,
   farmStagesHelpInitialTab,
@@ -94,10 +95,24 @@ describe("fieldMode", () => {
     );
     expect(v3SkyChromeAccent("dvorishche", true)).toBe(V3_METELKA_RIM);
     expect(v3SkyChromeAccent("vault", true)).toBe(V3_FLASK_DEFAULT_CHROME);
+    expect(v3ObjectFlaskChrome({
+      accent: V3_ACTIVITY_ACCENT_COLORS.water,
+      capital: 30_000,
+    })).toBe(V3_FLASK_DEFAULT_CHROME);
+    expect(v3ObjectFlaskChrome({
+      accent: V3_ACTIVITY_ACCENT_COLORS.fertilizer,
+      capital: 0,
+    })).toBe(V3_ACTIVITY_ACCENT_COLORS.fertilizer);
+    expect(v3ObjectFlaskChrome({
+      accent: V3_METELKA_RIM,
+      capital: 100_000,
+      grey: true,
+    })).toBe(V3_METELKA_RIM);
     expect(pageSrc).toContain("v3SkyChromeAccent");
+    expect(pageSrc).toContain("v3ObjectFlaskChrome");
     expect(pageSrc).toContain("data-v3-sky-chrome");
-    expect(pageSrc).toContain('"--v3-flask-rim": skyChromeAccent');
-    expect(pageSrc).toContain('"--v3-flask-ink": skyChromeAccent');
+    expect(pageSrc).toContain('"--v3-flask-rim": flaskChrome');
+    expect(pageSrc).toContain('"--v3-flask-ink": flaskChrome');
     expect(cssSrc).toContain(
       "--v3-flask-fill: color-mix(in srgb, var(--v3-flask-rim) 42%, transparent)",
     );
@@ -175,7 +190,9 @@ describe("fieldMode", () => {
     expect(pageSrc).toContain("setSkyHudClosed(false)");
     expect(pageSrc).toContain('data-tree-hud-hit=');
     expect(pageSrc).not.toContain("tree-trunk-exit");
-    expect(pageSrc).toContain("loadSkyHudClosed");
+    expect(pageSrc).toContain(
+      "const [skyHudClosed, setSkyHudClosed] = useState(true);",
+    );
     expect(pageSrc).toContain("persistSkyHudClosed");
     expect(pageSrc).toContain("v3VisibleRootKinds");
     expect(pageSrc).toContain("v3VisibleActivityKinds");
@@ -185,7 +202,8 @@ describe("fieldMode", () => {
     expect(pageSrc).toContain("warehouseGears");
     expect(pageSrc).toContain("fertilizerBtnIcon");
     expect(pageSrc).toContain("WarehouseGearIcon");
-    expect(pageSrc).toContain("gears={warehouseGears}");
+    expect(pageSrc).not.toContain("gears={warehouseGears}");
+    expect(pageSrc).not.toContain("Собирай гранулы в ряд!");
     expect(pageSrc).toContain("WarehouseBoard");
     expect(pageSrc).toContain("handleUseWarehouseGear");
     expect(pageSrc).toContain('data-v3-sky-warehouse-stock="true"');
@@ -214,7 +232,7 @@ describe("fieldMode", () => {
     );
     expect(pageSrc).toContain("stage={warehouse.stage}");
     expect(readFileSync(resolve(root, "components/FertilizerMatchGame.tsx"), "utf8")).toContain(
-      "GearTileIcon",
+      "data-match-gear",
     );
     // Ghost / diverge rows follow the same field filter (Care = sun only).
     expect(pageSrc).toMatch(
@@ -244,7 +262,9 @@ describe("fieldMode", () => {
     expect(pageSrc).toContain('data-v3-sky-object-title="true"');
     expect(pageSrc).toContain('data-v3-sky-warehouse-fill="true"');
     expect(pageSrc).toContain("{warehouse.used}/{warehouse.capacity}");
-    expect(pageSrc).toContain("{warehouse.apples}/{factory.maxLoad}");
+    expect(pageSrc).toContain(
+      "{formatFactoryCharge(factory.loadedApples)}/{factory.maxLoad}",
+    );
     expect(pageSrc).not.toContain("FactoryBoard");
     expect(pageSrc).toContain("data-v3-sky-juice-progress");
     expect(cssSrc).toContain(

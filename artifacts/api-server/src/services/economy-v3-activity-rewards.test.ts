@@ -6,6 +6,7 @@ import {
   computeV3ActivityIncomeFromOrigin,
   computeV3ActivityTreeGrowthMm,
   computeV3ActivityXp,
+  missedTutorialSunXp,
 } from "./economy-v3-activity-rewards";
 import { computeEconomyV3TreeGrowth } from "./economy-v3-tree-growth";
 
@@ -26,10 +27,47 @@ describe("V3 per-activity reward matrix", () => {
     expect(V3_ACTIVITY_REWARD_MATRIX.fertilizer.gears).toBe(true);
   });
 
-  it("XP is per activity (T=10 skill 100 → 40), not a trio average", () => {
-    expect(computeV3ActivityXp(10, 1)).toBe(40);
-    expect(computeV3ActivityXp(10, 0.5)).toBe(20);
-    expect(computeV3ActivityXp(5, 1)).toBe(20);
+  it("tutorial sun XP uses the same formula and is granted once", () => {
+    expect(computeV3ActivityXp(25, 0.6)).toBe(60);
+    expect(
+      missedTutorialSunXp({
+        sunCompleted: true,
+        alreadyRecorded: false,
+        presetSeconds: 25,
+        skill01: 0.6,
+      }),
+    ).toBe(60);
+    expect(
+      missedTutorialSunXp({
+        sunCompleted: true,
+        alreadyRecorded: true,
+        presetSeconds: 25,
+        skill01: 0.6,
+      }),
+    ).toBe(0);
+    expect(
+      missedTutorialSunXp({
+        sunCompleted: false,
+        alreadyRecorded: false,
+        presetSeconds: 25,
+        skill01: 0.6,
+      }),
+    ).toBe(0);
+  });
+
+  it("XP = round((Skill / 100) × (5 + 95 × T / 25)) for every production activity", () => {
+    expect(computeV3ActivityXp(25, 0)).toBe(0);
+    expect(computeV3ActivityXp(5, 0.5)).toBe(12);
+    expect(computeV3ActivityXp(5, 1)).toBe(24);
+    expect(computeV3ActivityXp(10, 1)).toBe(43);
+    expect(computeV3ActivityXp(15, 1)).toBe(62);
+    expect(computeV3ActivityXp(20, 1)).toBe(81);
+    expect(computeV3ActivityXp(25, 1)).toBe(100);
+    expect(computeV3ActivityXp(25, 0.5)).toBe(50);
+    expect(computeV3ActivityXp(25, 0.75)).toBe(75);
+    expect(computeV3ActivityXp(21, 1)).toBe(85);
+    expect(computeV3ActivityXp(5, 1) * 5).toBe(120);
+    expect(computeV3ActivityXp(10, 0.5)).toBe(22);
   });
 
   it("free energy (sourceK=0) pays 0 ₽ even with a large tree", () => {
@@ -41,7 +79,6 @@ describe("V3 per-activity reward matrix", () => {
         portions: [{ seconds: 8, sourceK: 0 }],
       },
       skill01: 1,
-      freshness: 1,
     });
     expect(paid.total).toBe(0);
     expect(paid.freeSeconds).toBe(8);
@@ -67,7 +104,7 @@ describe("V3 per-activity reward matrix", () => {
         presetSeconds: 25,
         stage: 3,
       }),
-    ).toBe(3);
+    ).toBe(1);
     expect(
       computeV3ActivityApples("sun", {
         skill01: 0,

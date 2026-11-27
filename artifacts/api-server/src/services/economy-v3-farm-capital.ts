@@ -122,6 +122,32 @@ export function resolveClaimedActivityIncomeObject(input: {
   return "tree";
 }
 
+/**
+ * Tutorial blocks ordinary Care claims. The warehouse, apple and factory
+ * activities each leave one claimable ruble on their own object.
+ */
+export function tutorialActivityClaimAllowed(input: {
+  tutorialDone: unknown;
+  pendingObject: unknown;
+  amount: number;
+}): boolean {
+  if (input.tutorialDone !== false) return true;
+  return (
+    (input.pendingObject === "storage" ||
+      input.pendingObject === "tree" ||
+      input.pendingObject === "juice") &&
+    input.amount > 0
+  );
+}
+
+/** Tutorial claim credits the object that earned the ruble. */
+export function tutorialClaimIncomeObject(
+  pending: unknown,
+): FarmActivityIncomeObject {
+  if (pending === "tree" || pending === "juice") return pending;
+  return "storage";
+}
+
 /** Root kind → the farm object that drives its T(K). */
 export function farmCapitalForRootKind(
   capital: FarmCapital,
@@ -253,6 +279,41 @@ export function applyFarmCapitalAssign(
     storage: parseFarmMoney(next.storage),
     juice: parseFarmMoney(next.juice),
     cleaner: parseFarmMoney(next.cleaner),
+  };
+}
+
+/**
+ * Abandoned tutorial restart: every bucket, including the yard, returns to the safe.
+ * Ordinary transfers cannot pull the yard, so a half-reset would leave that money hidden.
+ */
+export function gatherTutorialCapitalIntoSafe(current: FarmCapital): FarmCapital {
+  return {
+    safe: farmCapitalTotal(current),
+    tree: 0,
+    storage: 0,
+    juice: 0,
+    cleaner: 0,
+  };
+}
+
+/**
+ * Tutorial exchange after the apple tree is built.
+ * Only the safe and the tree move. The warehouse stays where stage 7 left it.
+ */
+export function applyTutorialSafeTreeAssign(
+  current: FarmCapital,
+  amount: number,
+): FarmCapital {
+  const safe = parseFarmMoney(current.safe);
+  const tree = parseFarmMoney(current.tree);
+  const pool = safe + tree;
+  const desired = Math.min(pool, Math.max(0, parseFarmMoney(amount)));
+  return {
+    safe: pool - desired,
+    tree: desired,
+    storage: parseFarmMoney(current.storage),
+    juice: parseFarmMoney(current.juice),
+    cleaner: parseFarmMoney(current.cleaner),
   };
 }
 
@@ -499,13 +560,23 @@ export async function assignFarmCapital(
   }
 
   const tutorial = await pool.query(
-    `SELECT tutorial_done FROM game_state WHERE user_id = $1`,
+    `SELECT tutorial_done, sprout_planted FROM game_state WHERE user_id = $1`,
     [userId],
   );
   if (tutorial.rows.length === 0) {
     throw new EconomyV3FarmCapitalError(404, "not_found", "Game state not found");
   }
-  if (tutorial.rows[0].tutorial_done === false) {
+  const tutorialActive = tutorial.rows[0].tutorial_done === false;
+  const sproutPlanted = tutorial.rows[0].sprout_planted === true;
+  const tutorialTree =
+    tutorialActive && input.object === "tree" && sproutPlanted;
+  const tutorialJuice = tutorialActive && input.object === "juice";
+  if (
+    tutorialActive &&
+    input.object !== "storage" &&
+    !tutorialTree &&
+    !tutorialJuice
+  ) {
     throw new EconomyV3FarmCapitalError(
       409,
       "tutorial_active",
@@ -526,7 +597,42 @@ export async function assignFarmCapital(
     }
     const current = parseFarmCapitalRow(locked.rows[0]);
     const earned = parseFarmMoney(locked.rows[0].active_earned);
-    const next = applyFarmCapitalAssign(current, input.object, amount);
+    const next = applyFarmCapitalAssign(
+      current,
+      tutorialTree ? "tree" : input.object,
+      amount,
+    );
+    if (
+      tutorialActive &&
+      !tutorialTree &&
+      !tutorialJuice &&
+      (next.tree !== current.tree ||
+        next.juice !== current.juice ||
+        next.cleaner !== current.cleaner)
+    ) {
+      throw new EconomyV3FarmCapitalError(
+        409,
+        "tutorial_active",
+        "During the tutorial capital can only move from the safe to the warehouse",
+      );
+    }
+    if (tutorialJuice && next.cleaner !== current.cleaner) {
+      throw new EconomyV3FarmCapitalError(
+        409,
+        "tutorial_active",
+        "During the tutorial the yard cannot fund the factory",
+      );
+    }
+    if (
+      tutorialTree &&
+      (next.juice !== current.juice || next.cleaner !== current.cleaner)
+    ) {
+      throw new EconomyV3FarmCapitalError(
+        409,
+        "tutorial_active",
+        "During the tutorial the apple tree can take capital from the safe and the warehouse",
+      );
+    }
     await persistFarmCapital(client, userId, next);
     await client.query("COMMIT");
     const farmCapital = toFarmCapitalPublic(next);

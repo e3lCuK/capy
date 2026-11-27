@@ -87,8 +87,8 @@ describe("Care converge animation — Framer Motion merge into «Уход»", ()
     expect(page).toMatch(
       /if \(useV3\) \{\s*setShowActivityGhost\(true\);\s*\} else \{\s*const ghostTimer = setTimeout\(\(\) => beginCareShovelDiverge\(\),\s*800\)/,
     );
-    expect(page).toContain("TUTORIAL_CARE_GHOST_DELAY_MS");
-    expect(page).toContain("never split shovel→trio");
+    expect(page).not.toContain("TUTORIAL_CARE_GHOST_DELAY_MS");
+    expect(page).toContain("never split to trio.");
   });
 
   it("9. diverge cubes are already inactive (used) — muted ghost shell", () => {

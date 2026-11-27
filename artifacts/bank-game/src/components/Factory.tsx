@@ -4,8 +4,10 @@
  * Field art: isometric raster. Help modal still uses five stage SVGs.
  */
 
-import type { ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import factoryFieldUrl from "@/assets/factory-field.png";
+
+export const FACTORY_FIELD_BOOT_URL = factoryFieldUrl;
 import FieldObjectCapital from "@/components/v2/FieldObjectCapital";
 import IsoAnchorMarker from "@/components/IsoAnchorMarker";
 import { factoryFieldArtImageStyle } from "@/lib/factoryFieldArt";
@@ -22,8 +24,14 @@ type Props = {
   capital?: number;
   /** Water fall overlay — anchored to the mill, not the tree. */
   overlay?: ReactNode;
+  /** Income coin and juice carton after the factory activity. */
+  coin?: ReactNode;
   /** Visual stage I–V from lifetime produced juice. */
   stage?: number;
+  /** Plant step: the mill is not built yet. */
+  plotLocked?: boolean;
+  /** Fade in after the tutorial build click. */
+  hostStyle?: CSSProperties;
 };
 
 const BRICK = "#c45c32";
@@ -367,7 +375,8 @@ function FactoryFieldArt({
     <span className="factory-art-wrap" data-factory-stage={visual} aria-hidden="true">
       <img
         className="factory-field-art"
-        src={factoryFieldUrl}
+        data-field-boot-art=""
+        src={FACTORY_FIELD_BOOT_URL}
         alt=""
         draggable={false}
         aria-hidden="true"
@@ -382,8 +391,12 @@ export default function Factory({
   onClick,
   capital,
   overlay,
+  coin,
   stage = 1,
+  plotLocked = false,
+  hostStyle,
 }: Props) {
+  if (plotLocked) return null;
   const clickable = typeof onClick === "function";
   const visualStage = clampFactoryStage(stage);
 
@@ -391,10 +404,16 @@ export default function Factory({
     <div
       className="factory-host"
       data-factory-host="true"
+      style={hostStyle}
       {...fieldIsoHostAttrs("factory")}
     >
       <IsoAnchorMarker objectId="factory" />
       {overlay}
+      {coin ? (
+        <div className="factory-coin-slot" data-factory-coin-slot="true">
+          {coin}
+        </div>
+      ) : null}
       <button
         type="button"
         className="factory"

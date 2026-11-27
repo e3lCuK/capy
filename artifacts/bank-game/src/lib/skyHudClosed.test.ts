@@ -31,11 +31,14 @@ describe("sky HUD close survives F5", () => {
     expect(SKY_HUD_CLOSED_STORAGE_KEY).toBe("rostok.v3.skyHudClosed");
   });
 
-  it("GamePage hydrates from storage and writes on change", () => {
-    expect(pageSrc).toContain("loadSkyHudClosed");
+  it("GamePage starts with the object cloud closed and still persists the X", () => {
     expect(pageSrc).toContain("persistSkyHudClosed");
-    expect(pageSrc).toContain("useState(() => loadSkyHudClosed())");
+    expect(pageSrc).toContain(
+      "const [skyHudClosed, setSkyHudClosed] = useState(true);",
+    );
+    expect(pageSrc).not.toContain("useState(() => loadSkyHudClosed())");
     expect(pageSrc).toContain("persistSkyHudClosed(skyHudClosed)");
+    expect(pageSrc).toContain("setShowStreakWidget");
   });
 
   it("warehouse page arrow sits left of the flask; stock stays hidden until click", () => {
@@ -66,6 +69,14 @@ describe("sky HUD close survives F5", () => {
     );
     expect(cssSrc).toMatch(
       /data-v3-sky-warehouse-page="stock"[\s\S]*?\.v3-root-wait-timer[\s\S]*?visibility:\s*hidden/,
+    );
+  });
+
+  it("closed sky HUD does not keep the flask help hit clickable", () => {
+    const cssSrc = readFileSync(join(here, "../bank.css"), "utf8");
+    expect(pageSrc).toContain('data-v3-sky-hud-closed={skyHudClosed ? "true" : "false"}');
+    expect(cssSrc).toMatch(
+      /\.v3-sky-row\[data-v3-sky-hud-closed="true"\] \.v3-sky-hud-panel \*[\s\S]*?pointer-events:\s*none/,
     );
   });
 });

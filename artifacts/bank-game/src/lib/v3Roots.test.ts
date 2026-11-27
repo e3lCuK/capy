@@ -178,7 +178,7 @@ describe("normalizeEconomyV3RootsSnapshot", () => {
   });
 
   it("clamps invalid root / reserve / dailyCap values", () => {
-    expect(clampV3RootSeconds(99)).toBe(30);
+    expect(clampV3RootSeconds(99)).toBe(25);
     expect(clampV3RootSeconds(99, 25)).toBe(25);
     expect(clampV3RootSeconds(-3)).toBe(0);
     expect(clampV3DailyCap(2)).toBe(5);
@@ -202,10 +202,11 @@ describe("normalizeEconomyV3RootsSnapshot", () => {
       }),
     );
     expect(snap?.dailyCapSeconds).toBe(25);
-    // Root without server capacitySeconds falls back to absolute max 30.
-    expect(snap?.roots.water.seconds).toBe(30);
+    expect(snap?.effectivePresetSeconds).toBe(20);
+    // Root without server capacitySeconds falls back to absolute max 25.
+    expect(snap?.roots.water.seconds).toBe(25);
     expect(snap?.roots.sun.seconds).toBe(0);
-    expect(snap?.reserves.water.seconds).toBe(25);
+    expect(snap?.reserves.water.seconds).toBe(20);
     expect(snap?.roots.water.fillFraction).toBe(1);
   });
 

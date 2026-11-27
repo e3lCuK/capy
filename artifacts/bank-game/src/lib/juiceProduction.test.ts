@@ -10,8 +10,9 @@ import {
   formatFactoryError,
   factoryMaxLoad,
   factoryStageRangeLabel,
+  factoryCoveredSeconds,
+  parseFactoryCharge,
   parseFactoryPublic,
-  resolveFactoryProductionApples,
   resolveFactoryStageFromLifetime,
 } from "./juiceProduction";
 
@@ -39,7 +40,7 @@ describe("factory client mirror", () => {
 
   it("maps factory load errors for the HUD", () => {
     expect(formatFactoryError({ code: "insufficient_apples", status: 409 })).toContain(
-      "3 яблок",
+      "нет яблок",
     );
     expect(formatFactoryError({ status: 404 })).toContain("api-server");
   });
@@ -50,29 +51,18 @@ describe("factory client mirror", () => {
     expect(displayJuiceProgressPercent(99.4)).toBe(99);
   });
 
-  it("spends the largest multiple of 3 that fits warehouse stock and the stage cap", () => {
-    expect(
-      resolveFactoryProductionApples({ warehouseApples: 8, stage: 1 }),
-    ).toBe(3);
-    expect(
-      resolveFactoryProductionApples({ warehouseApples: 8, stage: 2 }),
-    ).toBe(6);
-    expect(
-      resolveFactoryProductionApples({ warehouseApples: 2, lifetimeJuice: 0 }),
-    ).toBe(0);
+  it("keeps a fractional charge and derives three cells from it", () => {
     const factory = parseFactoryPublic({
-      loadedApples: 0,
+      loadedApples: 2.4,
       maxLoad: 6,
       juiceProgress: 20,
       lifetimeJuice: 25,
       stage: 2,
     });
-    expect(
-      resolveFactoryProductionApples({
-        warehouseApples: 8,
-        lifetimeJuice: factory.lifetimeJuice,
-      }),
-    ).toBe(6);
+    expect(parseFactoryCharge("2.40")).toBe(2.4);
+    expect(factory.loadedApples).toBe(2.4);
+    expect(factory.cells).toEqual([2, 0.4, 0]);
+    expect(factoryCoveredSeconds(factory.loadedApples, factory.stage)).toBe(10);
   });
 });
 

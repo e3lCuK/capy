@@ -1,6 +1,7 @@
 /**
  * Visual keep-out for the mountain and pier rasters.
- * Nature props sit beside these sprites, never on them.
+ * Nature props sit on the empty grass of those square wraps, never on
+ * the visible triangle of art (rocks / water).
  */
 
 import {
@@ -24,10 +25,20 @@ export type LandmarkWorldBox = {
   bottom: number;
 };
 
-/** Extra grass around the scaled sprite so canopies do not clip the art. */
-export const LANDMARK_SPRITE_PAD_PX = 28;
-/** Tallest grove pine, used as upward keep-out from the cell base. */
+/** Small trunk pad — not a lawn around the whole PNG square. */
+export const LANDMARK_SPRITE_PAD_PX = 16;
+/** Kept for callers; keep-out is the art triangle, not a canopy AABB. */
 export const LANDMARK_TREE_CANOPY_PX = 82;
+/**
+ * Mountain art fills the top-right of its wrap (nx - ny above this).
+ * Empty grass is the bottom-left of the square.
+ */
+export const LANDMARK_MOUNTAIN_DIAGONAL = 0.22;
+/**
+ * Pier art fills the bottom-left of its wrap (ny - nx above this).
+ * Empty grass is the top-right of the square.
+ */
+export const LANDMARK_PIER_DIAGONAL = 0.06;
 
 function unscaledWrapBox(
   anchor: { x: number; bottom: number },
@@ -95,13 +106,42 @@ export function pierSpriteWorldBox(): LandmarkWorldBox {
   );
 }
 
-function boxesOverlap(a: LandmarkWorldBox, b: LandmarkWorldBox): boolean {
-  return a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
+function pointInExpandedBox(
+  x: number,
+  cssY: number,
+  box: LandmarkWorldBox,
+  pad: number,
+): { nx: number; ny: number } | null {
+  const width = box.right - box.left;
+  const height = box.bottom - box.top;
+  if (width <= 0 || height <= 0) return null;
+  const nx = (x - box.left) / width;
+  const ny = (cssY - box.top) / height;
+  const px = pad / width;
+  const py = pad / height;
+  if (nx < -px || nx > 1 + px || ny < -py || ny > 1 + py) return null;
+  return { nx, ny };
+}
+
+function pointHitsMountainArt(
+  x: number,
+  cssY: number,
+  pad: number,
+): boolean {
+  const n = pointInExpandedBox(x, cssY, mountainSpriteWorldBox(), pad);
+  if (!n) return false;
+  return n.nx - n.ny > LANDMARK_MOUNTAIN_DIAGONAL;
+}
+
+function pointHitsPierArt(x: number, cssY: number, pad: number): boolean {
+  const n = pointInExpandedBox(x, cssY, pierSpriteWorldBox(), pad);
+  if (!n) return false;
+  return n.ny - n.nx > LANDMARK_PIER_DIAGONAL;
 }
 
 /**
- * True when a planted cell (base plus optional canopy) sits on the
- * mountain or pier sprite.
+ * True when the plant point sits on the visible mountain or pier art.
+ * Empty corners of those square wraps are legal grass.
  */
 export function cellOverlapsLandmarkSprite(
   cellX: number,
@@ -109,17 +149,47 @@ export function cellOverlapsLandmarkSprite(
   opts: { canopyPx?: number; padPx?: number } = {},
 ): boolean {
   const pad = opts.padPx ?? LANDMARK_SPRITE_PAD_PX;
-  const canopy = opts.canopyPx ?? 0;
   const c = cellCenter(cellX, cellY);
   const cssY = WORLD_HEIGHT - c.bottom;
-  const plant: LandmarkWorldBox = {
-    left: c.x - pad,
-    right: c.x + pad,
-    top: cssY - canopy,
-    bottom: cssY + pad,
-  };
+  if (pointHitsMountainArt(c.x, cssY, pad) || pointHitsPierArt(c.x, cssY, pad)) {
+    return true;
+  }
+  const canopy = opts.canopyPx ?? 0;
+  if (canopy <= 0) return false;
+  const reach = Math.max(pad, Math.round(canopy * 0.35));
   return (
-    boxesOverlap(plant, mountainSpriteWorldBox()) ||
-    boxesOverlap(plant, pierSpriteWorldBox())
+    pointHitsMountainArt(c.x, cssY - canopy, reach) ||
+    pointHitsPierArt(c.x, cssY - canopy, reach) ||
+    pointHitsMountainArt(c.x - canopy * 0.45, cssY - canopy * 0.55, reach) ||
+    pointHitsPierArt(c.x - canopy * 0.45, cssY - canopy * 0.55, reach) ||
+    pointHitsMountainArt(c.x + canopy * 0.45, cssY - canopy * 0.55, reach) ||
+    pointHitsPierArt(c.x + canopy * 0.45, cssY - canopy * 0.55, reach)
   );
+}
+
+/**
+ * True when any part of a sprite layout box sits on mountain rocks
+ * or pier water/deck. Planting on the empty wrap grass is still legal
+ * when the canopy stays off the art.
+ */
+export function natureBoxOverlapsLandmarkSprite(
+  box: { left: number; top: number; right: number; bottom: number },
+  opts: { padPx?: number } = {},
+): boolean {
+  const pad = opts.padPx ?? LANDMARK_SPRITE_PAD_PX;
+  const width = box.right - box.left;
+  const height = box.bottom - box.top;
+  if (width <= 0 || height <= 0) return false;
+  const us = [0, 0.2, 0.4, 0.6, 0.8, 1];
+  const vs = [0, 0.15, 0.35, 0.55, 0.8, 1];
+  for (const u of us) {
+    for (const v of vs) {
+      const x = box.left + width * u;
+      const cssY = box.top + height * v;
+      if (pointHitsMountainArt(x, cssY, pad) || pointHitsPierArt(x, cssY, pad)) {
+        return true;
+      }
+    }
+  }
+  return false;
 }

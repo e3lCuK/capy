@@ -41,7 +41,15 @@ import {
   normalizeExcessBaseIncome,
   normalizeExcessElapsedMs,
 } from "./economy-v2-excess-income";
-import { loadCapitalForUser } from "./economy-v2-energy-settle";
+import {
+  applyEnergyOriginSettle,
+  energyOriginCountsFromSeconds,
+} from "./economy-v3-energy-origin";
+import {
+  farmCapitalTotal,
+  farmRootCapitals,
+  loadFarmCapitalForUser,
+} from "./economy-v3-farm-capital";
 import {
   settleEconomyV3RootsInTransaction,
   type EconomyV3DbClient,
@@ -427,10 +435,12 @@ export async function debugMutateEconomyV3Roots(
       v2_excess_base_income?: unknown;
       streak_days?: unknown;
     };
-    const capital = await loadCapitalForUser(
+    const farm = await loadFarmCapitalForUser(
       client as EconomyV3DbClient,
       userId,
     );
+    const capital = farm.capital.tree;
+    const rootCapitals = farmRootCapitals(farm.capital);
     const dailyCap = normalizeDailyCap(locked.v3_daily_cap_seconds);
     const effectiveCap = computeV3EffectivePresetSeconds({
       basePresetSeconds: dailyCap,
@@ -631,7 +641,11 @@ export async function debugMutateEconomyV3Roots(
         Record<RootKind, DebugV3AddFieldReport>
       > = {};
 
+      let fillOriginLedger: ReturnType<typeof applyEnergyOriginSettle> | null =
+        null;
       if (body.action === "fillToCapacity") {
+        const filledFromRoots = { ...roots };
+        const filledFromReserves = { ...reserves };
         if (body.roots !== false) {
           for (const kind of ROOT_KINDS) {
             const poolCap = v3SharedPoolRootCap({
@@ -664,6 +678,30 @@ export async function debugMutateEconomyV3Roots(
             reserves[kind] = report.appliedSeconds;
           }
         }
+        // Same ledger as natural settle: existing portions keep their sourceK,
+        // and only the newly added seconds take this object's current K.
+        // A missing ledger stays free — fill does not relabel old energy.
+        fillOriginLedger = applyEnergyOriginSettle({
+          ledger: locked.v3_energy_ledger,
+          before: energyOriginCountsFromSeconds({
+            rootWaterSeconds: filledFromRoots.water,
+            rootSunSeconds: filledFromRoots.sun,
+            rootFertilizerSeconds: filledFromRoots.fertilizer,
+            reserveWaterSeconds: filledFromReserves.water,
+            reserveSunSeconds: filledFromReserves.sun,
+            reserveFertilizerSeconds: filledFromReserves.fertilizer,
+          }),
+          after: energyOriginCountsFromSeconds({
+            rootWaterSeconds: roots.water,
+            rootSunSeconds: roots.sun,
+            rootFertilizerSeconds: roots.fertilizer,
+            reserveWaterSeconds: reserves.water,
+            reserveSunSeconds: reserves.sun,
+            reserveFertilizerSeconds: reserves.fertilizer,
+          }),
+          sourceKByKind: rootCapitals,
+        });
+        locked.v3_energy_ledger = fillOriginLedger;
       } else if (body.action === "add") {
         for (const kind of ROOT_KINDS) {
           applyKindAdd(
@@ -805,6 +843,7 @@ export async function debugMutateEconomyV3Roots(
                v2_excess_seconds = $9,
                v2_excess_elapsed_ms = $10,
                v2_excess_base_income = $11,
+               v3_energy_ledger = $12::jsonb,
                updated_at = NOW()
            WHERE user_id = $1`,
           [
@@ -821,6 +860,7 @@ export async function debugMutateEconomyV3Roots(
             preservedExcessSeconds,
             preservedExcessElapsedMs,
             preservedExcessBaseIncome,
+            JSON.stringify(fillOriginLedger),
           ],
         );
         locked.v3_first_transferred_root = null;
@@ -875,7 +915,11 @@ export async function debugMutateEconomyV3Roots(
           locked as never,
           nowMs,
           capital,
-          { suppressExcessMinting: true },
+          {
+            suppressExcessMinting: true,
+            excessCapital: farmCapitalTotal(farm.capital),
+            rootCapitals,
+          },
         );
         // Hard-pin financial elapsed to the pre-fill ledger (settle must not bump it).
         const pinnedExcessElapsedMs = preservedExcessElapsedMs;

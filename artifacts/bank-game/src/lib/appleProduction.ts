@@ -16,6 +16,8 @@ export const V3_APPLE_T_MAX = 25;
 export const V3_APPLE_SKILL_REF = 0.9;
 export const V3_APPLE_T_REF = 25;
 export const V3_APPLE_PROGRESS_UNIT = 100;
+/** Same scale as warehouse gear production. */
+export const V3_APPLE_STAGE_MULTIPLIER = [1, 1.25, 1.5, 1.75, 2] as const;
 
 export type V3TreeStage = 1 | 2 | 3 | 4 | 5;
 
@@ -68,12 +70,13 @@ export function resolvePersistedTreeStage(input: {
   return clampTreeStage(input.treeStage);
 }
 
-function clampApplePresetSeconds(raw: number): number {
-  if (!Number.isFinite(raw)) return V3_APPLE_T_MIN;
-  const n = Math.trunc(raw);
-  if (n < V3_APPLE_T_MIN) return V3_APPLE_T_MIN;
-  if (n > V3_APPLE_T_MAX) return V3_APPLE_T_MAX;
-  return n;
+function appleFormulaSeconds(raw: number): number {
+  if (!Number.isFinite(raw) || raw <= 0) return 0;
+  return Math.min(V3_APPLE_T_MAX, Math.floor(raw));
+}
+
+function appleStageMultiplier(stage: V3TreeStage): number {
+  return V3_APPLE_STAGE_MULTIPLIER[stage - 1];
 }
 
 export function clampAppleProgressRemainder(raw: unknown): number {
@@ -87,18 +90,18 @@ export function computeAppleProgress(input: {
   T: number;
   skill: number;
   stage: number;
-}): { awardedPercent: number; stage: V3TreeStage } {
-  const T = clampApplePresetSeconds(input.T);
+}): { awardedPercent: number; stage: V3TreeStage; multiplier: number } {
+  const T = appleFormulaSeconds(input.T);
   const skill = coerceV3CareSkill(input.skill);
   const stage = clampTreeStage(input.stage);
-  const stageMaxPercent = V3_APPLE_PROGRESS_UNIT * stage;
-  if (skill <= 0) return { awardedPercent: 0, stage };
-  const rawPercent =
+  const multiplier = appleStageMultiplier(stage);
+  if (skill <= 0 || T <= 0) return { awardedPercent: 0, stage, multiplier };
+  const awardedPercent =
+    V3_APPLE_PROGRESS_UNIT *
     (T / V3_APPLE_T_REF) *
     (skill / V3_APPLE_SKILL_REF) *
-    stage *
-    V3_APPLE_PROGRESS_UNIT;
-  return { awardedPercent: Math.min(stageMaxPercent, rawPercent), stage };
+    multiplier;
+  return { awardedPercent, stage, multiplier };
 }
 
 export function applyAppleProgress(args: {

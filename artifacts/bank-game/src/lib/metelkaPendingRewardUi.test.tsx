@@ -151,8 +151,9 @@ describe("MetelkaRewardCoin", () => {
     expect(html).toContain("tree-apple");
     expect(html).toContain("tree-apple-pending");
     expect(html).toContain("tree-apple-coin");
-    expect(html).toContain("tree-apple-coin--stone");
-    expect(html).toContain('data-reward-tone="stone"');
+    expect(html).toContain("warehouse-reward-drop");
+    expect(html).toContain('data-reward-tone="gold"');
+    expect(html).not.toContain("tree-apple-coin--stone");
     expect(html).toContain('data-metelka-reward-claiming="true"');
     expect(html).not.toMatch(/₽|base|bonus|\+1/);
     expect(html).not.toContain("metelka-reward-coin-amount");
@@ -184,7 +185,9 @@ describe("Metelka clear / finish / claim wiring (source)", () => {
 
   it("GamePage: auto-claims Metelka coin after METELKA_COIN_AUTO_CLAIM_MS if untouched", () => {
     const uiSrc = readFileSync(join(here, "metelkaPendingRewardUi.ts"), "utf8");
-    expect(uiSrc).toContain("METELKA_COIN_AUTO_CLAIM_MS = 800");
+    expect(uiSrc).toContain(
+      "METELKA_COIN_AUTO_CLAIM_MS = TREE_REWARD_AUTO_COLLECT_MS",
+    );
     expect(uiSrc).toContain("isMetelkaPendingClaimable");
     expect(page).toContain("metelkaCoinAutoClaimTimerRef");
     expect(page).toContain("claimMetelkaCoinRef");
@@ -194,6 +197,7 @@ describe("Metelka clear / finish / claim wiring (source)", () => {
     expect(page).toContain("metelkaCoinVisible");
     expect(page).toContain("metelkaAwaitingClaim");
     expect(page).toContain("confirmMetelkaShovel");
+    expect(page).toContain("revealMetelkaRewardCoin");
     expect(page).toContain("handleClaimMetelkaPendingReward()");
     expect(page).toContain("flashMetelkaFinishXp");
   });
@@ -230,6 +234,27 @@ describe("Metelka clear / finish / claim wiring (source)", () => {
     expect(page).toContain("markMetelkaXpAnimationShown");
     expect(page).toContain("unmarkMetelkaXpAnimationShown");
     expect(page).toContain("applyMetelkaClaimToGameState");
+    const flash = page.match(
+      /function flashMetelkaFinishXp\([\s\S]*?\n  \}/,
+    )?.[0];
+    expect(flash).toContain("playerXP: nextXp");
+    expect(flash).toContain("setTutorialShowLevelBadge(true)");
+    expect(page).toContain("holdUnclaimedMetelkaXp");
+    const finish = page.match(
+      /const applyFinishSuccess = \([\s\S]*?\n      \};/,
+    )?.[0];
+    expect(finish).toBeTruthy();
+    expect(finish).not.toContain("flashMetelkaFinishXp");
+    const reveal = page.match(
+      /function revealMetelkaRewardCoin\(\) \{[\s\S]*?\n  \}/,
+    )?.[0];
+    expect(reveal).toContain("flashMetelkaFinishXp(pending)");
+    expect(css).toContain(
+      ".game-area--metelka-cleaning .field-level-badge-stack",
+    );
+    expect(css).toContain(
+      '.field-level-badge-stack:has([data-field-level-xp-popup="true"])',
+    );
     // Paid Metelka must wipe / sync live financial clock (no stuck excess timer).
     expect(page).toMatch(
       /applyFinishSuccess[\s\S]*?resetMetelkaFinancialLive|adoptMetelkaFinancialLiveMs/,
@@ -267,7 +292,11 @@ describe("Metelka clear / finish / claim wiring (source)", () => {
       "utf8",
     );
     expect(coinSrc).toContain("tree-apple-coin");
-    expect(coinSrc).toContain('tone="stone"');
+    expect(coinSrc).toContain('kind="coin"');
+    expect(coinSrc).toContain("WAREHOUSE_REWARD_DROP_Y");
+    expect(coinSrc).toContain("WAREHOUSE_REWARD_DROP_S");
+    expect(coinSrc).toContain("warehouse-reward-drop");
+    expect(coinSrc).not.toContain('tone="stone"');
     expect(coinSrc).toContain("tree-apple-pending");
     expect(coinSrc).toContain("onClick");
     expect(coinSrc).toContain("onClaim()");

@@ -11,6 +11,8 @@ import {
   generateFieldPathNetwork,
 } from "@/lib/fieldPathNetwork";
 import {
+  ACTIVE_ZONE_CENTER,
+  ACTIVE_ZONE_RADIUS,
   isWorldCell,
 } from "@/lib/isoActiveZone";
 import {
@@ -48,6 +50,17 @@ export const NATURE_WORLD_EDGES: readonly NatureWorldEdge[] = [
 
 /** Chebyshev steps from pads/paths that count as the farm island. */
 export const ACTIVE_MAX_GAMEPLAY_DISTANCE = 3;
+/** Grass moat, in cell steps, past the buildable octagon before the forest wall. */
+export const FOREST_ISLAND_MOAT = 1;
+/** Mixed pines between the moat and the solid outer wall. */
+export const FOREST_TRANSITION_RING = 3;
+/** World-top cells outside the island become the solid wall, not meadow. */
+export const FOREST_TOP_FORCE_OUTER = 0.08;
+/** Keep the buildable island itself; the top ditch is the forest wall. */
+export const FOREST_TOP_ISLAND_KEEP = 0;
+/** World-px from the top/right rims that force forest toward the mine. */
+export const FOREST_MINE_APPROACH_TOP_PX = 560;
+export const FOREST_MINE_APPROACH_RIGHT_PX = 540;
 /** edgeFactor at or above this is the perimeter forest wall. */
 export const OUTER_FOREST_EDGE_MIN = 0.5;
 /** edgeFactor at or above this (and below outer) is the taper belt. */
@@ -68,31 +81,31 @@ export const NATURE_ZONE_CONFIG = {
     rockLarge: 0,
   },
   inner_clearing: {
-    density: 0.08,
+    density: 0.22,
     small: 1,
     medium: 0,
     large: 0,
-    rockSmall: 0.4,
+    rockSmall: 0,
     rockMedium: 0,
     rockLarge: 0,
   },
   forest_transition: {
-    density: 0.64,
-    small: 0.48,
-    medium: 0.94,
-    large: 0.08,
-    rockSmall: 0.32,
-    rockMedium: 0.5,
+    density: 0.94,
+    small: 0.55,
+    medium: 0.96,
+    large: 0.7,
+    rockSmall: 0.22,
+    rockMedium: 0.42,
     rockLarge: 0.18,
   },
   outer_forest: {
-    density: 0.98,
-    small: 0.28,
-    medium: 0.84,
+    density: 1,
+    small: 0.22,
+    medium: 0.52,
     large: 1,
-    rockSmall: 0.2,
-    rockMedium: 0.55,
-    rockLarge: 0.5,
+    rockSmall: 0.32,
+    rockMedium: 0.68,
+    rockLarge: 0.48,
   },
 } as const;
 
@@ -131,30 +144,39 @@ export const FOREST_SIDE_NOISE_OFFSET: Record<
 };
 /** Wide blotches that open glades in the outer mass (corners stay dense). */
 export const FOREST_MASS_GAP_SCALE = 11;
-export const FOREST_MASS_GAP_THRESHOLD = 0.26;
-export const FOREST_MASS_GAP_KEEP = 0.22;
-export const FOREST_CORNER_GAP_PROTECT = 0.42;
+export const FOREST_MASS_GAP_THRESHOLD = 0.06;
+export const FOREST_MASS_GAP_KEEP = 0.88;
+export const FOREST_CORNER_GAP_PROTECT = 0.28;
 /** Large pines spawn in groups, not as a rim loop. */
-export const FOREST_LARGE_CLUSTER_COUNT = 34;
-export const FOREST_LARGE_CLUSTER_GAP = 6;
+export const FOREST_LARGE_CLUSTER_COUNT = 64;
+export const FOREST_LARGE_CLUSTER_GAP = 4;
 export const FOREST_LARGE_CLUSTER_MIN = 3;
-export const FOREST_LARGE_CLUSTER_MAX = 5;
+export const FOREST_LARGE_CLUSTER_MAX = 6;
 /** Extra empty cells between small pines on the meadow. */
-export const FOREST_CLEARING_SMALL_GAP = 5;
+export const FOREST_CLEARING_SMALL_GAP = 2;
 /** Top-edge belt only — does not change left/right/bottom packing. */
-export const FOREST_TOP_BAND_PX = 340;
-/** Extra chance on the top belt; `outer_forest.density` stays 0.98. */
-export const FOREST_TOP_DENSITY_BOOST = 0.32;
-/** Extra large-cluster seeds on the top belt, as a fraction of 34. */
-export const FOREST_TOP_CLUSTER_BOOST = 0.12;
+export const FOREST_TOP_BAND_PX = 640;
+/** Extra chance on the top belt; `outer_forest.density` stays 1. */
+export const FOREST_TOP_DENSITY_BOOST = 0.42;
+/** Extra large-cluster seeds on the top belt, as a fraction of cluster count. */
+export const FOREST_TOP_CLUSTER_BOOST = 0.28;
 /** Close wide top glades without erasing small irregular gaps. */
-export const FOREST_TOP_GAP_REDUCTION = 0.62;
+export const FOREST_TOP_GAP_REDUCTION = 0.94;
 /** Extra quota used only by the top-belt fill pass. */
-export const FOREST_TOP_EXTRA_LARGE = 8;
-export const FOREST_TOP_EXTRA_MEDIUM = 12;
-export const FOREST_TOP_EXTRA_SMALL = 6;
+export const FOREST_TOP_EXTRA_LARGE = 48;
+export const FOREST_TOP_EXTRA_MEDIUM = 10;
+export const FOREST_TOP_EXTRA_SMALL = 8;
+/** Extra large pines whose crowns overflow the world top edge. */
+export const FOREST_TOP_OVERFLOW_LARGE = 48;
+export const FOREST_TOP_OVERFLOW_MEDIUM = 16;
+export const FOREST_TOP_OVERFLOW_SMALL = 8;
 /** World-X hole on the top rim that should get a filler tree. */
-export const FOREST_TOP_WIDE_GAP_PX = 88;
+export const FOREST_TOP_WIDE_GAP_PX = 40;
+/** Extra quota used to close holes around the circular wall. */
+export const FOREST_WALL_EXTRA_LARGE = 40;
+export const FOREST_WALL_EXTRA_MEDIUM = 12;
+/** Plant a filler tree when the nearest pine is this many cells away. */
+export const FOREST_WALL_HOLE_CELLS = 2;
 
 /** World-CSS box, top-left origin, same space as WORLD 1920×1080. */
 export type NatureWorldBox = {
@@ -329,9 +351,9 @@ export function natureTopForestScore(
   const corner = natureCornerFactor(cellX, cellY);
   const along = natureAlongEdge(cellX, cellY, seed);
   const center = 1 - Math.abs(cellCenter(cellX, cellY).x / WORLD_WIDTH - 0.5) * 2;
-  const shape = 0.38 + 0.62 * Math.max(corner, 0.28 + 0.5 * center);
+  const shape = 0.52 + 0.48 * Math.max(corner, 0.36 + 0.5 * center);
   return clamp01(
-    top * (1 + FOREST_TOP_DENSITY_BOOST) * shape * (0.42 + 0.58 * along),
+    top * (1 + FOREST_TOP_DENSITY_BOOST) * shape * (0.78 + 0.22 * along),
   );
 }
 
@@ -368,17 +390,90 @@ export function natureAlongEdge(
 }
 
 /**
- * Farm island, open meadow, taper belt, or perimeter wall.
- * Uses gameplay distance plus world-rectangle edgeFactor — not screenshot pixels.
+ * Faceted octagon around the farm island, same silhouette as `isCellActive`.
+ * Used so the forest is a circular wall, not a world-rectangle frame.
+ */
+export function natureIslandOctagonContains(
+  cellX: number,
+  cellY: number,
+  radius: number,
+): boolean {
+  const dx = Math.abs(cellX - ACTIVE_ZONE_CENTER.cellX);
+  const dy = Math.abs(cellY - ACTIVE_ZONE_CENTER.cellY);
+  if (dx > radius || dy > radius) return false;
+  return dx + dy <= Math.floor(radius * Math.SQRT2);
+}
+
+/**
+ * Inactive cells on the world top and toward the mine: solid wall, not meadow.
+ */
+export function natureIsForcedOuterForest(
+  cellX: number,
+  cellY: number,
+): boolean {
+  if (natureIslandOctagonContains(cellX, cellY, ACTIVE_ZONE_RADIUS)) {
+    return false;
+  }
+  if (natureTopFactor(cellX, cellY) >= FOREST_TOP_FORCE_OUTER) return true;
+  const dist = natureEdgeDistances(cellX, cellY);
+  return (
+    dist.top < FOREST_MINE_APPROACH_TOP_PX &&
+    dist.right < FOREST_MINE_APPROACH_RIGHT_PX
+  );
+}
+
+/**
+ * Local ±1 cell wobble of the meadow→forest ditch so the inner edge
+ * is not a constant-width ring.
+ */
+export function natureInnerEdgeShift(cellX: number, cellY: number): number {
+  const n = natureValueNoise(
+    cellX,
+    cellY,
+    FIELD_NATURE_DENSITY_SEED + 61,
+    5.5,
+  );
+  if (n < 0.3) return -1;
+  if (n > 0.76) return 1;
+  return 0;
+}
+
+/**
+ * Farm island, narrow grass moat, mixed inner wall, then solid outer forest.
+ * The world top and the mine approach are forced to outer forest so the
+ * HUD sits on a pine wall and the mountain inner diagonal can pack.
  */
 export function natureZone(cellX: number, cellY: number): NatureZone {
-  if (natureGameplayDistance(cellX, cellY) <= ACTIVE_MAX_GAMEPLAY_DISTANCE) {
+  const onIsland = natureIslandOctagonContains(
+    cellX,
+    cellY,
+    ACTIVE_ZONE_RADIUS,
+  );
+  const gameplay = natureGameplayDistance(cellX, cellY);
+  if (onIsland && gameplay <= ACTIVE_MAX_GAMEPLAY_DISTANCE) {
     return "active";
   }
-  const edge = natureEdgeFactor(cellX, cellY);
-  if (edge >= OUTER_FOREST_EDGE_MIN) return "outer_forest";
-  if (edge >= FOREST_TRANSITION_EDGE_MIN) return "forest_transition";
-  return "inner_clearing";
+  if (natureIsForcedOuterForest(cellX, cellY)) {
+    return "outer_forest";
+  }
+  if (gameplay <= ACTIVE_MAX_GAMEPLAY_DISTANCE) {
+    return "active";
+  }
+  const moatRadius =
+    ACTIVE_ZONE_RADIUS + FOREST_ISLAND_MOAT + natureInnerEdgeShift(cellX, cellY);
+  if (natureIslandOctagonContains(cellX, cellY, moatRadius)) {
+    return "inner_clearing";
+  }
+  if (
+    natureIslandOctagonContains(
+      cellX,
+      cellY,
+      moatRadius + FOREST_TRANSITION_RING,
+    )
+  ) {
+    return "forest_transition";
+  }
+  return "outer_forest";
 }
 
 export function natureZoneAllowsStage(
@@ -415,7 +510,7 @@ export function natureZoneAllowsRock(
 export function natureBaseDensity(cellX: number, cellY: number): number {
   const zone = natureZone(cellX, cellY);
   const corner = natureCornerFactor(cellX, cellY);
-  let band = NATURE_ZONE_CONFIG[zone].density;
+  let band: number = NATURE_ZONE_CONFIG[zone].density;
   if (zone === "outer_forest") {
     band = clamp01(band * (1 + FOREST_CORNER_BOOST * corner));
   }
@@ -424,8 +519,8 @@ export function natureBaseDensity(cellX: number, cellY: number): number {
 
 /**
  * 0 = keep the settlement open, 1 = strongest chance of nature.
- * Edge falloff plus blotches. Outer mass gets along-edge variation and
- * glades so the rim is a forest, not a fence. Corners stay dense.
+ * The circular wall stays mostly closed; only tiny irregular gaps remain.
+ * Corners stay dense.
  */
 export function natureDensity(
   cellX: number,
@@ -435,17 +530,23 @@ export function natureDensity(
   const base = natureBaseDensity(cellX, cellY);
   const blotch = natureValueNoise(cellX, cellY, seed, 6.5);
   const blotchWide = natureValueNoise(cellX + 19, cellY - 11, seed + 17, 12);
-  let density = base * (0.34 + 0.66 * blotch) * (0.48 + 0.52 * blotchWide);
   const zone = natureZone(cellX, cellY);
   const corner = natureCornerFactor(cellX, cellY);
+  let density =
+    zone === "outer_forest" || zone === "forest_transition"
+      ? base * (0.78 + 0.22 * blotch) * (0.86 + 0.14 * blotchWide)
+      : base * (0.34 + 0.66 * blotch) * (0.48 + 0.52 * blotchWide);
   if (zone === "outer_forest") {
     const along = natureAlongEdge(cellX, cellY, seed);
-    density *= 0.38 + 0.62 * along;
+    density *= 0.86 + 0.14 * along;
     const mass = natureValueNoise(cellX, cellY, seed + 44, FOREST_MASS_GAP_SCALE);
     if (corner < FOREST_CORNER_GAP_PROTECT && mass < FOREST_MASS_GAP_THRESHOLD) {
       density *= FOREST_MASS_GAP_KEEP + mass;
     }
-  } else if (zone === "forest_transition" || zone === "inner_clearing") {
+  } else if (zone === "forest_transition") {
+    const gap = natureValueNoise(cellX, cellY, seed + 91, 9);
+    if (gap < 0.08) density *= 0.72 + gap;
+  } else if (zone === "inner_clearing") {
     const gap = natureValueNoise(cellX, cellY, seed + 91, 9);
     if (gap < 0.22) density *= 0.35 + gap;
   }
@@ -588,9 +689,9 @@ export function natureBoxHitsCells(
 }
 
 export const NATURE_STAGE_SPACING: Record<FieldNatureStage, number> = {
-  small: 3,
-  medium: 2,
-  large: 2,
+  small: 2,
+  medium: 1,
+  large: 1,
 };
 
 export function natureStageSpacing(
@@ -612,6 +713,48 @@ export const NATURE_PAD_CLEARANCE: Record<FieldNatureStage, number> = {
   large: 6,
 };
 
+/** Top belt is short; 7 cells of large-tree keep-out swallows the whole bay. */
+export const NATURE_TOP_LARGE_MIN_GAMEPLAY_DISTANCE = 3;
+export const NATURE_TOP_LARGE_PAD_CLEARANCE = 3;
+export const NATURE_TOP_CLEARANCE_FACTOR = 0.08;
+
+export function natureUsesTopLargeClearance(
+  cellX: number,
+  cellY: number,
+): boolean {
+  return natureTopFactor(cellX, cellY) >= NATURE_TOP_CLEARANCE_FACTOR;
+}
+
+export function natureMinGameplayDistance(
+  stage: FieldNatureStage,
+  cellX: number,
+  cellY: number,
+): number {
+  if (stage === "large" && natureUsesTopLargeClearance(cellX, cellY)) {
+    return NATURE_TOP_LARGE_MIN_GAMEPLAY_DISTANCE;
+  }
+  if (stage === "small") return NATURE_SMALL_MIN_GAMEPLAY_DISTANCE;
+  if (stage === "medium") return NATURE_MEDIUM_MIN_GAMEPLAY_DISTANCE;
+  const shift = natureInnerEdgeShift(cellX, cellY);
+  if (shift < 0) return 5;
+  if (shift > 0) return 8;
+  return NATURE_LARGE_MIN_GAMEPLAY_DISTANCE;
+}
+
+export function naturePadClearanceFor(
+  stage: FieldNatureStage,
+  cellX: number,
+  cellY: number,
+): number {
+  if (stage === "large" && natureUsesTopLargeClearance(cellX, cellY)) {
+    return NATURE_TOP_LARGE_PAD_CLEARANCE;
+  }
+  if (stage === "large" && natureInnerEdgeShift(cellX, cellY) < 0) {
+    return 4;
+  }
+  return NATURE_PAD_CLEARANCE[stage];
+}
+
 /** Chebyshev gap from a rock to a tree of this stage. */
 export const NATURE_ROCK_GROVE_GAP: Record<FieldNatureStage, number> = {
   small: 1,
@@ -619,5 +762,7 @@ export const NATURE_ROCK_GROVE_GAP: Record<FieldNatureStage, number> = {
   large: 2,
 };
 
-export const NATURE_ROCK_NEAR_GROVE_CHANCE = 0.48;
-export const NATURE_ROCK_NEAR_GROVE_RADIUS = 4;
+export const NATURE_ROCK_NEAR_GROVE_CHANCE = 0.88;
+export const NATURE_ROCK_NEAR_GROVE_RADIUS = 3;
+/** Rocks sit inside the forest wall, not on the open meadow. */
+export const NATURE_ROCK_MAX_GROVE_DISTANCE = 3;

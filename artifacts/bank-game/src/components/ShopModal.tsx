@@ -1,7 +1,6 @@
 import { useState } from "react";
 import { motion } from "framer-motion";
 import { X } from "lucide-react";
-import { api } from "@/lib/api";
 
 export const SHOP_ITEMS = [
   { id: "flowers",   name: "Цветы",   emoji: "🌸", desc: "Расцветут у кустов по обе стороны", price: 30 },
@@ -18,22 +17,12 @@ interface Props {
   onPurchase: (itemId: ShopItemId, newApples: number, newItems: string[]) => void;
 }
 
-export default function ShopModal({ onClose, totalApples, purchasedItems, onPurchase }: Props) {
-  const [buying, setBuying] = useState<string | null>(null);
-  const [error, setError]   = useState<string | null>(null);
+export default function ShopModal({ onClose, totalApples, purchasedItems }: Props) {
+  const [error, setError] = useState<string | null>(null);
 
-  async function handleBuy(itemId: ShopItemId, price: number) {
-    if (buying || totalApples < price) return;
-    setBuying(itemId);
-    setError(null);
-    try {
-      const result = await api.buyShopItem(itemId);
-      onPurchase(itemId, result.totalApples, result.purchasedItems);
-    } catch (e: any) {
-      setError(e?.message ?? "Ошибка покупки");
-    } finally {
-      setBuying(null);
-    }
+  function handleBuy(_itemId: ShopItemId, price: number) {
+    if (totalApples < price) return;
+    setError("Магазин сейчас недоступен");
   }
 
   return (
@@ -77,10 +66,10 @@ export default function ShopModal({ onClose, totalApples, purchasedItems, onPurc
                   ) : (
                     <button
                       className="shop-buy-btn"
-                      disabled={!canBuy || buying === item.id}
+                      disabled={!canBuy}
                       onClick={() => handleBuy(item.id, item.price)}
                     >
-                      {buying === item.id ? "…" : `${item.price} 🍎`}
+                      {`${item.price} 🍎`}
                     </button>
                   )}
                 </div>

@@ -56,7 +56,7 @@ describe("Economy v3 continuous generation clock (variant B)", () => {
         v3_generation_rr_cursor: 1,
         tutorial_done: true,
       },
-      { capital: 100_000, nowMs: NOW },
+      { capital: 10_000, nowMs: NOW },
     );
     expect(pub.generation.accumulating).toBe(true);
     expect(pub.generation.frozenAt).not.toBeNull();
@@ -78,7 +78,7 @@ describe("Economy v3 continuous generation clock (variant B)", () => {
       generationFrozenAt: frozenAt,
       generationRrCursor: 1,
       dayKey: "2026-07-25",
-      capital: 100_000,
+      capital: 10_000,
       nowMs: frozenAt + T * 1000,
       tutorialActive: false,
       transferredRoots: ["water"],
@@ -175,7 +175,7 @@ describe("Economy v3 continuous generation clock (variant B)", () => {
         v3_generation_rr_cursor: beforeCursor,
         tutorial_done: true,
       },
-      { capital: 100_000, nowMs: NOW },
+      { capital: 10_000, nowMs: NOW },
     );
     expect(pub.generation.rrCursor).toBe(beforeCursor);
   });

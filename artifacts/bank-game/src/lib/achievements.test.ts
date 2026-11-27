@@ -55,12 +55,31 @@ describe("farm achievements catalog", () => {
     expect(ACHIEVEMENTS.some((a) => a.id.startsWith("leaf_"))).toBe(false);
   });
 
-  it("maps simple / medium / hard to apple / gear / juice", () => {
+  it("maps simple / medium / hard to no stock / gear / juice", () => {
     for (const a of ACHIEVEMENTS) {
-      if (a.tier === 1) expect(a.rewardKind).toBe("apple");
+      if (a.tier === 1) expect(a.rewardKind).toBe("none");
       if (a.tier === 2) expect(a.rewardKind).toBe("gear");
       if (a.tier === 3) expect(a.rewardKind).toBe("juice");
     }
+  });
+
+  it("names the tree object Яблоня and keeps warehouse and factory names", () => {
+    for (const a of ACHIEVEMENTS.filter((item) => item.family === "tree")) {
+      expect(a.label).toContain("Яблоня");
+      expect(a.label).not.toContain("Дерево");
+    }
+    expect(ACHIEVEMENTS.filter((a) => a.family === "warehouse").map((a) => a.label)).toEqual([
+      "Склад — стадия II",
+      "Склад — стадия III",
+      "Склад — стадия IV",
+      "Склад — стадия V",
+    ]);
+    expect(ACHIEVEMENTS.filter((a) => a.family === "factory").map((a) => a.label)).toEqual([
+      "Завод — стадия II",
+      "Завод — стадия III",
+      "Завод — стадия IV",
+      "Завод — стадия V",
+    ]);
   });
 
   it("skips stage I on farm objects", () => {
@@ -82,6 +101,7 @@ describe("farm achievements catalog", () => {
     )).toBe(true);
     expect(achievementNeedsWarehouseSlot("juice")).toBe(true);
     expect(achievementNeedsWarehouseSlot("gear")).toBe(false);
+    expect(achievementNeedsWarehouseSlot("none")).toBe(false);
   });
 
   it("stays in sync with the server catalog ids", () => {

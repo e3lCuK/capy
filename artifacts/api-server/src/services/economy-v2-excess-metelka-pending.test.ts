@@ -124,8 +124,8 @@ describe("computeMetelkaFinishPendingAward — APR model", () => {
     expect(award.earnedXp).toBeGreaterThan(0);
   });
 
-  it("tutorial zeros awards", () => {
-    const award = computeMetelkaFinishPendingAward({
+  it("tutorial awards one ruble and the same xp as a live clean", () => {
+    const input = {
       capital,
       sourceSeconds: 60,
       sourceElapsedMs: 3_600_000,
@@ -133,11 +133,17 @@ describe("computeMetelkaFinishPendingAward — APR model", () => {
       presetSeconds: 6,
       whiteWebCount: 14,
       clearedWebIds: Array.from({ length: 14 }, (_, i) => `web-${i}`),
+    };
+    const award = computeMetelkaFinishPendingAward({
+      ...input,
       tutorialActive: true,
     });
-    expect(award.earnedBase).toBe(0);
+    const live = computeMetelkaFinishPendingAward(input);
+    expect(award.earnedBase).toBe(1);
     expect(award.earnedBonus).toBe(0);
-    expect(award.earnedXp).toBe(0);
+    expect(award.totalMoney).toBe(1);
+    expect(award.earnedXp).toBe(live.earnedXp);
+    expect(award.earnedXp).toBeGreaterThan(0);
   });
 
   it("scenario D: same T=25 and webs, longer t_excess → more money", () => {

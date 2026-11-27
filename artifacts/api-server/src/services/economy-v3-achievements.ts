@@ -12,7 +12,7 @@ import {
   usedWarehouseCapacity,
 } from "./economy-v3-warehouse";
 
-export type AchievementRewardKind = "apple" | "gear" | "juice";
+export type AchievementRewardKind = "none" | "gear" | "juice";
 
 export type AchievementCountKey =
   | "tutorial_done"
@@ -44,7 +44,7 @@ export const ACHIEVEMENTS: AchievementDef[] = [
     family: "tutorial",
     tier: 1,
     threshold: 1,
-    rewardKind: "apple",
+    rewardKind: "none",
     countKey: "tutorial_done",
     prevId: null,
   }),
@@ -53,7 +53,7 @@ export const ACHIEVEMENTS: AchievementDef[] = [
     family: "days",
     tier: 1,
     threshold: 3,
-    rewardKind: "apple",
+    rewardKind: "none",
     countKey: "total_login_days",
     prevId: null,
   }),
@@ -80,7 +80,7 @@ export const ACHIEVEMENTS: AchievementDef[] = [
     family: "water",
     tier: 1,
     threshold: 100,
-    rewardKind: "apple",
+    rewardKind: "none",
     countKey: "total_water_drops",
     prevId: null,
   }),
@@ -107,7 +107,7 @@ export const ACHIEVEMENTS: AchievementDef[] = [
     family: "sun",
     tier: 1,
     threshold: 100,
-    rewardKind: "apple",
+    rewardKind: "none",
     countKey: "total_sun_catches",
     prevId: null,
   }),
@@ -134,7 +134,7 @@ export const ACHIEVEMENTS: AchievementDef[] = [
     family: "gear",
     tier: 1,
     threshold: 100,
-    rewardKind: "apple",
+    rewardKind: "none",
     countKey: "total_leaf_picks",
     prevId: null,
   }),
@@ -161,7 +161,7 @@ export const ACHIEVEMENTS: AchievementDef[] = [
     family: "tree",
     tier: 1,
     threshold: 2,
-    rewardKind: "apple",
+    rewardKind: "none",
     countKey: "tree_stage",
     prevId: null,
   }),
@@ -197,7 +197,7 @@ export const ACHIEVEMENTS: AchievementDef[] = [
     family: "warehouse",
     tier: 1,
     threshold: 2,
-    rewardKind: "apple",
+    rewardKind: "none",
     countKey: "warehouse_stage",
     prevId: null,
   }),
@@ -233,7 +233,7 @@ export const ACHIEVEMENTS: AchievementDef[] = [
     family: "factory",
     tier: 1,
     threshold: 2,
-    rewardKind: "apple",
+    rewardKind: "none",
     countKey: "factory_stage",
     prevId: null,
   }),
@@ -331,7 +331,7 @@ export function achievementCountsFromRow(row: {
 export function achievementNeedsWarehouseSlot(
   kind: AchievementRewardKind,
 ): boolean {
-  return kind === "apple" || kind === "juice";
+  return kind === "juice";
 }
 
 export function isAchievementReached(
@@ -374,13 +374,13 @@ export function applyAchievementReward(
   kind: AchievementRewardKind,
   warehouse: { apples: number; juice: number; gearCount: number },
 ): { apples: number; juice: number; gearCount: number } {
-  if (kind === "apple") {
-    return { ...warehouse, apples: warehouse.apples + 1 };
-  }
   if (kind === "gear") {
     return { ...warehouse, gearCount: warehouse.gearCount + 1 };
   }
-  return { ...warehouse, juice: warehouse.juice + 1 };
+  if (kind === "juice") {
+    return { ...warehouse, juice: warehouse.juice + 1 };
+  }
+  return { ...warehouse };
 }
 
 export function warehouseSnapshotFromRow(row: {
@@ -404,6 +404,6 @@ export function warehouseSnapshotFromRow(row: {
     juice,
     gearCount,
     capacity,
-    used: usedWarehouseCapacity(apples, juice),
+    used: usedWarehouseCapacity(apples, juice, gearCount),
   };
 }

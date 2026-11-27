@@ -6,7 +6,9 @@
 import { useState } from "react";
 import { motion } from "framer-motion";
 import { X } from "lucide-react";
-import FlaskHelpMiniArt from "@/components/v2/FlaskHelpMiniArt";
+import lightningGrayUrl from "@/assets/energy-lightning-gray.png";
+import lightningRedUrl from "@/assets/energy-lightning-red.png";
+import lightningGoldUrl from "@/assets/warehouse-lightning.png";
 import {
   FLASK_INCOME_HELP_TABS,
   goldFlaskIntervalRows,
@@ -18,6 +20,14 @@ import { formatEnergyWaitMinutes } from "@/lib/vaultCapitalCurve";
 type Props = {
   onClose: () => void;
   initialTab?: FlaskIncomeHelpTone;
+  /** Chapter inside the field guide, without its own overlay. */
+  embedded?: boolean;
+};
+
+const CELL_LIGHTNING: Record<FlaskIncomeHelpTone, string> = {
+  gold: lightningGoldUrl,
+  red: lightningRedUrl,
+  grey: lightningGrayUrl,
 };
 
 function intervalRowsFor(tone: FlaskIncomeHelpTone) {
@@ -28,11 +38,171 @@ function intervalRowsFor(tone: FlaskIncomeHelpTone) {
   return greyFlaskIntervalRows();
 }
 
+function helpTab(id: FlaskIncomeHelpTone) {
+  const found = FLASK_INCOME_HELP_TABS.find((item) => item.id === id);
+  if (!found) throw new Error(`missing flask help tab ${id}`);
+  return found;
+}
+
 export default function FlaskIncomeHelpModal({
   onClose,
   initialTab = "gold",
+  embedded = false,
 }: Props) {
   const [tab, setTab] = useState<FlaskIncomeHelpTone>(initialTab);
+  const [productionTone, setProductionTone] = useState<"red" | "gold">(
+    initialTab === "red" ? "red" : "gold",
+  );
+  const showProduction = () => setTab(productionTone);
+  const showExcess = () => setTab("grey");
+  const showKind = (tone: "red" | "gold") => {
+    setProductionTone(tone);
+    setTab(tone);
+  };
+
+  const chapter = (
+    <>
+        <div
+          className="flask-help-tabs"
+          role="tablist"
+          aria-label="Вид дохода"
+        >
+          <button
+            type="button"
+            role="tab"
+            id="flask-help-tab-production"
+            aria-controls={`flask-help-panel-${productionTone}`}
+            aria-selected={tab !== "grey"}
+            className={`flask-help-tab${
+              tab !== "grey" ? " flask-help-tab--active" : ""
+            }`}
+            onClick={showProduction}
+          >
+            Производство
+          </button>
+          <button
+            type="button"
+            role="tab"
+            id="flask-help-tab-grey"
+            aria-controls="flask-help-panel-grey"
+            aria-selected={tab === "grey"}
+            className={`flask-help-tab flask-help-tab--grey${
+              tab === "grey" ? " flask-help-tab--active" : ""
+            }`}
+            onClick={showExcess}
+          >
+            {helpTab("grey").tabLabel}
+          </button>
+        </div>
+        {tab !== "grey" ? (
+          <div
+            className="flask-help-tabs flask-help-tabs--kind"
+            role="tablist"
+            aria-label="Тип производства"
+          >
+            {(["gold", "red"] as const).map((tone) => (
+              <button
+                key={tone}
+                type="button"
+                role="tab"
+                id={`flask-help-tab-${tone}`}
+                aria-controls={`flask-help-panel-${tone}`}
+                aria-selected={tab === tone}
+                className={`flask-help-tab flask-help-tab--${tone}${
+                  tab === tone ? " flask-help-tab--active" : ""
+                }`}
+                onClick={() => showKind(tone)}
+              >
+                {helpTab(tone).tabLabel}
+              </button>
+            ))}
+          </div>
+        ) : null}
+
+        <div className="flask-help-panels">
+          {FLASK_INCOME_HELP_TABS.map((t) => {
+            const intervals = intervalRowsFor(t.id);
+            return (
+              <div
+                key={t.id}
+                role="tabpanel"
+                id={`flask-help-panel-${t.id}`}
+                aria-labelledby={`flask-help-tab-${t.id}`}
+                aria-hidden={tab !== t.id}
+                data-flask-help-panel={t.id}
+                className={`flask-help-panel${
+                  tab !== t.id ? " flask-help-panel--inactive" : ""
+                }`}
+              >
+                <div className="tree-stages-list flask-help-list">
+                  <div
+                    className={`tree-stage-row flask-help-row flask-help-row--${t.id}`}
+                  >
+                    <span
+                      className={`flask-help-cell flask-help-cell--${t.id}`}
+                      data-flask-help-cell={t.id}
+                      aria-hidden="true"
+                    >
+                      <span className="flask-help-cell-well">
+                        <span
+                          className="flask-help-cell-fill"
+                          style={{ height: `${Math.round(t.fill * 100)}%` }}
+                        />
+                      </span>
+                      <img
+                        className="flask-help-cell-icon"
+                        src={CELL_LIGHTNING[t.id]}
+                        alt=""
+                        draggable={false}
+                      />
+                    </span>
+                    <div className="tree-stage-info flask-help-copy">
+                      <div className="flask-help-head">
+                        <p className="tree-stage-name">{t.title}</p>
+                        <span
+                          className={`tree-stage-badge flask-help-badge--${t.id}`}
+                        >
+                          {t.badge}
+                        </span>
+                      </div>
+                      <p className="tree-stage-range flask-help-body">
+                        {t.body}
+                      </p>
+                    </div>
+                  </div>
+                </div>
+
+                <p className="flask-help-intervals-title">
+                  Время на 1 игровую секунду
+                </p>
+                <div className="tree-stages-list flask-help-intervals">
+                  {intervals.map((row) => (
+                    <div key={row.label} className="tree-stage-row">
+                      <div className="tree-stage-info">
+                        <p className="tree-stage-name">{row.label}</p>
+                      </div>
+                      <span className="tree-stage-badge">{row.wait}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+    </>
+  );
+
+  if (embedded) {
+    return (
+      <div
+        className="field-guide-chapter"
+        data-flask-income-help="true"
+        data-flask-help-tab={tab}
+      >
+        {chapter}
+      </div>
+    );
+  }
 
   return (
     <motion.div
@@ -69,87 +239,7 @@ export default function FlaskIncomeHelpModal({
             <X size={18} />
           </button>
         </div>
-
-        <div
-          className="flask-help-tabs"
-          role="tablist"
-          aria-label="Цвет колбы"
-        >
-          {FLASK_INCOME_HELP_TABS.map((t) => (
-            <button
-              key={t.id}
-              type="button"
-              role="tab"
-              id={`flask-help-tab-${t.id}`}
-              aria-controls={`flask-help-panel-${t.id}`}
-              aria-selected={tab === t.id}
-              className={`flask-help-tab flask-help-tab--${t.id}${
-                tab === t.id ? " flask-help-tab--active" : ""
-              }`}
-              onClick={() => setTab(t.id)}
-            >
-              {t.tabLabel}
-            </button>
-          ))}
-        </div>
-
-        <div className="flask-help-panels">
-          {FLASK_INCOME_HELP_TABS.map((t) => {
-            const intervals = intervalRowsFor(t.id);
-            return (
-              <div
-                key={t.id}
-                role="tabpanel"
-                id={`flask-help-panel-${t.id}`}
-                aria-labelledby={`flask-help-tab-${t.id}`}
-                aria-hidden={tab !== t.id}
-                data-flask-help-panel={t.id}
-                className={`flask-help-panel${
-                  tab !== t.id ? " flask-help-panel--inactive" : ""
-                }`}
-              >
-                <div className="tree-stages-list flask-help-list">
-                  <div
-                    className={`tree-stage-row flask-help-row flask-help-row--${t.id}`}
-                  >
-                    <FlaskHelpMiniArt
-                      tone={t.id}
-                      fill={t.fill}
-                      label={t.artLabel}
-                    />
-                    <div className="tree-stage-info flask-help-copy">
-                      <div className="flask-help-head">
-                        <p className="tree-stage-name">{t.title}</p>
-                        <span
-                          className={`tree-stage-badge flask-help-badge--${t.id}`}
-                        >
-                          {t.badge}
-                        </span>
-                      </div>
-                      <p className="tree-stage-range flask-help-body">
-                        {t.body}
-                      </p>
-                    </div>
-                  </div>
-                </div>
-
-                <p className="flask-help-intervals-title">
-                  Время на 1 игровую секунду
-                </p>
-                <div className="tree-stages-list flask-help-intervals">
-                  {intervals.map((row) => (
-                    <div key={row.label} className="tree-stage-row">
-                      <div className="tree-stage-info">
-                        <p className="tree-stage-name">{row.label}</p>
-                      </div>
-                      <span className="tree-stage-badge">{row.wait}</span>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            );
-          })}
-        </div>
+        {chapter}
       </motion.div>
     </motion.div>
   );

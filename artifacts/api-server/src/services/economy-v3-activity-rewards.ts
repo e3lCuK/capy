@@ -1,19 +1,19 @@
 /**
- * Per-activity Care rewards. The shovel waits for sun; water / fertilizer
- * pay on finish-activity. Each number is from that activity alone.
+ * Per-activity Care rewards. Each activity pays on finish-activity.
+ * Each number is from that activity alone.
  *
  *   sun         → XP + ₽ + mm + apples
  *   water       → XP + ₽
  *   fertilizer  → XP + ₽ + Gear Progress
  *
- * XP  = round(100 × T / 25 × Skill)     (computeEconomyV2ActivityXp)
- * ₽   = computeIncomeForOneGame(T, skill, capital, freshness)
+ * XP  = round((Skill / 100) × (5 + 95 × T / 25))
+ *       sun, water, fertilizer only. Yard keeps computeExcessCleaningXp.
+ * ₽   = computeIncomeForOneGame(T, skill, capital)
  * mm  = T_sun × Skill_sun × C(T_sun) × LongCare
- * apples = min(100×Stage, T/25 × Skill/0.9 × Stage × 100) leftovers carry
+ * apples = 100 × (min(T, 25) / 25) × (Skill / 0.9) × M(stage) leftovers carry
  */
 
 import { computeIncomeForOneGame } from "./economy-v2-care-income";
-import { computeEconomyV2ActivityXp } from "./economy-v2-care-xp";
 import type { EnergySpendSnapshot } from "./economy-v3-energy-origin";
 import { isBackedEnergySourceK } from "./economy-v3-energy-origin";
 import { computeSessionAppleAward } from "./economy-v3-apple-production";
@@ -33,27 +33,44 @@ export function v3CareSkillToV2Score(skill: number): number {
   return Math.min(100, Math.max(0, Math.round(skill * 100)));
 }
 
+/**
+ * XP for the apple tree, warehouse, and factory.
+ * XP = round((Skill / 100) × (5 + 95 × T / 25)), Skill = skill01 × 100.
+ * Does not apply to the yard.
+ */
 export function computeV3ActivityXp(
   presetSeconds: number,
   skill01: number,
 ): number {
-  return computeEconomyV2ActivityXp(
-    presetSeconds,
-    v3CareSkillToV2Score(skill01),
-  );
+  const T = Math.max(0, Number(presetSeconds) || 0);
+  const skill = Number(skill01);
+  const s = Number.isFinite(skill) ? Math.min(1, Math.max(0, skill)) : 0;
+  return Math.max(0, Math.round(s * (5 + (95 * T) / 25)));
+}
+
+/**
+ * Tutorial sun XP that was not written on finish.
+ * `alreadyRecorded` is the care-cycle claimed XP column: null until this grant.
+ */
+export function missedTutorialSunXp(input: {
+  sunCompleted: boolean;
+  alreadyRecorded: boolean;
+  presetSeconds: number;
+  skill01: number;
+}): number {
+  if (!input.sunCompleted || input.alreadyRecorded) return 0;
+  return computeV3ActivityXp(input.presetSeconds, input.skill01);
 }
 
 export function computeV3ActivityIncome(input: {
   capital: number;
   presetSeconds: number;
   skill01: number;
-  freshness: number;
 }): { base: number; bonus: number; total: number } {
   return computeIncomeForOneGame({
     capital: input.capital,
     presetSeconds: input.presetSeconds,
     skill: input.skill01,
-    freshness: input.freshness,
   });
 }
 
@@ -70,7 +87,6 @@ function roundKopecks(value: number): number {
 export function computeV3ActivityIncomeFromOrigin(input: {
   snapshot: EnergySpendSnapshot | null | undefined;
   skill01: number;
-  freshness: number;
 }): {
   base: number;
   bonus: number;
@@ -98,7 +114,6 @@ export function computeV3ActivityIncomeFromOrigin(input: {
       capital: portion.sourceK,
       presetSeconds: portion.seconds,
       skill: input.skill01,
-      freshness: input.freshness,
     });
     base += part.base;
     bonus += part.bonus;

@@ -366,7 +366,8 @@ describe("GamePage wiring (7G reserves + 7H start)", () => {
     expect(pageSrc).toContain("divergeReserveSeconds");
     expect(pageSrc).toContain("ghostSeconds");
     // Live recommends + pulses like tutorial after roots are collected.
-    expect(pageSrc).toContain("tutorialDone || isV3TutorialLiveCareStep");
+    expect(pageSrc).toContain("tutorialDone");
+    expect(pageSrc).not.toContain("isV3TutorialLiveCareStep");
     expect(cssSrc).toContain("tut-activity-pulse");
     expect(pageSrc).toContain("data-v3-activity-card");
     expect(pageSrc).toContain("data-v3-activity-legacy-start");

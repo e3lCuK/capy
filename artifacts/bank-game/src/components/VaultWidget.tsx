@@ -7,6 +7,8 @@
 import { useRef, useState } from "react";
 import { motion } from "framer-motion";
 import vaultFieldUrl from "@/assets/vault-field.png";
+
+export const VAULT_FIELD_BOOT_URL = vaultFieldUrl;
 import { tileCenterInBox } from "@/lib/isoTilePlatform";
 import { vaultFieldArtImageStyle } from "@/lib/vaultFieldArt";
 
@@ -127,7 +129,8 @@ function VaultFieldArt() {
     <>
       <img
         className="vault-field-art"
-        src={vaultFieldUrl}
+        data-field-boot-art=""
+        src={VAULT_FIELD_BOOT_URL}
         alt=""
         draggable={false}
         aria-hidden="true"

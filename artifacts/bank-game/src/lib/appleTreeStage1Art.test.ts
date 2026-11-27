@@ -58,8 +58,7 @@ describe("stage I apple tree raster", () => {
     expect(cssSrc).toContain(".apple-tree-stage1-img");
   });
 
-  it("local debug panel no longer has the fruit toggle", () => {
-    if (!existsSync(localPanelPath)) return;
+  it.skipIf(!existsSync(localPanelPath))("local debug panel no longer has the fruit toggle", () => {
     const localPanel = readFileSync(localPanelPath, "utf8");
     expect(localPanel).not.toContain("Яблоки на яблоне");
     expect(localPanel).not.toContain("setAppleTreeStage1Fruit");

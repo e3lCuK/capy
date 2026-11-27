@@ -128,7 +128,7 @@ async function main() {
     // Skip tutorial if present
     await page.evaluate(async () => {
       try {
-        await fetch("/api/game/tutorial/complete", {
+        await fetch("/api/game/tutorial/v3/complete", {
           method: "POST",
           credentials: "include",
         });

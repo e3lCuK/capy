@@ -1,6 +1,7 @@
 /**
- * Sky HUD close (X) survives F5. Reopen only by clicking a field object
- * (`enterFieldMode`) — not by reload.
+ * Object cloud (яблоня and the other field objects).
+ * A fresh visit starts closed. Reopen only by clicking a field object
+ * (`enterFieldMode`). The visit-reward modal is separate.
  */
 
 export const SKY_HUD_CLOSED_STORAGE_KEY = "rostok.v3.skyHudClosed";

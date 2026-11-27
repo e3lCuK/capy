@@ -5,6 +5,11 @@
 
 import { motion } from "framer-motion";
 import TreeRewardToken from "@/components/v2/TreeRewardToken";
+import {
+  WAREHOUSE_REWARD_DROP_S,
+  WAREHOUSE_REWARD_DROP_Y,
+  warehouseRewardTokenOffset,
+} from "@/lib/warehouse";
 
 type Props = {
   /** Tree overlay size — same as Care apples overlay (STAGE_DIMS). */
@@ -22,6 +27,8 @@ type Props = {
   onClaim: () => void;
   /** Yard icon: sit in the dvorishche coin slot, not on the tree. */
   placement?: "tree" | "dvorishche";
+  /** Viewport-adjusted flight into the field vault, in the coin's local px. */
+  flyTo?: { x: number; y: number } | null;
 };
 
 export default function MetelkaRewardCoin({
@@ -35,18 +42,24 @@ export default function MetelkaRewardCoin({
   error = null,
   onClaim,
   placement = "tree",
+  flyTo = null,
 }: Props) {
   const busy = claiming || disabled;
   const onYard = placement === "dvorishche";
 
+  const yardPos = warehouseRewardTokenOffset({
+    kind: "coin",
+    paired: true,
+    radius,
+  });
   const tokenStyle = onYard
     ? {
         width: radius * 2,
         height: radius * 2,
-        left: 0,
-        top: 0,
-        marginLeft: 0,
-        marginTop: 0,
+        left: yardPos.left + 10,
+        top: yardPos.top,
+        marginLeft: yardPos.marginLeft,
+        marginTop: yardPos.topMargin,
       }
     : {
         width: radius * 2,
@@ -76,7 +89,7 @@ export default function MetelkaRewardCoin({
           aria-label="Забрать награду Метёлки"
           aria-busy={claiming || undefined}
           data-metelka-reward-coin-btn="true"
-          className="tree-apple tree-apple-pending tree-apple-coin tree-apple-coin--stone"
+          className="tree-apple tree-apple-pending warehouse-reward-drop tree-apple-coin"
           whileTap={busy ? undefined : { scale: 1.12 }}
           onClick={() => {
             if (busy) return;
@@ -89,29 +102,25 @@ export default function MetelkaRewardCoin({
               onClaim();
             }
           }}
-          initial={{ opacity: 0, scale: 0 }}
-          animate={{ opacity: 1, scale: 1 }}
+          initial={{ opacity: 1, y: WAREHOUSE_REWARD_DROP_Y }}
+          animate={{ opacity: 1, y: 0 }}
           exit={{
-            // Same flight as Care coin → capital chest.
             opacity: 0,
             scale: 0.2,
-            y: 120,
-            x: 0,
+            x: onYard ? 0 : (flyTo?.x ?? 0),
+            y: onYard ? -56 : (flyTo?.y ?? 120),
             transition: { duration: 0.42, ease: "easeIn" },
           }}
           transition={{
-            delay: 0,
-            duration: 0.5,
-            type: "spring",
-            stiffness: 220,
-            damping: 15,
+            duration: WAREHOUSE_REWARD_DROP_S,
+            ease: [0.22, 0.8, 0.36, 1],
           }}
           style={{
             ...tokenStyle,
             pointerEvents: busy ? "none" : "all",
           }}
         >
-          <TreeRewardToken kind="coin" tone="stone" />
+          <TreeRewardToken kind="coin" />
         </motion.div>
       </div>
       {error ? (

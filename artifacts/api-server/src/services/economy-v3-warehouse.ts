@@ -138,16 +138,31 @@ export function clampGearProgressRemainder(raw: unknown): number {
   return n;
 }
 
-export function usedWarehouseCapacity(apples: number, juice: number): number {
-  return Math.max(0, parseWarehouseInt(apples) + parseWarehouseInt(juice));
+/** Apples, juice, and gears share one warehouse. */
+export function usedWarehouseCapacity(
+  apples: number,
+  juice: number,
+  gears: number = 0,
+): number {
+  return Math.max(
+    0,
+    parseWarehouseInt(apples) +
+      parseWarehouseInt(juice) +
+      parseWarehouseInt(gears),
+  );
 }
 
 export function freeWarehouseCapacity(input: {
   capacity: number;
   apples: number;
   juice: number;
+  gearCount?: number;
 }): number {
-  const used = usedWarehouseCapacity(input.apples, input.juice);
+  const used = usedWarehouseCapacity(
+    input.apples,
+    input.juice,
+    input.gearCount ?? 0,
+  );
   return Math.max(0, parseWarehouseCapacity(input.capacity) - used);
 }
 
@@ -168,14 +183,17 @@ export function storeWarehouseApples(input: {
   apples: number;
   juice: number;
   addApples: number;
+  gearCount?: number;
 }): StoreWarehouseApplesResult {
   const apples = parseWarehouseInt(input.apples);
   const juice = parseWarehouseInt(input.juice);
+  const gears = parseWarehouseInt(input.gearCount);
   const add = Math.max(0, parseWarehouseInt(input.addApples));
   const free = freeWarehouseCapacity({
     capacity: input.capacity,
     apples,
     juice,
+    gearCount: gears,
   });
   const stored = Math.min(add, free);
   const nextApples = apples + stored;
@@ -184,7 +202,7 @@ export function storeWarehouseApples(input: {
     juice,
     stored,
     discarded: add - stored,
-    used: usedWarehouseCapacity(nextApples, juice),
+    used: usedWarehouseCapacity(nextApples, juice, gears),
   };
 }
 
@@ -339,14 +357,15 @@ export function buildWarehousePublicState(input: {
 }): WarehousePublicState {
   const apples = parseWarehouseInt(input.apples);
   const juice = parseWarehouseInt(input.juice);
+  const gearCount = parseWarehouseInt(input.gearCount);
   const capacity = parseWarehouseCapacity(input.capacity);
   return {
     capacity,
     apples,
     juice,
-    used: usedWarehouseCapacity(apples, juice),
+    used: usedWarehouseCapacity(apples, juice, gearCount),
     stage: resolveWarehouseStageFromCapacity(capacity),
-    gearCount: parseWarehouseInt(input.gearCount),
+    gearCount,
     gearProgress: clampGearProgressRemainder(input.gearProgress),
   };
 }
