@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readSource } from "@/test/readSource";
 import { describe, expect, it } from "vitest";
 import type { EconomyV2ExcessState } from "@/lib/api";
 import {
@@ -134,9 +134,8 @@ describe("careSessionActionsUi — Care shovel vs activities vs Metelka", () => 
   });
 
   it("5b. GamePage holds muted cubes for income flash + tail (no double hide race)", () => {
-    const page = readFileSync(
+    const page = readSource(
       new URL("../pages/GamePage.tsx", import.meta.url),
-      "utf8",
     );
     expect(page).toContain("incomeUiHold");
     expect(page).toContain("scheduleIncomePopupHide");
@@ -180,9 +179,8 @@ describe("careSessionActionsUi — Care shovel vs activities vs Metelka", () => 
     expect(
       shouldMountCareReadyRow({ ...careGhost, dvorishcheMode: false, vaultMode: true }),
     ).toBe(false);
-    const page = readFileSync(
+    const page = readSource(
       new URL("../pages/GamePage.tsx", import.meta.url),
-      "utf8",
     );
     expect(page).toContain("shouldMountCareReadyRow");
     expect(page).toContain("dvorishcheMode: viewMode === \"dvorishche\"");
@@ -313,9 +311,8 @@ describe("careSessionActionsUi — Care shovel vs activities vs Metelka", () => 
         dvorishcheMode: false,
       }),
     ).toBe(false);
-    const page = readFileSync(
+    const page = readSource(
       new URL("../pages/GamePage.tsx", import.meta.url),
-      "utf8",
     );
     expect(page).toContain("never split to trio.");
     expect(page).toContain("v3PostCareMute");
@@ -333,9 +330,8 @@ describe("careSessionActionsUi — Care shovel vs activities vs Metelka", () => 
   it("free energy does not spawn an income coin", () => {
     expect(careRewardIncomeCoinSlots(0, 0)).toBe(0);
     expect(careRewardIncomeCoinSlots(0.01, 0)).toBe(1);
-    const page = readFileSync(
+    const page = readSource(
       new URL("../pages/GamePage.tsx", import.meta.url),
-      "utf8",
     );
     expect(page).toContain("careRewardIncomeCoinSlots");
     expect(page).toContain("rewardWaveHasIncomeCoinRef");

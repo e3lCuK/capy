@@ -1,6 +1,6 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { readFileSync } from "node:fs";
+import { readSource } from "@/test/readSource";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import FieldIsoTileLayer from "@/components/FieldIsoTileLayer";
@@ -21,9 +21,9 @@ import {
 } from "@/lib/objectEnergyCloud";
 
 const root = resolve(__dirname, "..");
-const pageSrc = readFileSync(resolve(root, "pages/GamePage.tsx"), "utf8");
-const cssSrc = readFileSync(resolve(root, "bank.css"), "utf8");
-const helperSrc = readFileSync(resolve(root, "lib/objectEnergyCloud.ts"), "utf8");
+const pageSrc = readSource(resolve(root, "pages/GamePage.tsx"));
+const cssSrc = readSource(resolve(root, "bank.css"));
+const helperSrc = readSource(resolve(root, "lib/objectEnergyCloud.ts"));
 
 describe("object energy cloud", () => {
   it("appears at 5 seconds on every object, whatever the preset", () => {

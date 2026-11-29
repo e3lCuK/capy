@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { readFileSync } from "node:fs";
+import { readSource } from "@/test/readSource";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
@@ -185,7 +185,7 @@ describe("tutorial place", () => {
   });
 
   it("GamePage restores the place while the tutorial is still open", () => {
-    const pageSrc = readFileSync(join(here, "../pages/GamePage.tsx"), "utf8");
+    const pageSrc = readSource(join(here, "../pages/GamePage.tsx"));
     expect(pageSrc).toContain("loadTutorialPlace()");
     expect(pageSrc).toContain("saveTutorialPlace(");
     expect(pageSrc).toContain("clearTutorialPlace()");
@@ -197,7 +197,7 @@ describe("tutorial place", () => {
     expect(V3_TUTORIAL_VAULT_REDISTRIBUTE[V3_TUTORIAL_GEAR_BRIEF_INDEX]?.text).toContain(
       "Теперь создадим шестерёнки!",
     );
-    const pageSrc = readFileSync(join(here, "../pages/GamePage.tsx"), "utf8");
+    const pageSrc = readSource(join(here, "../pages/GamePage.tsx"));
     const startFn =
       pageSrc.match(
         /async function handleStartV3CareActivity\([\s\S]*?setActiveMinigame\(activity\)/,
@@ -215,7 +215,7 @@ describe("tutorial place", () => {
     expect(V3_TUTORIAL_VAULT_REDISTRIBUTE[V3_TUTORIAL_GEAR_REWARD_INDEX]?.text).toBe(
       "Отлично! Заберите шестерёнку и денежный бонус. А теперь посадим яблоню!",
     );
-    const pageSrc = readFileSync(join(here, "../pages/GamePage.tsx"), "utf8");
+    const pageSrc = readSource(join(here, "../pages/GamePage.tsx"));
     const finishBranch =
       pageSrc.match(
         /if \(type === "fertilizer" && tutorialWarehouseRewardRef\.current\) \{[\s\S]*?tutorialWarehouseRewardRef\.current = false;/,
@@ -235,7 +235,7 @@ describe("tutorial place", () => {
     expect(pageSrc).toContain("tutorial-gear-brief");
     expect(pageSrc).toContain("tutorial-gear-reward");
     expect(pageSrc).not.toContain("tutorialGearBrief || tutorialGearReward");
-    const cssSrc = readFileSync(join(here, "../bank.css"), "utf8");
+    const cssSrc = readSource(join(here, "../bank.css"));
     expect(cssSrc).toContain(".game-page.tutorial-gear-brief .field-debug-host");
   });
 
@@ -249,7 +249,7 @@ describe("tutorial place", () => {
     expect(V3_TUTORIAL_APPLE_TREE[2]?.text).toBe(
       "Для выращивания яблок нужно ловить солнышки! Ускорьте накопление энергии, соберите её из ячеек и нажмите «Ухаживать».",
     );
-    const pageSrc = readFileSync(join(here, "../pages/GamePage.tsx"), "utf8");
+    const pageSrc = readSource(join(here, "../pages/GamePage.tsx"));
     expect(pageSrc).toContain("V3_TUTORIAL_APPLE_TREE[appleSpeechIndex]");
     expect(pageSrc).toContain('enterFieldMode("vault")');
     expect(pageSrc).toContain("setAppleSpeechIndex(1)");
@@ -265,7 +265,7 @@ describe("tutorial place", () => {
     expect(V3_TUTORIAL_FACTORY[2]?.text).toBe(
       "Для производства сока нужны три яблока. Они у нас есть! Ускорьте накопление энергии, соберите её и загрузите яблоки в завод. Затем запускайте производство и ловите как можно больше капель сока!",
     );
-    const pageSrc = readFileSync(join(here, "../pages/GamePage.tsx"), "utf8");
+    const pageSrc = readSource(join(here, "../pages/GamePage.tsx"));
     const rewardFn =
       pageSrc.match(
         /function handleGoToTutorialAppleRewards\(\) \{[\s\S]*?scheduleTreeRewardAutoCollect\(\);\s*\}/,
@@ -328,7 +328,7 @@ describe("tutorial place", () => {
       "Ура! Вы освоили все объекты фермы и готовы развивать её самостоятельно. Обучение завершено!",
     );
     expect(V3_TUTORIAL_DVORISHCHE).toHaveLength(5);
-    const pageSrc = readFileSync(join(here, "../pages/GamePage.tsx"), "utf8");
+    const pageSrc = readSource(join(here, "../pages/GamePage.tsx"));
     const rewardStart = pageSrc.indexOf("function handleGoToProductionRewards()");
     const rewardEnd = pageSrc.indexOf("function openTutorialFactoryAfterSunReward()");
     const rewardFn = pageSrc.slice(rewardStart, rewardEnd);
@@ -359,9 +359,8 @@ describe("tutorial place", () => {
     expect(pageSrc).toContain("V3_TUTORIAL_FARM_COMPLETE_INDEX");
     expect(pageSrc).toContain("startTutorialDvorishcheMetelka");
     expect(pageSrc).toContain("saveTutorialYardCellSeconds(25)");
-    const yardWindow = readFileSync(
+    const yardWindow = readSource(
       join(here, "../components/v2/DvorishcheWindow.tsx"),
-      "utf8",
     );
     expect(yardWindow).toContain('data-dvorishche-tutorial-rocket="true"');
     expect(yardWindow).toContain('setFlaskLabel("11:59")');

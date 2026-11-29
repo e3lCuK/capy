@@ -1,12 +1,12 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { readFileSync } from "node:fs";
+import { readSource } from "@/test/readSource";
 import { resolve } from "node:path";
 import DvorishcheWindow from "@/components/v2/DvorishcheWindow";
 
-const pageSrc = readFileSync(resolve(__dirname, "../../pages/GamePage.tsx"), "utf8");
-const cssSrc = readFileSync(resolve(__dirname, "../../bank.css"), "utf8");
+const pageSrc = readSource(resolve(__dirname, "../../pages/GamePage.tsx"));
+const cssSrc = readSource(resolve(__dirname, "../../bank.css"));
 
 function render(overrides: Record<string, unknown> = {}) {
   return renderToStaticMarkup(

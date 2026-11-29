@@ -1,14 +1,14 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { readFileSync } from "node:fs";
+import { readSource } from "@/test/readSource";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import Factory from "@/components/Factory";
 
 const root = resolve(__dirname, "..");
-const pageSrc = readFileSync(resolve(root, "pages/GamePage.tsx"), "utf8");
-const cssSrc = readFileSync(resolve(root, "bank.css"), "utf8");
-const artSrc = readFileSync(resolve(root, "components/Factory.tsx"), "utf8");
+const pageSrc = readSource(resolve(root, "pages/GamePage.tsx"));
+const cssSrc = readSource(resolve(root, "bank.css"));
+const artSrc = readSource(resolve(root, "components/Factory.tsx"));
 
 describe("Factory on play field", () => {
   it("GamePage mounts the factory next to the basket and opens watering after tutorial", () => {

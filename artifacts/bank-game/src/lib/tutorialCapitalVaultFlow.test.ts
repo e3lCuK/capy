@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readSource } from "@/test/readSource";
 import { join } from "node:path";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -15,14 +15,14 @@ import {
 } from "./tutorialFlow";
 
 const here = __dirname;
-const pageSrc = readFileSync(join(here, "../pages/GamePage.tsx"), "utf8");
-const highlightSrc = readFileSync(join(here, "./tutorialHighlight.ts"), "utf8");
-const flowSrc = readFileSync(join(here, "tutorialFlow.ts"), "utf8");
-const factorySrc = readFileSync(join(here, "../components/Factory.tsx"), "utf8");
-const warehouseSrc = readFileSync(join(here, "../components/AppleBasket.tsx"), "utf8");
-const yardSrc = readFileSync(join(here, "../components/Dvorishche.tsx"), "utf8");
-const buildStubSrc = readFileSync(join(here, "../components/FieldBuildStubs.tsx"), "utf8");
-const tileLayerSrc = readFileSync(join(here, "../components/FieldIsoTileLayer.tsx"), "utf8");
+const pageSrc = readSource(join(here, "../pages/GamePage.tsx"));
+const highlightSrc = readSource(join(here, "./tutorialHighlight.ts"));
+const flowSrc = readSource(join(here, "tutorialFlow.ts"));
+const factorySrc = readSource(join(here, "../components/Factory.tsx"));
+const warehouseSrc = readSource(join(here, "../components/AppleBasket.tsx"));
+const yardSrc = readSource(join(here, "../components/Dvorishche.tsx"));
+const buildStubSrc = readSource(join(here, "../components/FieldBuildStubs.tsx"));
+const tileLayerSrc = readSource(join(here, "../components/FieldIsoTileLayer.tsx"));
 
 describe("tutorial capital vault / plant sprout", () => {
   it("plant step shows lock stubs instead of unbuilt plots", () => {
@@ -116,9 +116,8 @@ describe("tutorial capital vault / plant sprout", () => {
   });
 
   it("vault field art is the isometric raster; no 0/100к caption", () => {
-    const vaultSrc = readFileSync(
+    const vaultSrc = readSource(
       join(here, "../components/VaultWidget.tsx"),
-      "utf8",
     );
     expect(vaultSrc).toContain("vault-field.png");
     expect(vaultSrc).toContain('className="vault-field-art"');
@@ -140,7 +139,7 @@ describe("tutorial capital vault / plant sprout", () => {
     expect(holding).not.toContain("data-field-object-capital");
     expect(holding).not.toContain("₽");
     expect(holding).not.toContain("0/100");
-    const cssSrc = readFileSync(join(here, "../bank.css"), "utf8");
+    const cssSrc = readSource(join(here, "../bank.css"));
     expect(cssSrc).toContain(".vault-field-host");
     expect(cssSrc).toMatch(
       /\.vault-field-host\s*\{[\s\S]*?--field-iso-vault-bottom/,
@@ -152,7 +151,7 @@ describe("tutorial capital vault / plant sprout", () => {
   });
 
   it("stage 2 capital speech reuses the build-lot dashed pulse", () => {
-    const cssSrc = readFileSync(join(here, "../bank.css"), "utf8");
+    const cssSrc = readSource(join(here, "../bank.css"));
     const capitalIdx = pageSrc.indexOf('data-field-capital-total="true"');
     const hintIdx = pageSrc.indexOf('data-tutorial-capital-hint="true"');
     const levelIdx = pageSrc.indexOf('data-field-level-badge-stack="true"');
@@ -210,10 +209,9 @@ describe("tutorial capital vault / plant sprout", () => {
   });
 
   it("stage 4 vault speech outlines the stone pad under the safe", () => {
-    const cssSrc = readFileSync(join(here, "../bank.css"), "utf8");
-    const platformSrc = readFileSync(
+    const cssSrc = readSource(join(here, "../bank.css"));
+    const platformSrc = readSource(
       join(here, "../components/IsoTilePlatform.tsx"),
-      "utf8",
     );
     expect(V3_TUTORIAL_FARMER_SPEECH[3]?.text.startsWith(
       "В сейфе можно увидеть общий капитал",
@@ -255,10 +253,9 @@ describe("tutorial capital vault / plant sprout", () => {
   });
 
   it("stage 4 vault speech outlines the close button", () => {
-    const cssSrc = readFileSync(join(here, "../bank.css"), "utf8");
-    const boardSrc = readFileSync(
+    const cssSrc = readSource(join(here, "../bank.css"));
+    const boardSrc = readSource(
       join(here, "../components/v2/FarmCapitalBoard.tsx"),
-      "utf8",
     );
     expect(pageSrc).toContain("highlightClose={");
     expect(pageSrc).toContain("farmerSpeechIndex === 3");
@@ -338,7 +335,7 @@ describe("tutorial capital vault / plant sprout", () => {
     expect(highlightSrc).toContain("warehouseTourIndex === 0");
     expect(highlightSrc).toContain('pushPad(fieldPads, "warehouse")');
     expect(pageSrc).toContain("!tutorialSpeechCovered");
-    const cssSrc = readFileSync(join(here, "../bank.css"), "utf8");
+    const cssSrc = readSource(join(here, "../bank.css"));
     expect(cssSrc).not.toContain("tut-warehouse-focus");
     expect(cssSrc).not.toContain("#e0a020");
     expect(cssSrc).toMatch(

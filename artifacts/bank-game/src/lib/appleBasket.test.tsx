@@ -1,18 +1,17 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { readFileSync } from "node:fs";
+import { readSource } from "@/test/readSource";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import AppleBasket, { WarehouseStageArt } from "@/components/AppleBasket";
 
 const root = resolve(__dirname, "..");
-const pageSrc = readFileSync(resolve(root, "pages/GamePage.tsx"), "utf8");
-const cssSrc = readFileSync(resolve(root, "bank.css"), "utf8");
-const basketSrc = readFileSync(
+const pageSrc = readSource(resolve(root, "pages/GamePage.tsx"));
+const cssSrc = readSource(resolve(root, "bank.css"));
+const basketSrc = readSource(
   resolve(root, "components/AppleBasket.tsx"),
-  "utf8",
 );
-const factorySrc = readFileSync(resolve(root, "components/Factory.tsx"), "utf8");
+const factorySrc = readSource(resolve(root, "components/Factory.tsx"));
 
 describe("AppleBasket on play field", () => {
   it("topbar no longer has apple progress row", () => {
@@ -230,9 +229,8 @@ describe("AppleBasket on play field", () => {
   });
 
   it("activity coin and gear rewards use the low-poly art", () => {
-    const tokenSrc = readFileSync(
+    const tokenSrc = readSource(
       resolve(root, "components/v2/TreeRewardToken.tsx"),
-      "utf8",
     );
     expect(tokenSrc).toContain('data-reward-kind="gear"');
     expect(tokenSrc).toContain("activity-reward-gear.png");

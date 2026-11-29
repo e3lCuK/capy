@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
-import { readFileSync } from "node:fs";
+import { readSource } from "@/test/readSource";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { EconomyV2ExcessState } from "@/lib/api";
@@ -341,8 +341,8 @@ describe("CareActionsRow — Metelka / cleaning / care", () => {
   });
 
   it("cleaning: Care trio unmounted; Metelka button stays without pulse", () => {
-    const page = readFileSync(join(here, "../../pages/GamePage.tsx"), "utf8");
-    const cssSrc = readFileSync(join(here, "../../bank.css"), "utf8");
+    const page = readSource(join(here, "../../pages/GamePage.tsx"));
+    const cssSrc = readSource(join(here, "../../bank.css"));
     expect(page).toContain("!excessCleaning");
     expect(page).toContain("Metelka cleaning: Care trio unmounted (Metelka only).");
     expect(cssSrc).toMatch(
@@ -367,8 +367,8 @@ describe("CareActionsRow — Metelka / cleaning / care", () => {
   });
 
   it("cleaning mode: left actions column is out of hit-testing", () => {
-    const css = readFileSync(join(here, "../../bank.css"), "utf8");
-    const page = readFileSync(join(here, "../../pages/GamePage.tsx"), "utf8");
+    const css = readSource(join(here, "../../bank.css"));
+    const page = readSource(join(here, "../../pages/GamePage.tsx"));
     expect(css).toMatch(
       /\.session-actions-wrap--cleaning[\s\S]*?pointer-events:\s*none/,
     );
@@ -380,7 +380,7 @@ describe("CareActionsRow — Metelka / cleaning / care", () => {
   });
 
   it("cobweb layer stacks above session-actions-wrap during cleaning", () => {
-    const css = readFileSync(join(here, "../../bank.css"), "utf8");
+    const css = readSource(join(here, "../../bank.css"));
     const wrapZ = css.match(
       /\.session-actions-wrap\s*\{[^}]*z-index:\s*(\d+)/,
     );
@@ -443,7 +443,7 @@ describe("CareActionsRow — Metelka / cleaning / care", () => {
   });
 
   it("GamePage start wiring + cleaning timer mount", () => {
-    const page = readFileSync(join(here, "../../pages/GamePage.tsx"), "utf8");
+    const page = readSource(join(here, "../../pages/GamePage.tsx"));
     expect(page).toContain("CareActionsRow");
     expect(page).toContain("handleStartMetelka");
     expect(page).toContain("metelkaShovelPending");
@@ -459,8 +459,8 @@ describe("CareActionsRow — Metelka / cleaning / care", () => {
 });
 
 describe("ExcessCleaningTimer display", () => {
-  const timerSrc = readFileSync(join(here, "ExcessCleaningTimer.tsx"), "utf8");
-  const layerSrc = readFileSync(join(here, "RootEnergyLayer.tsx"), "utf8");
+  const timerSrc = readSource(join(here, "ExcessCleaningTimer.tsx"));
+  const layerSrc = readSource(join(here, "RootEnergyLayer.tsx"));
 
   it("1. inactive session → no timer markup", () => {
     const html = renderToStaticMarkup(
@@ -525,7 +525,7 @@ describe("ExcessCleaningTimer display", () => {
   });
 
   it("12–13. start error / already_active handled in GamePage", () => {
-    const page = readFileSync(join(here, "../../pages/GamePage.tsx"), "utf8");
+    const page = readSource(join(here, "../../pages/GamePage.tsx"));
     const startFn = page.slice(
       page.indexOf("async function handleStartMetelka"),
       page.indexOf("async function handleStartV2Care"),
@@ -540,7 +540,7 @@ describe("ExcessCleaningTimer display", () => {
   });
 
   it("closes the yard with the shared activity control", () => {
-    const page = readFileSync(join(here, "../../pages/GamePage.tsx"), "utf8");
+    const page = readSource(join(here, "../../pages/GamePage.tsx"));
     const closeFn = page.slice(
       page.indexOf("async function handleCloseMetelka"),
       page.indexOf("function revealTutorialFarmCompleteSpeech"),
@@ -560,7 +560,7 @@ describe("ExcessCleaningTimer display", () => {
     expect(worldAt).toBeGreaterThan(-1);
     expect(closeAt).toBeGreaterThan(hudAt);
     expect(hudAt).toBeGreaterThan(worldAt);
-    const css = readFileSync(join(here, "../../bank.css"), "utf8");
+    const css = readSource(join(here, "../../bank.css"));
     expect(css).toContain(".game-area.game-area--metelka-play .metelka-play-close");
     expect(css).toContain("z-index: 261");
     const closeRule = css.slice(
@@ -615,8 +615,8 @@ describe("ExcessCleaningTimer display", () => {
 });
 
 describe("MetelkaActionCard visual — button fill + Brush", () => {
-  const cardSrc = readFileSync(join(here, "MetelkaActionCard.tsx"), "utf8");
-  const css = readFileSync(join(here, "../../bank.css"), "utf8");
+  const cardSrc = readSource(join(here, "MetelkaActionCard.tsx"));
+  const css = readSource(join(here, "../../bank.css"));
 
   it("empty until column collect when filled=false", () => {
     const html = renderToStaticMarkup(

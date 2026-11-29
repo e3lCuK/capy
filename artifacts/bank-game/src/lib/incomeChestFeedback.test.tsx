@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { readFileSync } from "node:fs";
+import { readSource } from "@/test/readSource";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { formatRub } from "@/lib/engine";
@@ -12,15 +12,13 @@ import {
 } from "@/lib/incomeChestFeedback";
 
 const here = dirname(fileURLToPath(import.meta.url));
-const page = readFileSync(join(here, "../pages/GamePage.tsx"), "utf8");
-const css = readFileSync(join(here, "../bank.css"), "utf8");
-const chestSrc = readFileSync(
+const page = readSource(join(here, "../pages/GamePage.tsx"));
+const css = readSource(join(here, "../bank.css"));
+const chestSrc = readSource(
   join(here, "../components/v2/V2CapitalChest.tsx"),
-  "utf8",
 );
-const layerSrc = readFileSync(
+const layerSrc = readSource(
   join(here, "../components/v2/RootEnergyLayer.tsx"),
-  "utf8",
 );
 
 const pendingResult: EconomyV2ExcessResultState = {

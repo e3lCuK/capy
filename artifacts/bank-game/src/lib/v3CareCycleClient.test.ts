@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readSource } from "@/test/readSource";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
@@ -25,9 +25,9 @@ import { computeEconomyV3TreeGrowth } from "./v3TreeGrowth";
 import { mayStartLegacyCareFromActivityCard } from "./v3ActivityCards";
 
 const here = dirname(fileURLToPath(import.meta.url));
-const pageSrc = readFileSync(join(here, "../pages/GamePage.tsx"), "utf8");
-const apiSrc = readFileSync(join(here, "api.ts"), "utf8");
-const clientSrc = readFileSync(join(here, "v3CareClient.ts"), "utf8");
+const pageSrc = readSource(join(here, "../pages/GamePage.tsx"));
+const apiSrc = readSource(join(here, "api.ts"));
+const clientSrc = readSource(join(here, "v3CareClient.ts"));
 
 function baseV3(
   overrides: Record<string, unknown> = {},
@@ -697,7 +697,7 @@ describe("v3 Care cycle — GamePage / api wiring (7I)", () => {
   });
 
   it("shovel slot reserves fixed width so preview status cannot shift «Уход»", () => {
-    const cssSrc = readFileSync(join(here, "../bank.css"), "utf8");
+    const cssSrc = readSource(join(here, "../bank.css"));
     expect(pageSrc).toContain("session-actions-care-shovel-slot");
     expect(pageSrc).toContain('data-care-shovel-slot="true"');
     expect(cssSrc).toContain(".session-actions-care-shovel-slot");
