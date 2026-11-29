@@ -2,6 +2,7 @@ import app from "./app";
 import { logger } from "./lib/logger";
 import { pool } from "@workspace/db";
 import { applyEconomyV3RootMigrations } from "./services/economy-v3-roots-migrations";
+import { applyTutorialRewardMigrationsOnPool } from "./services/economy-v3-tutorial-reward-migration";
 import { applyStartupAccountMigrations } from "./services/startup-account-migrations";
 
 const rawPort = process.env["PORT"];
@@ -276,6 +277,7 @@ async function runMigrations() {
 
   // Economy v3 roots + activity reserves (storage only; flag-gated snapshot).
   await applyEconomyV3RootMigrations(pool);
+  await applyTutorialRewardMigrationsOnPool(pool);
 
   // Classify played accounts before sprout / vault so the first boot is final.
   await applyStartupAccountMigrations(pool);

@@ -30,6 +30,7 @@ import {
   tutorialFertilizerStorageCapacity,
 } from "./economy-v3-effective-capacity";
 import { isEconomyV3RootsEnabled } from "./economy-v3-feature";
+import { tutorialTimestampSet } from "./economy-v3-tutorial-reward";
 import { isCareBlockedByMetelka } from "./economy-v3-metelka-cycle";
 import {
   buildEconomyV3RootsPublicState,
@@ -75,6 +76,7 @@ export type StartEconomyV3CareActivityResponse = {
 
 const V3_CARE_START_SELECT = `
   tutorial_done,
+  tutorial_warehouse_lesson_at,
   streak_days,
   tree_stage,
   tree_growth_mm,
@@ -242,6 +244,18 @@ export async function startEconomyV3CareActivity(
         })
       : locked.v3_care_hold_excess === true;
     const tutorialActive = isEconomyV2TutorialActive(locked.tutorial_done);
+    if (
+      tutorialActive &&
+      activityKind === "fertilizer" &&
+      tutorialTimestampSet(locked.tutorial_warehouse_lesson_at)
+    ) {
+      await client.query("COMMIT");
+      throw new EconomyV3CareStartError(
+        409,
+        "tutorial_warehouse_lesson_done",
+        "Tutorial warehouse lesson is already paid",
+      );
+    }
     const cellCapSeconds = tutorialActive
       ? tutorialFertilizerStorageCapacity(effectivePresetSeconds)
       : effectivePresetSeconds;

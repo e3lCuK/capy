@@ -84,6 +84,11 @@ export interface GameStateResponse {
     purchasedItems?: string[];
     tutorialDone?: boolean;
     sproutPlanted?: boolean;
+    /** Server mark. A browser speech index is not this right. */
+    tutorialLegacyOpen?: boolean;
+    tutorialWarehouseLessonAt?: string | null;
+    tutorialSunCatchReadyAt?: string | null;
+    tutorialSunRewardAt?: string | null;
     v2EnergySeconds?: number;
     v2EnergyAnchorAt?: number | null;
     /** Economy v2 Care cycle snapshot. */
@@ -1391,7 +1396,10 @@ export const api = {
     skill: number,
     /** Items caught — counted toward catch achievements (incl. tutorial). */
     count: number = 0,
-    /** Stage-8 sun catch: persist three apples and one ruble. */
+    /**
+     * Sent for the scripted sun and water lessons. The server does not treat
+     * it as the right to the apple catch or the warehouse lesson.
+     */
     fixedTutorialReward: boolean = false,
   ) =>
     request<{
@@ -1430,6 +1438,7 @@ export const api = {
       /** Integer millimetres added on this sun finish. */
       treeGrowthAwarded?: number;
       treeGrowthRemainder?: number;
+      tutorialWarehouseLessonAt?: string | null;
     }>("/game/v3/care/finish-activity", {
       method: "POST",
       body: JSON.stringify({

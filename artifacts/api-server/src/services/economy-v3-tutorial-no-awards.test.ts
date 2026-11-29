@@ -206,6 +206,20 @@ describe("tutorial does not persist real economy awards", () => {
       if (String(text).includes("FOR UPDATE")) {
         return { rows: [{ ...state }] };
       }
+      if (String(text).includes("tutorial_warehouse_lesson_at")) {
+        pendingUpdates += 1;
+        state.pending_base_reward = 1;
+        return {
+          rows: [{
+            pending_base_reward: 1,
+            pending_bonus_reward: 0,
+            warehouse_gear_count: 1,
+            player_xp: Number(params?.[2]),
+            player_level: Number(params?.[3]),
+            tutorial_warehouse_lesson_at: params?.[1],
+          }],
+        };
+      }
       if (String(text).includes("UPDATE game_state")) {
         if (String(text).includes("pending_base_reward")) {
           pendingUpdates += 1;

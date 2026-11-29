@@ -175,7 +175,13 @@ export async function rewindAbandonedTutorial(
         [userId, next.safe],
       );
       await client.query(
-        `UPDATE game_state SET sprout_planted = FALSE WHERE user_id = $1`,
+        `UPDATE game_state
+         SET sprout_planted = FALSE,
+             tutorial_sun_catch_ready_at = CASE
+               WHEN tutorial_sun_reward_at IS NULL THEN NULL
+               ELSE tutorial_sun_catch_ready_at
+             END
+         WHERE user_id = $1`,
         [userId],
       );
     }

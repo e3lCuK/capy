@@ -33,6 +33,14 @@ import {
 import { farmCapitalObjectForActivityKind } from "./economy-v3-farm-capital";
 import { isEconomyV3RootsEnabled } from "./economy-v3-feature";
 import {
+  classifyUnmatchedTutorialUpdate,
+  decideTutorialSunGrant,
+  decideTutorialWarehouseGrant,
+  TUTORIAL_SUN_REWARD_UPDATE_SQL,
+  TUTORIAL_WAREHOUSE_LESSON_UPDATE_SQL,
+  tutorialMarkIso,
+} from "./economy-v3-tutorial-reward";
+import {
   buildEconomyV3RootsPublicState,
   finishEconomyV3CareActivityPure,
   parseEconomyV3Bool,
@@ -62,7 +70,6 @@ import {
   parseWarehouseCapacity,
   parseWarehouseInt,
   resolveWarehouseStageFromCapacity,
-  V3_WAREHOUSE_PROGRESS_UNIT,
   storeWarehouseApples,
   warehousePublicFromRow,
   type WarehousePublicState,
@@ -125,12 +132,18 @@ export type FinishEconomyV3CareActivityResponse = {
   /** Whole juices stored this finish. Overflow losses are not included. */
   juiceAwarded: number;
   juiceDiscarded: number;
+  /** Set once the warehouse lesson payout has committed. */
+  tutorialWarehouseLessonAt: string | null;
   /** ΔJ as a fraction of one juice (20% → 0.2). Zero on replay. */
   juiceProgressAwarded: number;
 };
 
 const V3_CARE_FINISH_SELECT = `
   tutorial_done,
+  tutorial_warehouse_lesson_at,
+  tutorial_sun_catch_ready_at,
+  tutorial_sun_reward_at,
+  tutorial_legacy_open,
   streak_days,
   tree_growth_mm,
   tree_growth_remainder,
@@ -490,61 +503,120 @@ export async function finishEconomyV3CareActivity(
         presetSeconds,
       };
 
+      const warehouseGrant = decideTutorialWarehouseGrant({
+        alreadyCompleted: finished.alreadyCompleted,
+        tutorialDone: locked.tutorial_done,
+        lessonAt: locked.tutorial_warehouse_lesson_at,
+      });
       if (
-        tutorialActive &&
+        warehouseGrant === "grant" &&
         finished.activity === "fertilizer"
       ) {
-        income = {
-          base: 1,
-          bonus: 0,
-          total: 1,
-          presetSeconds,
-        };
-        pendingBase += 1;
-        await client.query(
-          `UPDATE game_state
-           SET pending_base_reward = $2,
-               pending_bonus_reward = $3,
-               pending_income_object = $4,
-               updated_at = NOW()
-           WHERE user_id = $1`,
-          [String(userId), pendingBase, pendingBonus, "storage"],
+        const lessonXp = computeV3ActivityXp(presetSeconds, finished.skill);
+        const lessonLevel = calcPlayerLevel(playerXp + lessonXp);
+        const paid = await client.query(
+          TUTORIAL_WAREHOUSE_LESSON_UPDATE_SQL,
+          [String(userId), new Date(nowMs), playerXp + lessonXp, lessonLevel],
         );
-        locked.pending_base_reward = pendingBase;
-        locked.pending_bonus_reward = pendingBonus;
+        const paidRow = paid.rows[0] as Record<string, unknown> | undefined;
+        if (paidRow) {
+          income = {
+            base: 1,
+            bonus: 0,
+            total: 1,
+            presetSeconds,
+          };
+          pendingBase = Number(paidRow.pending_base_reward) || 0;
+          pendingBonus = Number(paidRow.pending_bonus_reward) || 0;
+          xpAwarded = lessonXp;
+          playerXp = Number(paidRow.player_xp) || 0;
+          playerLevel = Number(paidRow.player_level) || lessonLevel;
+          gearsAwarded = 1;
+          gearProgressAwarded = 1;
+          locked.pending_base_reward = pendingBase;
+          locked.pending_bonus_reward = pendingBonus;
+          locked.player_xp = playerXp;
+          locked.player_level = playerLevel;
+          locked.warehouse_gear_count = paidRow.warehouse_gear_count;
+          locked.tutorial_warehouse_lesson_at =
+            paidRow.tutorial_warehouse_lesson_at;
+        } else {
+          const again = await client.query(
+            `SELECT tutorial_done, tutorial_warehouse_lesson_at
+             FROM game_state WHERE user_id = $1`,
+            [String(userId)],
+          );
+          const seen = again.rows[0] as Record<string, unknown> | undefined;
+          const reason = classifyUnmatchedTutorialUpdate({
+            tutorialDone: seen?.tutorial_done,
+            grantAt: seen?.tutorial_warehouse_lesson_at,
+          });
+          if (reason === "already_granted" && seen) {
+            locked.tutorial_warehouse_lesson_at = seen.tutorial_warehouse_lesson_at;
+          }
+        }
       }
 
-      if (
-        tutorialActive &&
-        finished.activity === "sun" &&
-        options?.fixedTutorialReward === true
-      ) {
-        income = {
-          base: 1,
-          bonus: 0,
-          total: 1,
-          presetSeconds,
-        };
-        pendingBase += 1;
-        const nextApples = parseWarehouseInt(locked.total_apples) + 3;
-        await client.query(
-          `UPDATE game_state
-           SET pending_base_reward = $2,
-               pending_bonus_reward = $3,
-               pending_income_object = $4,
-               total_apples = $5,
-               v3_root_sun_seconds = 0,
-               v3_reserve_sun_seconds = 0,
-               updated_at = NOW()
-           WHERE user_id = $1`,
-          [String(userId), pendingBase, pendingBonus, "tree", nextApples],
-        );
-        locked.pending_base_reward = pendingBase;
-        locked.pending_bonus_reward = pendingBonus;
-        locked.total_apples = nextApples;
-        locked.v3_root_sun_seconds = 0;
-        locked.v3_reserve_sun_seconds = 0;
-        applesAwarded = 3;
+      const sunGrant = decideTutorialSunGrant({
+        alreadyCompleted: finished.alreadyCompleted,
+        tutorialDone: locked.tutorial_done,
+        readyAt: locked.tutorial_sun_catch_ready_at,
+        rewardAt: locked.tutorial_sun_reward_at,
+      });
+      if (sunGrant === "grant" && finished.activity === "sun") {
+        const catchXp = computeV3ActivityXp(presetSeconds, finished.skill);
+        const catchLevel = calcPlayerLevel(playerXp + catchXp);
+        const settledAt = new Date(nowMs);
+        const paid = await client.query(TUTORIAL_SUN_REWARD_UPDATE_SQL, [
+          String(userId),
+          settledAt,
+          playerXp + catchXp,
+          catchLevel,
+          catchXp,
+        ]);
+        const paidRow = paid.rows[0] as Record<string, unknown> | undefined;
+        if (paidRow) {
+          income = {
+            base: 1,
+            bonus: 0,
+            total: 1,
+            presetSeconds,
+          };
+          pendingBase = Number(paidRow.pending_base_reward) || 0;
+          pendingBonus = Number(paidRow.pending_bonus_reward) || 0;
+          xpAwarded = catchXp;
+          playerXp = Number(paidRow.player_xp) || 0;
+          playerLevel = Number(paidRow.player_level) || catchLevel;
+          applesAwarded = 3;
+          locked.pending_base_reward = pendingBase;
+          locked.pending_bonus_reward = pendingBonus;
+          locked.total_apples = paidRow.total_apples;
+          locked.player_xp = playerXp;
+          locked.player_level = playerLevel;
+          locked.v3_root_sun_seconds = 0;
+          locked.v3_reserve_sun_seconds = 0;
+          locked.tutorial_sun_reward_at = paidRow.tutorial_sun_reward_at;
+          locked.v3_care_cycle_claimed_at = settledAt;
+          locked.v3_care_cycle_claimed_xp = catchXp;
+          locked.v3_care_cycle_claimed_tree_growth = 0;
+          locked.v3_care_cycle_claimed_base_income = 0;
+          locked.v3_care_cycle_claimed_bonus_income = 0;
+          locked.v3_care_cycle_claimed_total_income = 0;
+        } else {
+          const again = await client.query(
+            `SELECT tutorial_done, tutorial_sun_reward_at
+             FROM game_state WHERE user_id = $1`,
+            [String(userId)],
+          );
+          const seen = again.rows[0] as Record<string, unknown> | undefined;
+          const reason = classifyUnmatchedTutorialUpdate({
+            tutorialDone: seen?.tutorial_done,
+            grantAt: seen?.tutorial_sun_reward_at,
+          });
+          if (reason === "already_granted" && seen) {
+            locked.tutorial_sun_reward_at = seen.tutorial_sun_reward_at;
+          }
+        }
       }
 
       if (
@@ -626,71 +698,25 @@ export async function finishEconomyV3CareActivity(
         locked.pending_bonus_reward = pendingBonus;
       }
 
-      const tutorialSunXp =
+      const tutorialLessonActivity =
         tutorialActive &&
-        finished.activity === "sun" &&
-        options?.fixedTutorialReward === true;
-      if (finished.activity !== "sun" || tutorialSunXp) {
+        (finished.activity === "fertilizer" || finished.activity === "sun");
+      if (!tutorialLessonActivity && finished.activity !== "sun") {
         xpAwarded = computeV3ActivityXp(presetSeconds, finished.skill);
         if (xpAwarded > 0) {
           playerXp = playerXp + xpAwarded;
           playerLevel = calcPlayerLevel(playerXp);
-          if (tutorialSunXp) {
-            const settledAt = new Date(nowMs);
-            await client.query(
-              `UPDATE game_state
-               SET player_xp = $2,
-                   player_level = $3,
-                   v3_care_cycle_claimed_at = $4,
-                   v3_care_cycle_claimed_xp = $5,
-                   v3_care_cycle_claimed_tree_growth = 0,
-                   v3_care_cycle_claimed_base_income = 0,
-                   v3_care_cycle_claimed_bonus_income = 0,
-                   v3_care_cycle_claimed_total_income = 0,
-                   updated_at = NOW()
-               WHERE user_id = $1`,
-              [String(userId), playerXp, playerLevel, settledAt, xpAwarded],
-            );
-            locked.v3_care_cycle_claimed_at = settledAt;
-            locked.v3_care_cycle_claimed_xp = xpAwarded;
-            locked.v3_care_cycle_claimed_tree_growth = 0;
-            locked.v3_care_cycle_claimed_base_income = 0;
-            locked.v3_care_cycle_claimed_bonus_income = 0;
-            locked.v3_care_cycle_claimed_total_income = 0;
-          } else {
-            await client.query(
-              `UPDATE game_state
-               SET player_xp = $2,
-                   player_level = $3,
-                   updated_at = NOW()
-               WHERE user_id = $1`,
-              [String(userId), playerXp, playerLevel],
-            );
-          }
+          await client.query(
+            `UPDATE game_state
+             SET player_xp = $2,
+                 player_level = $3,
+                 updated_at = NOW()
+             WHERE user_id = $1`,
+            [String(userId), playerXp, playerLevel],
+          );
           locked.player_xp = playerXp;
           locked.player_level = playerLevel;
         }
-      }
-      if (tutorialSunXp && xpAwarded <= 0 && locked.v3_care_cycle_claimed_at == null) {
-        const settledAt = new Date(nowMs);
-        await client.query(
-          `UPDATE game_state
-           SET v3_care_cycle_claimed_at = $2,
-               v3_care_cycle_claimed_xp = 0,
-               v3_care_cycle_claimed_tree_growth = 0,
-               v3_care_cycle_claimed_base_income = 0,
-               v3_care_cycle_claimed_bonus_income = 0,
-               v3_care_cycle_claimed_total_income = 0,
-               updated_at = NOW()
-           WHERE user_id = $1`,
-          [String(userId), settledAt],
-        );
-        locked.v3_care_cycle_claimed_at = settledAt;
-        locked.v3_care_cycle_claimed_xp = 0;
-        locked.v3_care_cycle_claimed_tree_growth = 0;
-        locked.v3_care_cycle_claimed_base_income = 0;
-        locked.v3_care_cycle_claimed_bonus_income = 0;
-        locked.v3_care_cycle_claimed_total_income = 0;
       }
 
       if (finished.activity === "water" && !tutorialActive) {
@@ -756,25 +782,16 @@ export async function finishEconomyV3CareActivity(
         }
       }
 
-      if (finished.activity === "fertilizer") {
+      if (finished.activity === "fertilizer" && !tutorialActive) {
         const currentGearProgress = clampGearProgressRemainder(
           locked.warehouse_gear_progress,
         );
-        let gearAward = computeV3ActivityGears("fertilizer", {
+        const gearAward = computeV3ActivityGears("fertilizer", {
           skill01: finished.skill,
           presetSeconds,
           stage: resolveWarehouseStageFromCapacity(locked.warehouse_capacity),
           currentProgress: currentGearProgress,
         });
-        // Tutorial reward is exactly one gear. Skill does not add a fraction.
-        if (tutorialActive) {
-          gearAward = {
-            ...gearAward,
-            wholeGears: 1,
-            awardedPercent: V3_WAREHOUSE_PROGRESS_UNIT,
-            nextProgress: currentGearProgress,
-          };
-        }
         if (gearAward.wholeGears > 0 || gearAward.awardedPercent > 0) {
           const nextCount =
             parseWarehouseInt(locked.warehouse_gear_count) + gearAward.wholeGears;
@@ -1023,6 +1040,9 @@ export async function finishEconomyV3CareActivity(
       juiceAwarded,
       juiceDiscarded,
       juiceProgressAwarded,
+      tutorialWarehouseLessonAt: tutorialMarkIso(
+        locked.tutorial_warehouse_lesson_at,
+      ),
     };
   } catch (err) {
     if (!(err instanceof EconomyV3CareFinishError)) {

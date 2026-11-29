@@ -355,6 +355,8 @@ describe("finishEconomyV3CareActivity", () => {
       pending_base_reward: 0,
       pending_bonus_reward: 0,
       total_apples: 0,
+      player_xp: 0,
+      player_level: 1,
       v2_freshness: 1,
       v3_root_water_seconds: 0,
       v3_root_sun_seconds: 0,
@@ -370,6 +372,8 @@ describe("finishEconomyV3CareActivity", () => {
       v3_generation_progress: 0,
       v3_first_transferred_root: null as string | null,
       v3_transferred_roots: [] as string[],
+      tutorial_sun_catch_ready_at: new Date(NOW),
+      tutorial_sun_reward_at: null as Date | null,
       v3_care_activity_kind: "sun" as string | null,
       v3_care_activity_preset_seconds: 5 as number | null,
       v3_care_activity_started_at: new Date(NOW) as Date | null,
@@ -413,13 +417,30 @@ describe("finishEconomyV3CareActivity", () => {
           expect(String(text)).toMatch(/v3_care_cycle_claimed_tree_growth\s*=\s*0/);
           expect(String(text)).not.toMatch(/tree_growth_mm|apple_progress/);
         }
-        if (String(text).includes("total_apples")) {
-          awardPending = params?.[1];
-          awardObject = params?.[3];
-          awardApples = params?.[4];
-          state.pending_base_reward = Number(params?.[1]);
-          state.total_apples = Number(params?.[4]);
-          return { rows: [] };
+        if (String(text).includes("tutorial_sun_reward_at")) {
+          const xp = Number(params?.[2]);
+          awardPending = 1;
+          awardObject = "tree";
+          awardApples = 3;
+          state.pending_base_reward = 1;
+          state.total_apples = 3;
+          state.player_xp = xp;
+          state.player_level = Number(params?.[3]);
+          state.tutorial_sun_reward_at = params?.[1] as Date;
+          state.v3_root_sun_seconds = 0;
+          state.v3_reserve_sun_seconds = 0;
+          return {
+            rows: [{
+              pending_base_reward: 1,
+              pending_bonus_reward: 0,
+              total_apples: 3,
+              player_xp: xp,
+              player_level: Number(params?.[3]),
+              tutorial_sun_reward_at: params?.[1],
+              v3_root_sun_seconds: 0,
+              v3_reserve_sun_seconds: 0,
+            }],
+          };
         }
         if (String(text).includes("v3_care_activity_skill")) {
           state.v3_care_activity_status = "completed";
@@ -605,6 +626,23 @@ describe("finishEconomyV3CareActivity", () => {
       }
       if (String(text).includes("FOR UPDATE")) {
         return { rows: [{ ...state }] };
+      }
+      if (String(text).includes("tutorial_warehouse_lesson_at")) {
+        const xp = Number(params?.[2]);
+        state.pending_base_reward = 1;
+        state.warehouse_gear_count = 1;
+        state.player_xp = xp;
+        state.player_level = Number(params?.[3]);
+        return {
+          rows: [{
+            pending_base_reward: 1,
+            pending_bonus_reward: 0,
+            warehouse_gear_count: 1,
+            player_xp: xp,
+            player_level: Number(params?.[3]),
+            tutorial_warehouse_lesson_at: params?.[1],
+          }],
+        };
       }
       if (String(text).includes("pending_income_object")) {
         state.pending_base_reward = Number(params?.[1]);

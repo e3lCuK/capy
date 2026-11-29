@@ -64,6 +64,10 @@ export type TutorialPlace = {
   navHoldSpeech?: number | null;
 };
 
+export function blankTutorialPlace(): TutorialPlace {
+  return { ...EMPTY_TUTORIAL_PLACE };
+}
+
 const EMPTY_TUTORIAL_PLACE: TutorialPlace = {
   farmerSpeechIndex: 0,
   vaultPlaced: false,

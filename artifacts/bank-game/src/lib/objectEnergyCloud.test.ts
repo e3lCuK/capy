@@ -129,15 +129,15 @@ describe("object energy cloud", () => {
   it("GamePage feeds each object its own cell and reserve", () => {
     expect(pageSrc).toContain("resolveObjectEnergyOutline");
     expect(pageSrc).toContain("objectEnergyStockSeconds(sunRootSeconds, sunReserveSeconds)");
-    expect(pageSrc).toContain("farmCapital.tree > 0");
+    expect(pageSrc).toContain("(Number(farmCapital.tree) || 0) > 0");
     expect(pageSrc).toContain(
       "objectEnergyStockSeconds(factoryRootSeconds, waterReserveSeconds)",
     );
-    expect(pageSrc).toContain("farmCapital.juice > 0");
+    expect(pageSrc).toContain("(Number(farmCapital.juice) || 0) > 0");
     expect(pageSrc).toContain(
       "objectEnergyStockSeconds(\n            fertilizerRootSeconds,\n            fertilizerReserveSeconds,",
     );
-    expect(pageSrc).toContain("farmCapital.storage > 0");
+    expect(pageSrc).toContain("(Number(farmCapital.storage) || 0) > 0");
     expect(pageSrc).toContain("yardEnergyCloud.cellSeconds");
     expect(pageSrc).toContain("yardEnergyCloud.reserveSeconds");
     expect(pageSrc).toContain("resolveYardEnergyOutline");

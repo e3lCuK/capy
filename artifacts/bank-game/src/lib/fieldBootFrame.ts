@@ -34,7 +34,6 @@ import { FIELD_OBJECT_CAPITAL_BOOT_URL } from "@/components/v2/FieldObjectCapita
 import { DVORISHCHE_FIELD_RASTER_READY } from "@/lib/dvorishcheFieldArt";
 import { tutorialStepAfterWelcome } from "@/lib/tutorialFlow";
 import {
-  isTutorialPlaceAtStart,
   loadTutorialPlace,
   type TutorialPlace,
 } from "@/lib/tutorialPlace";
@@ -108,13 +107,7 @@ export function fieldBootArtUrls(
   const factoryBuildStep = place?.factoryBuildStep === true;
   const dvorishcheBuildStep = place?.dvorishcheBuildStep === true;
   const appleTreeStep = place?.appleTreeStep === true;
-  const hideOrphanSprout =
-    !tutorialDone &&
-    game.sproutPlanted === true &&
-    place != null &&
-    isTutorialPlaceAtStart(place);
-  const sproutPlanted =
-    tutorialDone || (game.sproutPlanted === true && !hideOrphanSprout);
+  const sproutPlanted = tutorialDone || game.sproutPlanted === true;
   const showVault = tutorialDone || vaultPlaced;
   const tutorialShowAppleBadge = false;
   const showFarmPair =

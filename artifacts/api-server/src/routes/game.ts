@@ -302,6 +302,19 @@ router.get("/game/state", requireAuth, async (req: any, res) => {
         // Only the plant flag (or finished tutorial) — do not infer from nullish tutorial_done.
         sproutPlanted:
           game.sprout_planted === true || game.tutorial_done === true,
+        tutorialLegacyOpen: game.tutorial_legacy_open === true,
+        tutorialWarehouseLessonAt:
+          game.tutorial_warehouse_lesson_at == null
+            ? null
+            : new Date(game.tutorial_warehouse_lesson_at).toISOString(),
+        tutorialSunCatchReadyAt:
+          game.tutorial_sun_catch_ready_at == null
+            ? null
+            : new Date(game.tutorial_sun_catch_ready_at).toISOString(),
+        tutorialSunRewardAt:
+          game.tutorial_sun_reward_at == null
+            ? null
+            : new Date(game.tutorial_sun_reward_at).toISOString(),
         // Collected Care bank (0–60). Root maturation is in v2Roots.
         v2EnergySeconds,
         v2EnergyAnchorAt,

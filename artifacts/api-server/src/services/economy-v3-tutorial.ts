@@ -24,6 +24,11 @@ import {
   loadCapitalForUser,
 } from "./economy-v2-energy-settle";
 import {
+  canArmTutorialSunCatch,
+  classifyUnmatchedTutorialUpdate,
+  TUTORIAL_SUN_CATCH_READY_UPDATE_SQL,
+} from "./economy-v3-tutorial-reward";
+import {
   grantTutorialAppleBoostPure,
   grantTutorialFactoryBoostPure,
   grantTutorialWarehouseBoostPure,
@@ -46,6 +51,11 @@ export class EconomyV3TutorialError extends Error {
 
 const V3_TUTORIAL_SELECT = `
   tutorial_done,
+  sprout_planted,
+  tutorial_warehouse_lesson_at,
+  tutorial_sun_catch_ready_at,
+  tutorial_sun_reward_at,
+  tutorial_legacy_open,
   streak_days,
   v3_root_water_seconds,
   v3_root_sun_seconds,
@@ -224,6 +234,41 @@ export async function grantTutorialAppleBoost(
         [String(userId), boosted.rootSunSeconds],
       );
       locked.v3_root_sun_seconds = boosted.rootSunSeconds;
+    }
+
+    if (
+      canArmTutorialSunCatch({
+        tutorialDone: locked.tutorial_done,
+        sproutPlanted: locked.sprout_planted,
+        legacyOpen: locked.tutorial_legacy_open,
+        lessonAt: locked.tutorial_warehouse_lesson_at,
+        readyAt: locked.tutorial_sun_catch_ready_at,
+        rewardAt: locked.tutorial_sun_reward_at,
+      })
+    ) {
+      const armed = await client.query(TUTORIAL_SUN_CATCH_READY_UPDATE_SQL, [
+        String(userId),
+        new Date(now),
+      ]);
+      const armedRow = armed.rows[0] as Record<string, unknown> | undefined;
+      if (armedRow) {
+        locked.tutorial_sun_catch_ready_at = armedRow.tutorial_sun_catch_ready_at;
+      } else {
+        const again = await client.query(
+          `SELECT tutorial_done, tutorial_sun_catch_ready_at, tutorial_sun_reward_at
+           FROM game_state WHERE user_id = $1`,
+          [String(userId)],
+        );
+        const seen = again.rows[0] as Record<string, unknown> | undefined;
+        const reason = classifyUnmatchedTutorialUpdate({
+          tutorialDone: seen?.tutorial_done,
+          grantAt: seen?.tutorial_sun_catch_ready_at ?? seen?.tutorial_sun_reward_at,
+        });
+        if (reason === "already_granted" && seen) {
+          locked.tutorial_sun_catch_ready_at = seen.tutorial_sun_catch_ready_at;
+          locked.tutorial_sun_reward_at = seen.tutorial_sun_reward_at;
+        }
+      }
     }
 
     const capital = await loadCapitalForUser(client, userId);

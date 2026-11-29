@@ -335,7 +335,6 @@ import {
 import {
   clampDvorishcheMetelkaReserve,
   clearDvorishcheYardUi,
-  clearTutorialYardRewardClaimed,
   loadDvorishcheYardUi,
   loadTutorialYardCellSeconds,
   loadTutorialYardRewardClaimed,
@@ -529,10 +528,13 @@ import {
 } from "@/lib/tutorialFactoryClock";
 import {
   clearTutorialPlace,
-  isTutorialPlaceAtStart,
   loadTutorialPlace,
   saveTutorialPlace,
 } from "@/lib/tutorialPlace";
+import {
+  prepareTutorialResume,
+  tutorialResumeFactsFromGame,
+} from "@/lib/tutorialResume";
 import {
   TUTORIAL_CARD_ANIMATE,
   TUTORIAL_FAREWELL_MS,
@@ -893,6 +895,16 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
     (state.game.tutorialDone ?? true) ? null : tutorialStepAfterWelcome(true)
   );
   /** Max's lines on the plant step. The arrow advances this. */
+  prepareTutorialResume(
+    tutorialResumeFactsFromGame({
+      tutorialDone: state.game.tutorialDone,
+      sproutPlanted: state.game.sproutPlanted,
+      totalApples: state.game.totalApples,
+      warehouse: state.game.warehouse,
+      factory: state.game.factory,
+      balances: state.balances,
+    }),
+  );
   const [farmerSpeechIndex, setFarmerSpeechIndex] = useState(
     () =>
       (state.game.tutorialDone ?? true)
@@ -2127,66 +2139,7 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
   const farmCapital = farmCapitalFromBalances(balances);
   const warehouse = parseWarehousePublic(game.warehouse);
   const factory = parseFactoryPublic(game.factory);
-  /**
-   * The speech place lives in this tab. The planted tree lives on the server.
-   * A return to the first line must not keep that tree.
-   */
-  const [hideOrphanSprout, setHideOrphanSprout] = useState(
-    () =>
-      !(state.game.tutorialDone ?? true) &&
-      state.game.sproutPlanted === true &&
-      isTutorialPlaceAtStart(loadTutorialPlace()),
-  );
-  const sproutPlanted =
-    tutorialDone === true ||
-    (game.sproutPlanted === true && !hideOrphanSprout);
-  const tutorialSpeechRestarted =
-    !tutorialDone &&
-    farmerSpeechIndex === 0 &&
-    warehouseTourPhase === "idle" &&
-    !vaultPlaced &&
-    !warehousePlaced &&
-    !appleTreeStep &&
-    factorySpeechIndex < 0 &&
-    dvorishcheSpeechIndex < 0;
-  const capitalOutsideSafe =
-    farmCapital.tree > 0 ||
-    farmCapital.storage > 0 ||
-    farmCapital.juice > 0 ||
-    farmCapital.cleaner > 0;
-  const tutorialRewindRef = useRef(false);
-  useEffect(() => {
-    if (!tutorialSpeechRestarted) return;
-    if (!hideOrphanSprout && !capitalOutsideSafe) return;
-    if (tutorialRewindRef.current) return;
-    tutorialRewindRef.current = true;
-    clearTutorialYardRewardClaimed();
-    void api.rewindAbandonedTutorial().then((res) => {
-      commitState({
-        ...stateRef.current,
-        balances: {
-          ...stateRef.current.balances,
-          balance: res.balances.balance,
-          vaultBalance: res.balances.vaultBalance,
-          earned: res.balances.earned,
-          farmCapital: res.farmCapital,
-        },
-        game: {
-          ...stateRef.current.game,
-          sproutPlanted: false,
-        },
-      });
-    }).catch((err) => {
-      tutorialRewindRef.current = false;
-      if (import.meta.env.DEV) {
-        console.warn("[tutorial] rewind abandoned progress failed", err);
-      }
-    });
-  }, [
-    tutorialSpeechRestarted,
-    hideOrphanSprout,
-    capitalOutsideSafe,
-  ]);
+  const sproutPlanted = tutorialDone === true || game.sproutPlanted === true;
   const tutorialTreeBuilt =
     !tutorialDone &&
     tutorialStep === "plant-sprout" &&
@@ -2842,7 +2795,6 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
     if (plantLockRef.current || plantSproutBusy || sproutPlanted) return;
     plantLockRef.current = true;
     setPlantSproutBusy(true);
-    setHideOrphanSprout(false);
     // The tutorial apple tree fades in like the safe and the warehouse.
     if (appleTreeStep) {
       if (tutorialBuildRef.current) {
@@ -5358,7 +5310,8 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
     }
     const tutorialWarehouseFertilizer =
       stage7Fertilizer &&
-      redistributeSpeechIndex === V3_TUTORIAL_GEAR_BRIEF_INDEX;
+      redistributeSpeechIndex === V3_TUTORIAL_GEAR_BRIEF_INDEX &&
+      stateRef.current.game.tutorialWarehouseLessonAt == null;
     const tutorialAppleSun =
       activity === "sun" &&
       !tutorialDone &&
@@ -5515,6 +5468,15 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
         };
       }
       const prevGearProgress = parseWarehousePublic(cur.game.warehouse).gearProgress;
+      if (finished.tutorialWarehouseLessonAt) {
+        next = {
+          ...next,
+          game: {
+            ...next.game,
+            tutorialWarehouseLessonAt: finished.tutorialWarehouseLessonAt,
+          },
+        };
+      }
       if (finished.warehouse) {
         next = applyWarehouseToState(next, finished.warehouse);
         if (activity === "fertilizer") {

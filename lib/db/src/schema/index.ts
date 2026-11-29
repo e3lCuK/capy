@@ -104,6 +104,23 @@ import {
     tutorialDone: boolean("tutorial_done").notNull().default(true),
     /** Tutorial: tree + underground roots unlocked after tap-to-plant. */
     sproutPlanted: boolean("sprout_planted").notNull().default(false),
+    /** First tutorial fertilizer payout. Null until that payout commits. */
+    tutorialWarehouseLessonAt: timestamp("tutorial_warehouse_lesson_at", {
+      withTimezone: true,
+    }),
+    /** Apple catch is allowed. Null until the tutorial accelerator opens it. */
+    tutorialSunCatchReadyAt: timestamp("tutorial_sun_catch_ready_at", {
+      withTimezone: true,
+    }),
+    /** Apple catch payout. Null until the three apples and the ruble commit. */
+    tutorialSunRewardAt: timestamp("tutorial_sun_reward_at", {
+      withTimezone: true,
+    }),
+    /**
+     * Unfinished tutorial that already existed when the reward columns
+     * were added. New accounts stay false. Not a restored payout.
+     */
+    tutorialLegacyOpen: boolean("tutorial_legacy_open").notNull().default(false),
     /** Economy v2 available activity seconds (0–60, fractional). Isolated from v1 8h session lock. */
     v2EnergySeconds: numeric("v2_energy_seconds").notNull().default("0"),
     /** Epoch ms when v2 energy was last settled/written — generation clock for roots. */

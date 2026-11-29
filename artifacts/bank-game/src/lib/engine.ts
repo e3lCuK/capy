@@ -95,6 +95,10 @@ export interface UserState {
     tutorialDone: boolean;
     /** Tree + underground unlocked after tutorial plant (or tutorial already done). */
     sproutPlanted?: boolean;
+    tutorialLegacyOpen?: boolean;
+    tutorialWarehouseLessonAt?: string | null;
+    tutorialSunCatchReadyAt?: string | null;
+    tutorialSunRewardAt?: string | null;
     /** Economy v2 available activity seconds (0–60). Isolated from v1 8h lock. */
     v2EnergySeconds?: number;
     v2EnergyAnchorAt?: number | null;
