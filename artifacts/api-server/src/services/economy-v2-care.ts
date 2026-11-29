@@ -23,6 +23,7 @@ import {
   settleEconomyV2EnergyInTransaction,
   type EconomyV2DbClient,
 } from "./economy-v2-energy-settle";
+import { legacySessionBlockedDuringV3Tutorial } from "./legacy-during-v3-tutorial";
 
 export type EconomyV2CareCompleted = {
   water: boolean;
@@ -365,6 +366,15 @@ async function lockGameState(
   return gameRow.rows[0] as CareRow;
 }
 
+function rejectLegacyCareDuringActiveV3Tutorial(tutorialDone: unknown): void {
+  if (!legacySessionBlockedDuringV3Tutorial(tutorialDone)) return;
+  throw new EconomyV2CareError(
+    403,
+    "v3_tutorial_active",
+    "Legacy Care is unavailable during the v3 tutorial",
+  );
+}
+
 function buildActivityResponse(input: {
   cycleId: string;
   activity: EconomyV2CareActivity;
@@ -430,6 +440,7 @@ export async function startEconomyV2Care(
 ): Promise<EconomyV2CareStartResult> {
   return withCareTransaction(async (client) => {
     const row = await lockGameState(client, userId);
+    rejectLegacyCareDuringActiveV3Tutorial(row.tutorial_done);
     const capital = await loadCapitalForUser(client, userId);
     const settled = await settleEconomyV2EnergyInTransaction(
       client,
@@ -556,6 +567,7 @@ export async function completeEconomyV2CareActivity(
 
   return withCareTransaction(async (client) => {
     const row = await lockGameState(client, userId);
+    rejectLegacyCareDuringActiveV3Tutorial(row.tutorial_done);
     const capital = await loadCapitalForUser(client, userId);
     const settled = await settleEconomyV2EnergyInTransaction(
       client,
@@ -849,6 +861,7 @@ export async function finishEconomyV2Care(
 
   return withCareTransaction(async (client) => {
     const row = await lockGameState(client, userId);
+    rejectLegacyCareDuringActiveV3Tutorial(row.tutorial_done);
     const capital = await loadCapitalForUser(client, userId);
     const settled = await settleEconomyV2EnergyInTransaction(
       client,

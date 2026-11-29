@@ -9,6 +9,7 @@ import { buildIncomeByPresetTable } from "../services/economy-v2-care-income";
 import { calcPlayerLevel } from "../services/economy-v2-care-xp";
 import { mapGameStateRowToV2Care } from "../services/economy-v2-care";
 import { isEconomyV3RootsEnabled } from "../services/economy-v3-feature";
+import { legacySessionBlockedDuringV3Tutorial } from "../services/legacy-during-v3-tutorial";
 import { buildEconomyV3RootsPublicState } from "../services/economy-v3-roots";
 import { settleAndPersistEconomyV3Roots } from "../services/economy-v3-roots-settle";
 import { formatIncomeHistoryDate } from "../services/income-history-date";
@@ -400,6 +401,13 @@ router.post("/game/session/start", requireAuth, async (req: any, res) => {
     const g = gameRow.rows[0];
     const now = Date.now();
 
+    if (legacySessionBlockedDuringV3Tutorial(g.tutorial_done)) {
+      return res.status(403).json({
+        error: "Legacy session is unavailable during the v3 tutorial",
+        code: "v3_tutorial_active",
+      });
+    }
+
     // Idempotent resume: v1 session already open.
     if (g.session_in_progress) {
       return res.json({ success: true, resumed: true });
@@ -468,6 +476,13 @@ router.post("/game/session/action", requireAuth, async (req: any, res) => {
 
     const g = gameRow.rows[0];
     const acc = accRow.rows[0];
+
+    if (legacySessionBlockedDuringV3Tutorial(g.tutorial_done)) {
+      return res.status(403).json({
+        error: "Legacy session is unavailable during the v3 tutorial",
+        code: "v3_tutorial_active",
+      });
+    }
 
     // Prevent double XP/rewards while Economy v2 Care owns the cycle.
     if (g.v2_care_in_progress === true || g.v2_care_in_progress === "t") {

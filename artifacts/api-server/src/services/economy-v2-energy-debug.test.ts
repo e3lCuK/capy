@@ -194,6 +194,22 @@ describe("debugMutateEconomyV2Energy fresh snapshot", () => {
     expect(r.energyAnchorAt).toBe(NOW);
   });
 
+  it("does not write last_session_time for an active v3 tutorial", async () => {
+    const previous = process.env.ENABLE_ECONOMY_V3_ROOTS;
+    process.env.ENABLE_ECONOMY_V3_ROOTS = "true";
+    state.game!.tutorial_done = false;
+    const before = state.game!.last_session_time;
+    const energy = state.game!.v2_energy_seconds;
+    await expect(debugMutateEconomyV2Energy(1, { setSeconds: 60 }, NOW)).rejects.toMatchObject({
+      status: 403,
+      code: "v3_tutorial_active",
+    });
+    expect(state.game!.last_session_time).toBe(before);
+    expect(state.game!.v2_energy_seconds).toBe(energy);
+    if (previous === undefined) delete process.env.ENABLE_ECONOMY_V3_ROOTS;
+    else process.env.ENABLE_ECONOMY_V3_ROOTS = previous;
+  });
+
   it("normalizeRootsAfterBankChange clears near-1 progress into ready when room", () => {
     const n = normalizeRootsAfterBankChange({
       energySeconds: 59,

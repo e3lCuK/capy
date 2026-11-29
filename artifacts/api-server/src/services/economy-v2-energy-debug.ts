@@ -13,6 +13,7 @@ import {
   normalizeFractionalProgress,
 } from "./economy-v2-capacity";
 import { loadCapitalForUser, type EconomyV2DbClient } from "./economy-v2-energy-settle";
+import { legacySessionBlockedDuringV3Tutorial } from "./legacy-during-v3-tutorial";
 import {
   buildEconomyV2RootsPublicState,
   countReadySections,
@@ -132,7 +133,7 @@ export async function debugMutateEconomyV2Energy(
 
     const gameRow = await client.query(
       `SELECT v2_energy_seconds, v2_energy_anchor_at, last_session_time, missed_sessions,
-              v2_root_ready_mask, v2_root_generation_progress
+              v2_root_ready_mask, v2_root_generation_progress, tutorial_done
        FROM game_state
        WHERE user_id = $1
        FOR UPDATE`,
@@ -144,6 +145,13 @@ export async function debugMutateEconomyV2Energy(
     }
 
     const row = gameRow.rows[0] as Record<string, unknown>;
+    if (legacySessionBlockedDuringV3Tutorial(row.tutorial_done)) {
+      throw new EconomyV2EnergyDebugError(
+        403,
+        "v3_tutorial_active",
+        "Legacy session is unavailable during the v3 tutorial",
+      );
+    }
     const maskIn = parseRootReadyMask(row.v2_root_ready_mask);
     const progressIn = parseRootGenerationProgress(row.v2_root_generation_progress);
     const settled = normalizeBankSecondsForCapacity(

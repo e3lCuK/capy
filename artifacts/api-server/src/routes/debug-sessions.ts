@@ -1,6 +1,7 @@
 import type { Router } from "express";
 import { pool } from "@workspace/db";
 import { areDebugRoutesEnabled } from "./debug-enabled";
+import { legacySessionBlockedDuringV3Tutorial } from "../services/legacy-during-v3-tutorial";
 
 const COOLDOWN_MS = 8 * 60 * 60 * 1000;
 /** Past cooldown enough to unlock, but under 2× so client additionalMissed stays 0. */
@@ -39,13 +40,19 @@ export function registerDebugSessionsRoute(router: Router) {
 
     try {
       const gameRow = await pool.query(
-        `SELECT missed_sessions, last_session_time, session_in_progress
+        `SELECT missed_sessions, last_session_time, session_in_progress, tutorial_done
          FROM game_state WHERE user_id = $1`,
         [String(userId)],
       );
       if (gameRow.rows.length === 0) return res.status(404).json({ error: "Not found" });
 
       const g = gameRow.rows[0];
+      if (legacySessionBlockedDuringV3Tutorial(g.tutorial_done)) {
+        return res.status(403).json({
+          error: "Legacy session is unavailable during the v3 tutorial",
+          code: "v3_tutorial_active",
+        });
+      }
       const now = Date.now();
       const currentMissed = parseInt(g.missed_sessions, 10) || 0;
       const lastBefore = g.last_session_time != null ? parseInt(g.last_session_time, 10) : null;
