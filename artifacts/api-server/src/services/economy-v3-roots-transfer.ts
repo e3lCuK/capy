@@ -62,16 +62,21 @@ import {
   readV3MetelkaCompletedForCycle,
   readV3MetelkaRequired,
 } from "./economy-v3-metelka-cycle";
-export class EconomyV3RootsTransferError extends Error {
-  readonly status: number;
-  readonly code: string;
+import {
+  EconomyV3RootsTransferError,
+  rootSecondsAfterTutorialPreserve,
+} from "./economy-v3-roots-transfer-request";
 
-  constructor(status: number, code: string, message: string) {
-    super(message);
-    this.name = "EconomyV3RootsTransferError";
-    this.status = status;
-    this.code = code;
-  }
+export {
+  EconomyV3RootsTransferError,
+  parseRootTransferBody,
+  rootSecondsAfterTutorialPreserve,
+} from "./economy-v3-roots-transfer-request";
+
+function wholeRootSeconds(raw: unknown): number {
+  const n = typeof raw === "number" ? raw : Number(raw);
+  if (!Number.isFinite(n) || n <= 0) return 0;
+  return Math.floor(n);
 }
 
 export type TransferEconomyV3RootResult = {
@@ -177,6 +182,11 @@ export async function transferEconomyV3Root(
       v2_excess_base_income?: unknown;
       streak_days?: unknown;
     };
+    const rootsBeforeSettle = {
+      water: wholeRootSeconds(locked.v3_root_water_seconds),
+      sun: wholeRootSeconds(locked.v3_root_sun_seconds),
+      fertilizer: wholeRootSeconds(locked.v3_root_fertilizer_seconds),
+    };
     const capital = await loadCapitalForUser(
       client as EconomyV3DbClient,
       userId,
@@ -249,11 +259,25 @@ export async function transferEconomyV3Root(
     const firstTransferredRoot =
       firstRaw != null && validateRootKind(firstRaw) ? firstRaw : null;
 
-    const rootWaterSeconds = settled.rootWaterSeconds;
-    const rootSunSeconds = settled.rootSunSeconds;
-    const rootFertilizerSeconds = settled.rootFertilizerSeconds;
+    const tutorialActive = isEconomyV2TutorialActive(locked.tutorial_done);
+    const preservedRoots = rootSecondsAfterTutorialPreserve({
+      tutorialActive,
+      segment: options?.segment === true,
+      root: rootRaw,
+      preserveFertilizerRow: options?.preserveFertilizerRow === true,
+      preserveSunRow: options?.preserveSunRow === true,
+      before: rootsBeforeSettle,
+      after: {
+        water: settled.rootWaterSeconds,
+        sun: settled.rootSunSeconds,
+        fertilizer: settled.rootFertilizerSeconds,
+      },
+    });
+    const rootWaterSeconds = preservedRoots.water;
+    const rootSunSeconds = preservedRoots.sun;
+    const rootFertilizerSeconds = preservedRoots.fertilizer;
 
-    const collectCapacity = isEconomyV2TutorialActive(locked.tutorial_done)
+    const collectCapacity = tutorialActive
       ? tutorialFertilizerStorageCapacity(effectivePresetSeconds)
       : effectivePresetSeconds;
     const transferPure =

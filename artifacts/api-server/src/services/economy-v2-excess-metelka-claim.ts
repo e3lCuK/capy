@@ -219,8 +219,8 @@ export async function claimMetelkaPendingReward(
       await creditFarmIncome(client, userId, totalAmount);
       const earnedDate = new Date(nowMs).toLocaleDateString("ru-RU");
       await client.query(
-        `INSERT INTO income_history(user_id, amount, type, earned_date)
-         VALUES($1, $2, 'metelka', $3)`,
+        `INSERT INTO income_history(user_id, amount, type, source, earned_date)
+         VALUES($1, $2, 'metelka', 'yard', $3)`,
         [String(userId), totalAmount, earnedDate],
       );
     }

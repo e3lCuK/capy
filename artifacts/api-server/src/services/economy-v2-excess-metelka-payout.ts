@@ -70,8 +70,8 @@ export async function settleImmediateMetelkaCash(
     [String(userId), credited],
   );
   await client.query(
-    `INSERT INTO income_history(user_id, amount, type, earned_date)
-     VALUES($1, $2, $3, $4)`,
+    `INSERT INTO income_history(user_id, amount, type, source, earned_date)
+     VALUES($1, $2, $3, 'yard', $4)`,
     [
       String(userId),
       credited,

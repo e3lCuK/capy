@@ -4,6 +4,7 @@ import {
   buildV3CareActivityResult,
   parseV3CareActivityResult,
 } from "./economy-v3-care-activity-result";
+import { V3_CARE_SESSION_SELECT_COLUMNS } from "./economy-v3-care-columns";
 import { buildEconomyV3RootsPublicState } from "./economy-v3-roots";
 
 const snapshot = buildV3CareActivityResult({
@@ -71,6 +72,25 @@ describe("v3 care activity result snapshot", () => {
       v3_care_activity_result: snapshot,
     });
     expect(active.careSession.result).toBeNull();
+  });
+
+  it("a later state read includes the saved result, and a cleared row does not", () => {
+    expect(V3_CARE_SESSION_SELECT_COLUMNS).toContain("v3_care_activity_result");
+    const reloaded = buildEconomyV3RootsPublicState({
+      v3_care_activity_kind: "sun",
+      v3_care_activity_status: "completed",
+      v3_care_activity_preset_seconds: 25,
+      v3_care_activity_skill: 1,
+      v3_care_activity_result: snapshot,
+    });
+    expect(reloaded.careSession.result).toEqual(snapshot);
+
+    const afterAcknowledge = buildEconomyV3RootsPublicState({
+      v3_care_activity_kind: null,
+      v3_care_activity_status: null,
+      v3_care_activity_result: null,
+    });
+    expect(afterAcknowledge.careSession.result).toBeNull();
   });
 
   it("does not attach the snapshot to the yard acknowledge path", () => {

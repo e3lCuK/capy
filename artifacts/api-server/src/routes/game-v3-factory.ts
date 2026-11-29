@@ -1,10 +1,12 @@
 /**
+ * POST /api/game/factory/fill
  * POST /api/game/factory/load-apples  { count?: number }
  * POST /api/game/factory/unload-apples { count?: number }
  */
 
 import { Router } from "express";
 import {
+  fillFactoryApples,
   loadFactoryApples,
   unloadFactoryApples,
 } from "../services/economy-v3-factory-load";
@@ -18,6 +20,20 @@ function requireAuth(req: any, res: any, next: any) {
   req.userId = String(userId);
   next();
 }
+
+router.post("/game/factory/fill", requireAuth, async (req: any, res) => {
+  try {
+    // The server chooses how many free slots to fill. The body is ignored.
+    const result = await fillFactoryApples(req.userId);
+    return res.json(result);
+  } catch (err) {
+    if (err instanceof EconomyV3FactoryError) {
+      return res.status(err.status).json({ error: err.message, code: err.code });
+    }
+    req.log?.error({ err }, "Error filling factory apples");
+    return res.status(500).json({ error: "Internal server error" });
+  }
+});
 
 router.post("/game/factory/load-apples", requireAuth, async (req: any, res) => {
   try {

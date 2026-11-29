@@ -257,12 +257,77 @@ describe("POST /game/v3/care/finish-activity", () => {
       0.8,
       expect.any(Number),
       5,
+      { fixedTutorialReward: false },
     );
     expect(res.body).toMatchObject({
       finished: true,
       activity: "sun",
       skill: 0.8,
     });
+  });
+
+  it("forwards fixedTutorialReward only when the body says true", async () => {
+    finishMock.mockResolvedValue({
+      finished: true,
+      alreadyCompleted: false,
+      activity: "sun",
+      skill: 1,
+      income: { base: 1, bonus: 0, total: 1, presetSeconds: 5 },
+      applesAwarded: 3,
+      v3Roots: { enabled: true },
+    });
+    const res = await runRoute("/game/v3/care/finish-activity", {
+      session: { userId: "7" },
+      body: { activity: "sun", skill: 1, count: 3, fixedTutorialReward: true },
+      log: { error: vi.fn() },
+    });
+    expect(res.statusCode).toBe(200);
+    expect(finishMock).toHaveBeenCalledWith(
+      "7",
+      "sun",
+      1,
+      expect.any(Number),
+      3,
+      { fixedTutorialReward: true },
+    );
+    expect(res.body).toMatchObject({ applesAwarded: 3, income: { total: 1 } });
+
+    finishMock.mockResolvedValue({
+      finished: true,
+      alreadyCompleted: true,
+      activity: "sun",
+      skill: 1,
+      income: { base: 1, bonus: 0, total: 1, presetSeconds: 5 },
+      applesAwarded: 3,
+      v3Roots: { enabled: true },
+    });
+    const replay = await runRoute("/game/v3/care/finish-activity", {
+      session: { userId: "7" },
+      body: { activity: "sun", skill: 1, count: 3, fixedTutorialReward: true },
+      log: { error: vi.fn() },
+    });
+    expect(replay.body).toMatchObject({
+      alreadyCompleted: true,
+      applesAwarded: 3,
+    });
+    expect(finishMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("does not treat a non-boolean reward flag as a grant", async () => {
+    finishMock.mockResolvedValue({ finished: true, activity: "water", skill: 0 });
+    await runRoute("/game/v3/care/finish-activity", {
+      session: { userId: "7" },
+      body: { activity: "water", skill: 0, fixedTutorialReward: "yes" },
+      log: { error: vi.fn() },
+    });
+    expect(finishMock).toHaveBeenCalledWith(
+      "7",
+      "water",
+      0,
+      expect.any(Number),
+      0,
+      { fixedTutorialReward: false },
+    );
   });
 
   it("maps domain errors to HTTP status codes", async () => {

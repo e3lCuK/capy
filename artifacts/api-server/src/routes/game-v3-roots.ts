@@ -1,8 +1,9 @@
 import { Router } from "express";
+import { transferEconomyV3Root } from "../services/economy-v3-roots-transfer";
 import {
-  transferEconomyV3Root,
+  parseRootTransferBody,
   EconomyV3RootsTransferError,
-} from "../services/economy-v3-roots-transfer";
+} from "../services/economy-v3-roots-transfer-request";
 
 const router = Router();
 
@@ -16,7 +17,9 @@ function requireAuth(req: any, res: any, next: any) {
 /**
  * POST /api/game/v3/roots/transfer
  *
- * Body: { root: "water" | "sun" | "fertilizer" }
+ * Body: { root, segment?, seconds?, preserveFertilizerRow?, preserveSunRow? }
+ * seconds is accepted only for a segment and only as 1–5.
+ * Preserve flags are ignored unless this account is still in the tutorial.
  *
  * Errors:
  * - 400 unknown_root
@@ -27,7 +30,13 @@ function requireAuth(req: any, res: any, next: any) {
  */
 router.post("/game/v3/roots/transfer", requireAuth, async (req: any, res) => {
   try {
-    const result = await transferEconomyV3Root(req.userId, req.body?.root);
+    const parsed = parseRootTransferBody(req.body);
+    const result = await transferEconomyV3Root(
+      req.userId,
+      parsed.root,
+      Date.now(),
+      parsed.options,
+    );
     return res.json(result);
   } catch (err) {
     if (err instanceof EconomyV3RootsTransferError) {

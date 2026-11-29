@@ -10,6 +10,7 @@ export const V3_CARE_SESSION_SELECT_COLUMNS = `
   v3_care_activity_skill,
   v3_care_activity_finished_at,
   v3_care_activity_energy_snapshot,
+  v3_care_activity_result,
   v3_energy_ledger,
   v3_care_cycle_energy_snapshots
 `;

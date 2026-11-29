@@ -1172,7 +1172,14 @@ describe("finishEconomyV3CareActivity", () => {
       return { rows: [] };
     });
 
-    const full = await finishEconomyV3CareActivity("42", "sun", 1, NOW + 1, 1);
+    const full = await finishEconomyV3CareActivity(
+      "42",
+      "sun",
+      1,
+      NOW + 1,
+      1,
+      { fixedTutorialReward: true },
+    );
     expect(full.alreadyCompleted).toBe(false);
     expect(full.applesAwarded).toBe(0);
     expect(full.applesDiscarded).toBe(2);
@@ -1181,7 +1188,14 @@ describe("finishEconomyV3CareActivity", () => {
     expect(full.xp).toBe(100);
     expect(full.playerXp).toBe(140);
 
-    const replay = await finishEconomyV3CareActivity("42", "sun", 1, NOW + 2, 1);
+    const replay = await finishEconomyV3CareActivity(
+      "42",
+      "sun",
+      1,
+      NOW + 2,
+      1,
+      { fixedTutorialReward: true },
+    );
     expect(replay.alreadyCompleted).toBe(true);
     expect(replay.applesAwarded).toBe(0);
     expect(replay.applesDiscarded).toBe(2);

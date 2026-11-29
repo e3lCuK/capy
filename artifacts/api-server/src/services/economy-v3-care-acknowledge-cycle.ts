@@ -157,6 +157,7 @@ export async function acknowledgeEconomyV3CareCycle(
            v3_care_activity_status = NULL,
            v3_care_activity_skill = NULL,
            v3_care_activity_energy_snapshot = NULL,
+           v3_care_activity_result = NULL,
            v3_care_cycle_energy_snapshots = '{}'::jsonb,
            updated_at = NOW()
        WHERE user_id = $1`,
@@ -193,6 +194,7 @@ export async function acknowledgeEconomyV3CareCycle(
     locked.v3_care_activity_status = null;
     locked.v3_care_activity_skill = null;
     locked.v3_care_activity_energy_snapshot = null;
+    locked.v3_care_activity_result = null;
     locked.v3_care_cycle_energy_snapshots = {};
 
     await client.query("COMMIT");

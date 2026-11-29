@@ -442,6 +442,7 @@ describe("Metelka claim source contracts", () => {
     expect(claimSrc).not.toContain("pending_bonus_reward");
     expect(claimSrc).toContain("income_history");
     expect(claimSrc).toContain("'metelka'");
+    expect(claimSrc).toContain("'yard'");
     expect(claimSrc).toContain("calcPlayerLevel");
     expect(claimSrc).toContain("creditFarmIncome");
     expect(claimSrc).toMatch(/creditFarmIncome\(client, userId, totalAmount\)/);

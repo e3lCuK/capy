@@ -13,20 +13,10 @@ const { transferMock } = vi.hoisted(() => ({
 
 vi.mock("../services/economy-v3-roots-transfer", () => ({
   transferEconomyV3Root: transferMock,
-  EconomyV3RootsTransferError: class EconomyV3RootsTransferError extends Error {
-    status: number;
-    code: string;
-    constructor(status: number, code: string, message: string) {
-      super(message);
-      this.status = status;
-      this.code = code;
-      this.name = "EconomyV3RootsTransferError";
-    }
-  },
 }));
 
 import gameV3RootsRouter from "./game-v3-roots";
-import { EconomyV3RootsTransferError } from "../services/economy-v3-roots-transfer";
+import { EconomyV3RootsTransferError } from "../services/economy-v3-roots-transfer-request";
 
 type JsonBody = Record<string, unknown>;
 
@@ -117,12 +107,65 @@ describe("POST /game/v3/roots/transfer", () => {
       log: { error: vi.fn() },
     });
 
-    expect(transferMock).toHaveBeenCalledWith("7", "water");
+    expect(transferMock).toHaveBeenCalledWith(
+      "7",
+      "water",
+      expect.any(Number),
+      expect.objectContaining({
+        segment: false,
+        preserveFertilizerRow: false,
+        preserveSunRow: false,
+      }),
+    );
     expect(res.body).toMatchObject({
       transferred: true,
       root: "water",
       acceptedSeconds: 5,
     });
+  });
+
+  it("passes a 5 second segment and tutorial preserve flags", async () => {
+    transferMock.mockResolvedValue({
+      transferred: true,
+      root: "fertilizer",
+      acceptedSeconds: 5,
+      v3Roots: { enabled: true },
+    });
+    const res = await runTransfer({
+      session: { userId: "7" },
+      body: {
+        root: "fertilizer",
+        segment: true,
+        seconds: 5,
+        preserveFertilizerRow: true,
+        preserveSunRow: true,
+      },
+      log: { error: vi.fn() },
+    });
+    expect(res.statusCode).toBe(200);
+    expect(transferMock).toHaveBeenCalledWith(
+      "7",
+      "fertilizer",
+      expect.any(Number),
+      {
+        segment: true,
+        seconds: 5,
+        preserveFertilizerRow: true,
+        preserveSunRow: true,
+      },
+    );
+    expect(res.body).toMatchObject({ transferred: true, acceptedSeconds: 5 });
+  });
+
+  it("rejects a segment longer than one cell before the transfer", async () => {
+    const res = await runTransfer({
+      session: { userId: "7" },
+      body: { root: "water", segment: true, seconds: 25 },
+      log: { error: vi.fn() },
+    });
+    expect(res.statusCode).toBe(400);
+    expect(res.body).toMatchObject({ code: "invalid_segment" });
+    expect(transferMock).not.toHaveBeenCalled();
   });
 
   it("maps domain errors to HTTP status codes", async () => {

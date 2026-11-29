@@ -53,6 +53,7 @@ describe("settleImmediateMetelkaCash (no tree growth)", () => {
     expect(payoutSrc).toContain("vault_balance = vault_balance + $2");
     expect(payoutSrc).not.toContain("active_balance = active_balance + $2");
     expect(payoutSrc).toContain("INSERT INTO income_history");
+    expect(payoutSrc).toContain("'yard'");
     expect(payoutSrc).not.toContain("tree_growth_mm");
     expect(payoutSrc).not.toContain("tree_growth_remainder");
   });

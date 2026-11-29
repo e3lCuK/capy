@@ -19,6 +19,7 @@ vi.mock("@workspace/db", () => ({
   },
 }));
 
+import { buildV3CareActivityResult } from "./economy-v3-care-activity-result";
 import { acknowledgeEconomyV3CareCycle } from "./economy-v3-care-acknowledge-cycle";
 
 const NOW = 1_700_000_000_000;
@@ -78,6 +79,25 @@ describe("acknowledgeEconomyV3CareCycle", () => {
       v3_care_activity_status: null as string | null,
       v3_care_activity_skill: null as number | null,
       v3_care_activity_finished_at: null as Date | null,
+      v3_care_activity_result: buildV3CareActivityResult({
+        activity: "sun",
+        presetSeconds: 5,
+        skill: 1,
+        xp: 10,
+        income: { base: 1, bonus: 0, total: 1 },
+        applesAwarded: 3,
+        applesDiscarded: 0,
+        juiceAwarded: 0,
+        juiceDiscarded: 0,
+        gearsAwarded: 0,
+        appleProgress: 0,
+        gearProgressAwarded: 0,
+        juiceProgressAwarded: 0,
+        treeGrowthAwarded: 0,
+        treeGrowthRemainder: 0,
+        playerXp: 10,
+        playerLevel: 1,
+      }) as unknown,
       v3_care_cycle_water_completed: true,
       v3_care_cycle_water_preset_seconds: 7 as number | null,
       v3_care_cycle_water_skill: 0.2 as number | null,
@@ -102,6 +122,7 @@ describe("acknowledgeEconomyV3CareCycle", () => {
     };
 
     let clearUpdates = 0;
+    let clearSql = "";
     clientQueryMock.mockImplementation(async (text: string) => {
       if (text === "BEGIN" || text === "COMMIT" || text === "ROLLBACK") {
         return { rows: [] };
@@ -115,6 +136,9 @@ describe("acknowledgeEconomyV3CareCycle", () => {
       if (String(text).includes("UPDATE game_state")) {
         if (String(text).includes("v3_care_cycle_water_completed = FALSE")) {
           clearUpdates += 1;
+          clearSql = String(text);
+          state.v3_care_activity_status = null;
+          state.v3_care_activity_result = null;
           state.v3_care_cycle_water_completed = false;
           state.v3_care_cycle_water_preset_seconds = null;
           state.v3_care_cycle_water_skill = null;
@@ -153,6 +177,9 @@ describe("acknowledgeEconomyV3CareCycle", () => {
     expect(first.v3Roots.roots.sun.seconds).toBe(4);
     expect(first.v3Roots.generation.progress).toBe(0.2);
     expect(clearUpdates).toBe(1);
+    expect(clearSql).toContain("v3_care_activity_result = NULL");
+    expect(first.v3Roots.careSession.result).toBeNull();
+    expect(state.v3_care_activity_result).toBeNull();
 
     await expect(acknowledgeEconomyV3CareCycle("42")).rejects.toMatchObject({
       code: "care_cycle_not_finished",
