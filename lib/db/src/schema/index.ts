@@ -1,3 +1,4 @@
+import { sql } from "drizzle-orm";
 import {
     pgTable,
     serial,
@@ -107,8 +108,13 @@ import {
     v2EnergySeconds: numeric("v2_energy_seconds").notNull().default("0"),
     /** Epoch ms when v2 energy was last settled/written — generation clock for roots. */
     v2EnergyAnchorAt: bigint("v2_energy_anchor_at", { mode: "number" }),
-    /** 60-bit mask: bit i = root section i ready to collect (0–59). */
-    v2RootReadyMask: bigint("v2_root_ready_mask", { mode: "bigint" }).notNull().default(0n),
+    /**
+     * 60-bit mask: bit i = root section i ready to collect (0–59).
+     * SQL default, not a JS bigint: drizzle-kit serializes the snapshot with
+     * JSON.stringify, which rejects a raw 0n. The column stays BIGINT and
+     * mode "bigint" so values above 2^53 are not read as Number.
+     */
+    v2RootReadyMask: bigint("v2_root_ready_mask", { mode: "bigint" }).notNull().default(sql`0`),
     /** Fractional progress toward the next root section [0, 1). */
     v2RootGenerationProgress: numeric("v2_root_generation_progress").notNull().default("0"),
 
