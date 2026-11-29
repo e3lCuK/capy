@@ -114,6 +114,20 @@ describe("Economy v3 root migrations", () => {
     expect(joined).not.toContain("v2_root_ready_mask");
   });
 
+  it("fills only null tree stages, then sets NOT NULL default 1", () => {
+    const [backfill, setDefault, setNotNull] = ECONOMY_V3_TREE_STAGE_BACKFILL_SQL;
+    expect(backfill).toContain("WHERE tree_stage IS NULL");
+    expect(backfill).toContain("WHEN COALESCE(tree_growth_mm, 0) < 50 THEN 1");
+    expect(backfill).toContain("ELSE 5");
+    expect(setDefault).toBe(
+      "ALTER TABLE game_state ALTER COLUMN tree_stage SET DEFAULT 1",
+    );
+    expect(setNotNull).toBe(
+      "ALTER TABLE game_state ALTER COLUMN tree_stage SET NOT NULL",
+    );
+    expect(ECONOMY_V3_TREE_STAGE_BACKFILL_SQL).toHaveLength(3);
+  });
+
   it("warehouse columns backfill capacity from existing apples without a growth field", () => {
     const add = ECONOMY_V3_WAREHOUSE_MIGRATION_SQL.join("\n");
     expect(add).toContain("warehouse_capacity INTEGER");

@@ -109,7 +109,10 @@ export const ECONOMY_V3_ROOT_MIGRATION_SQL: readonly string[] = [
   `ALTER TABLE game_state ADD COLUMN IF NOT EXISTS pending_income_object TEXT NULL`,
 ];
 
-/** One-shot backfill after the ADD COLUMN statements. Safe to re-run. */
+/**
+ * Fill only NULL stages, then match the drizzle column: DEFAULT 1 and NOT NULL.
+ * Existing non-null stages are left alone. Safe to re-run.
+ */
 export const ECONOMY_V3_TREE_STAGE_BACKFILL_SQL: readonly string[] = [
   `UPDATE game_state SET tree_stage = CASE
       WHEN COALESCE(tree_growth_mm, 0) < 50 THEN 1
@@ -120,6 +123,7 @@ export const ECONOMY_V3_TREE_STAGE_BACKFILL_SQL: readonly string[] = [
     END
     WHERE tree_stage IS NULL`,
   `ALTER TABLE game_state ALTER COLUMN tree_stage SET DEFAULT 1`,
+  `ALTER TABLE game_state ALTER COLUMN tree_stage SET NOT NULL`,
 ];
 
 /**
