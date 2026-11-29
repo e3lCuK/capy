@@ -42,6 +42,12 @@ import {
 } from "./economy-v2-excess";
 import { computeExcessWebCount } from "./economy-v2-excess-webs";
 import { computeMetelkaFinishPendingAward } from "./economy-v2-excess-metelka-pending";
+import { computeBaseIncomeForElapsedMs } from "./economy-v2-excess-income";
+import { roundMoneyToKopecks } from "./economy-v2-care-income";
+import {
+  excessLedgerSecondsFromElapsedMs,
+  V2_SECONDS_PER_ENERGY_AT_REFERENCE,
+} from "./economy-v2";
 import { buildV3EffectiveCapacityBreakdown } from "./economy-v3-effective-capacity";
 import { secondsPerGameSecondForCapital } from "./economy-v3-roots";
 
@@ -247,6 +253,39 @@ describe("debugMutateEconomyV2Excess", () => {
     }
   }
 
+  function mockRowWithFarm(
+    excess: string,
+    split: {
+      tree?: number;
+      storage?: number;
+      juice?: number;
+      safe?: number;
+      cleaner?: number;
+    },
+    elapsedMs: string = "0",
+    baseIncome: string = "0",
+    clearSession = false,
+  ) {
+    const account = {
+      active_balance: split.tree ?? 0,
+      vault_balance: split.safe ?? 0,
+      storage_capital: split.storage ?? 0,
+      juice_capital: split.juice ?? 0,
+      cleaner_capital: split.cleaner ?? 0,
+    };
+    const chain = [
+      undefined,
+      { rows: [excessRow(excess, elapsedMs, baseIncome)] },
+      { rows: [account] },
+      undefined,
+    ] as unknown[];
+    if (clearSession) chain.push(undefined);
+    chain.push(undefined);
+    for (const v of chain) {
+      queryMock.mockResolvedValueOnce(v);
+    }
+  }
+
   const UPDATE_IDX = 3;
 
   it("13. reset / add / set persist to DB", async () => {
@@ -283,6 +322,51 @@ describe("debugMutateEconomyV2Excess", () => {
     expect(set.excess.excessFinanciallyValid).toBe(false);
   });
 
+  it("addPresetSeconds uses K_total and keeps each object's origin", async () => {
+    queryMock
+      .mockResolvedValueOnce(undefined)
+      .mockResolvedValueOnce({
+        rows: [
+          addPresetRow("0", {
+            dailyCap: 20,
+            streakDays: 1,
+            water: 4,
+            sun: 9,
+            fertilizer: 0,
+          }),
+        ],
+      })
+      .mockResolvedValueOnce({
+        rows: [
+          {
+            active_balance: 5000,
+            vault_balance: 0,
+            storage_capital: 5000,
+            juice_capital: 0,
+            cleaner_capital: 0,
+          },
+        ],
+      })
+      .mockResolvedValueOnce(undefined)
+      .mockResolvedValueOnce(undefined)
+      .mockResolvedValueOnce(undefined);
+    const r = await debugMutateEconomyV2Excess(1, {
+      action: "addPresetSeconds",
+      seconds: 5,
+    });
+    expect(r.excessElapsedMs).toBe(naturalElapsedMs(5, 10_000));
+    expect(r.v3Roots?.roots.sun.origin?.portions).toEqual([
+      { seconds: 9, sourceK: 0 },
+      { seconds: 12, sourceK: 5000 },
+    ]);
+    expect(r.v3Roots?.roots.fertilizer.origin?.portions).toEqual([
+      { seconds: 21, sourceK: 5000 },
+    ]);
+    expect(r.v3Roots?.roots.water.origin?.freeSeconds).toBe(21);
+    expect(r.v3Roots?.roots.water.origin?.backedSeconds).toBe(0);
+    expect(String(queryMock.mock.calls[3][0])).toContain("v3_energy_ledger");
+  });
+
   it("addPresetSeconds: new excess → ledger=+N, elapsed=delta(N), roots full", async () => {
     mockAddPresetChain("0", { dailyCap: 20, streakDays: 1, water: 4, sun: 9 });
     const before = Date.now();
@@ -298,7 +382,7 @@ describe("debugMutateEconomyV2Excess", () => {
     expect(capacity).toBe(21);
     expect(r.excessSeconds).toBe(5);
     expect(r.excess.excessPresetSeconds).toBe(deriveExcessPresetSeconds(5));
-    // Reference capital 10 000 ₽ → 720s/game-sec → Add 5 = 1 hour financial elapsed.
+    // K=10000 → 720s/game-sec → Add 5 = 1 hour financial elapsed.
     expect(r.excessElapsedMs).toBe(naturalElapsedMs(5));
     expect(r.excessElapsedMs).toBe(3_600_000);
     expect(r.capacitySeconds).toBe(capacity);
@@ -656,6 +740,112 @@ describe("debugMutateEconomyV2Excess", () => {
     expect(secondsPerGameSecondForCapital(REF_CAPITAL)).toBe(720);
     expect(naturalElapsedMs(5)).toBe(5 * 720 * 1000);
     expect(naturalElapsedMs(3688.88)).toBeCloseTo(3688.88 * 720 * 1000, 0);
+  });
+
+  it("setPreset, setElapsed and setFinancial price money at K_total for every basket split", async () => {
+    const splits = [
+      { tree: 10_000 },
+      { storage: 10_000 },
+      { safe: 10_000 },
+      { tree: 5_000, juice: 5_000 },
+      { tree: 2_000, storage: 2_000, juice: 2_000, safe: 2_000, cleaner: 2_000 },
+    ];
+    const preset = 20;
+    const ledger = minExcessSecondsForPreset(preset);
+    const elapsed = debugMetelkaElapsedMsForLedger(ledger, REF_CAPITAL);
+    const base = computeBaseIncomeForElapsedMs({
+      capital: REF_CAPITAL,
+      elapsedMs: elapsed,
+    });
+    const webs = computeExcessWebCount(preset);
+    const allWebs = Array.from({ length: webs }, (_, i) => `web-${i}`);
+    const halfWebs = allWebs.slice(0, webs / 2);
+    const rate = excessBonusRate(excessCycleFromSeconds(ledger));
+
+    expect(secondsPerGameSecondForCapital(REF_CAPITAL)).toBe(
+      V2_SECONDS_PER_ENERGY_AT_REFERENCE,
+    );
+    expect(excessLedgerSecondsFromElapsedMs(elapsed)).toBeCloseTo(ledger, 6);
+    expect(base).toBeCloseTo(REF_CAPITAL * (elapsed / (365 * 24 * 60 * 60 * 1000)) * 0.12, 8);
+
+    const awards = (sourceElapsedMs: number, sourceBase: number) =>
+      [0, 0.5, 1].map((skillCount) => {
+        const cleared =
+          skillCount === 1 ? allWebs : skillCount === 0.5 ? halfWebs : [];
+        return computeMetelkaFinishPendingAward({
+          capital: REF_CAPITAL,
+          sourceSeconds: ledger,
+          sourceElapsedMs,
+          annualRate: rate,
+          baseIncomeSnapshot: sourceBase,
+          presetSeconds: preset,
+          whiteWebCount: webs,
+          clearedWebIds: cleared,
+        });
+      });
+    const expectedAwards = awards(elapsed, base);
+
+    for (const split of splits) {
+      queryMock.mockReset();
+      mockRowWithFarm("0", split, "0", "0", true);
+      const setPreset = await debugMutateEconomyV2Excess(1, {
+        action: "setPreset",
+        presetSeconds: preset,
+      });
+      expect(setPreset.excessSeconds).toBe(ledger);
+      expect(setPreset.excessElapsedMs).toBe(elapsed);
+      expect(setPreset.excessBaseIncome).toBeCloseTo(base, 8);
+      const treeOnly = split.tree ?? 0;
+      if (treeOnly !== REF_CAPITAL) {
+        expect(setPreset.excessElapsedMs).not.toBe(
+          debugMetelkaElapsedMsForLedger(ledger, treeOnly),
+        );
+        expect(setPreset.excessBaseIncome).not.toBeCloseTo(
+          computeBaseIncomeForElapsedMs({
+            capital: treeOnly,
+            elapsedMs: elapsed,
+          }),
+          4,
+        );
+      }
+
+      const presetAwards = awards(
+        setPreset.excessElapsedMs,
+        setPreset.excessBaseIncome,
+      );
+      expect(presetAwards.map((a) => a.earnedBase)).toEqual(
+        expectedAwards.map((a) => a.earnedBase),
+      );
+      expect(presetAwards.map((a) => a.earnedBonus)).toEqual(
+        expectedAwards.map((a) => a.earnedBonus),
+      );
+      expect(presetAwards[0].earnedBase).toBe(presetAwards[2].earnedBase);
+      expect(presetAwards[0].skill).toBe(0);
+      expect(presetAwards[1].skill).toBe(0.5);
+      expect(presetAwards[2].skill).toBe(1);
+      expect(presetAwards[2].earnedBase).toBe(roundMoneyToKopecks(base));
+
+      queryMock.mockReset();
+      mockRowWithFarm(String(ledger), split, "0", "0", false);
+      const setElapsed = await debugMutateEconomyV2Excess(1, {
+        action: "setElapsed",
+        elapsedMs: elapsed,
+      });
+      expect(setElapsed.excessSeconds).toBe(ledger);
+      expect(setElapsed.excessElapsedMs).toBe(elapsed);
+      expect(setElapsed.excessBaseIncome).toBeCloseTo(base, 8);
+
+      queryMock.mockReset();
+      mockRowWithFarm("0", split, "0", "0", false);
+      const setFinancial = await debugMutateEconomyV2Excess(1, {
+        action: "setFinancial",
+        seconds: ledger,
+        elapsedMs: elapsed,
+      });
+      expect(setFinancial.excessSeconds).toBe(ledger);
+      expect(setFinancial.excessElapsedMs).toBe(elapsed);
+      expect(setFinancial.excessBaseIncome).toBeCloseTo(base, 8);
+    }
   });
 });
 

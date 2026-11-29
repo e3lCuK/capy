@@ -6,12 +6,14 @@
  * ledger, fill all three v3 roots to shared-pool max (effectiveCap − reserve),
  * recompute live Metelka preset from the ledger (clamp 5…25). Financial elapsed uses the
  * accumulative generation model:
- *   nextElapsed = currentElapsed + N × secondsPerGameSecondForCapital(K) × 1000
+ *   nextElapsed = currentElapsed + N × secondsPerGameSecondForCapital(K_total) × 1000
  * (simulates natural formation of N excess seconds; does not rewrite history
  * by current capital, does not replace with T-min elapsed, does not start at 0).
  * Resets generation anchors; clears frozen Metelka session.
  *
- * Legacy: add/set (raw ledger), setPreset, setElapsed, setFinancial.
+ * Legacy: add/set (raw ledger). setPreset, setElapsed and setFinancial price
+ * financial elapsed and base income at K_total (farmCapitalTotal), the same
+ * capital the live excess settle and addPresetSeconds use.
  */
 
 import { pool } from "@workspace/db";
@@ -37,7 +39,15 @@ import { clearExcessSessionSqlParams } from "./economy-v2-excess-session";
 import { V3_CARE_SESSION_AND_CYCLE_SELECT_COLUMNS } from "./economy-v3-care-columns";
 import { buildV3EffectiveCapacityBreakdown, v3SharedPoolRootCap } from "./economy-v3-effective-capacity";
 import { isEconomyV3RootsEnabled } from "./economy-v3-feature";
-import { loadCapitalForUser } from "./economy-v2-energy-settle";
+import {
+  applyEnergyOriginSettle,
+  energyOriginCountsFromSeconds,
+} from "./economy-v3-energy-origin";
+import {
+  farmCapitalTotal,
+  farmRootCapitals,
+  loadFarmCapitalForUser,
+} from "./economy-v3-farm-capital";
 import {
   buildEconomyV3RootsPublicState,
   normalizeDailyCap,
@@ -381,10 +391,12 @@ async function debugAddPresetSecondsFillRoots(
     }
 
     const locked = gameRow.rows[0] as EconomyV3RootsRow & Record<string, unknown>;
-    const capital = await loadCapitalForUser(
+    const farm = await loadFarmCapitalForUser(
       client as EconomyV3DbClient,
       userId,
     );
+    const capital = farm.capital.tree;
+    const excessCapital = farmCapitalTotal(farm.capital);
     const dailyCap = normalizeDailyCap(locked.v3_daily_cap_seconds);
     const capacity = buildV3EffectiveCapacityBreakdown({
       basePresetSeconds: dailyCap,
@@ -409,23 +421,47 @@ async function debugAddPresetSecondsFillRoots(
     const currentBase = normalizeExcessBaseIncome(locked.v2_excess_base_income);
     const nextSeconds = normalizeExcessSeconds(currentLedger + addSeconds);
     const nowMs = Date.now();
-    // Simulate natural formation of N excess seconds at current capital.
-    const deltaElapsedMs = debugMetelkaElapsedMsForLedger(addSeconds, capital);
+    // Same K_total the live yard settle uses. Not a separate debug rate.
+    const deltaElapsedMs = debugMetelkaElapsedMsForLedger(
+      addSeconds,
+      excessCapital,
+    );
     const nextElapsed = debugMetelkaElapsedMsAfterAdd(
       currentElapsed,
       addSeconds,
-      capital,
+      excessCapital,
     );
     const nextBaseIncome = normalizeExcessBaseIncome(
       currentBase +
         (deltaElapsedMs > 0
           ? computeBaseIncomeForElapsedMs({
-              capital,
+              capital: excessCapital,
               elapsedMs: deltaElapsedMs,
               annualRate: V2_BASE_APR,
             })
           : 0),
     );
+    const rootCapitals = farmRootCapitals(farm.capital);
+    const energyLedger = applyEnergyOriginSettle({
+      ledger: locked.v3_energy_ledger,
+      before: energyOriginCountsFromSeconds({
+        rootWaterSeconds: Number(locked.v3_root_water_seconds) || 0,
+        rootSunSeconds: Number(locked.v3_root_sun_seconds) || 0,
+        rootFertilizerSeconds: Number(locked.v3_root_fertilizer_seconds) || 0,
+        reserveWaterSeconds: Number(locked.v3_reserve_water_seconds) || 0,
+        reserveSunSeconds: Number(locked.v3_reserve_sun_seconds) || 0,
+        reserveFertilizerSeconds: Number(locked.v3_reserve_fertilizer_seconds) || 0,
+      }),
+      after: energyOriginCountsFromSeconds({
+        rootWaterSeconds: rootWater,
+        rootSunSeconds: rootSun,
+        rootFertilizerSeconds: rootFertilizer,
+        reserveWaterSeconds: Number(locked.v3_reserve_water_seconds) || 0,
+        reserveSunSeconds: Number(locked.v3_reserve_sun_seconds) || 0,
+        reserveFertilizerSeconds: Number(locked.v3_reserve_fertilizer_seconds) || 0,
+      }),
+      sourceKByKind: rootCapitals,
+    });
 
     await client.query(
       `UPDATE game_state
@@ -440,6 +476,7 @@ async function debugAddPresetSecondsFillRoots(
            v3_generation_frozen_at = NULL,
            v3_metelka_required = TRUE,
            v3_metelka_completed_for_cycle = FALSE,
+           v3_energy_ledger = $9::jsonb,
            updated_at = NOW()
        WHERE user_id = $1`,
       [
@@ -451,6 +488,7 @@ async function debugAddPresetSecondsFillRoots(
         nextElapsed,
         nextBaseIncome,
         nowMs,
+        JSON.stringify(energyLedger),
       ],
     );
 
@@ -462,6 +500,7 @@ async function debugAddPresetSecondsFillRoots(
     locked.v3_root_water_seconds = rootWater;
     locked.v3_root_sun_seconds = rootSun;
     locked.v3_root_fertilizer_seconds = rootFertilizer;
+    locked.v3_energy_ledger = energyLedger;
     locked.v2_excess_seconds = nextSeconds;
     locked.v2_excess_elapsed_ms = nextElapsed;
     locked.v2_excess_base_income = nextBaseIncome;
@@ -564,12 +603,12 @@ export async function debugMutateEconomyV2Excess(
       };
     }
 
-    const accRow = await client.query(
-      `SELECT active_balance FROM accounts WHERE user_id = $1`,
-      [String(userId)],
+    const farm = await loadFarmCapitalForUser(
+      client as EconomyV3DbClient,
+      userId,
     );
-    const capitalRaw = parseFloat(String(accRow.rows[0]?.active_balance ?? "0"));
-    const capital = Number.isFinite(capitalRaw) && capitalRaw > 0 ? capitalRaw : 0;
+    // Live excess base and addPresetSeconds both use the whole farm, not the tree.
+    const capital = farmCapitalTotal(farm.capital);
 
     if (body.action === "reset") {
       nextSeconds = 0;

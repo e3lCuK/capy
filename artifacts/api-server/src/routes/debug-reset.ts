@@ -2,6 +2,8 @@ import type { Router } from "express";
 import { pool } from "@workspace/db";
 import { areDebugRoutesEnabled } from "./debug-enabled";
 import { incomeHistoryDateNow } from "../services/income-history-date";
+import { calcPlayerLevel } from "../services/economy-v2-care-xp";
+import { confirmedTutorialResetAward } from "../services/debug-tutorial-reset-award";
 
 function requireAuth(req: any, res: any, next: any) {
   const raw = req.session?.userId;
@@ -57,12 +59,31 @@ export function registerDebugResetRoutes(router: Router) {
   router.post("/game/debug/reset-tutorial", requireAuth, async (req: any, res) => {
     const userId = req.userId as number;
     const gameUserId = String(userId);
-    const capital = 100_000;
+    const capital = 10_000;
     const now = Date.now();
 
     const client = await pool.connect();
     try {
       await client.query("BEGIN");
+
+      const earnedRow = await client.query(
+        `SELECT active_earned FROM accounts WHERE user_id = $1`,
+        [userId],
+      );
+      const progressRow = await client.query(
+        `SELECT player_xp FROM game_state WHERE user_id = $1`,
+        [gameUserId],
+      );
+      const historyRow = await client.query(
+        `SELECT amount, type, kind FROM income_history WHERE user_id = $1`,
+        [userId],
+      );
+      const award = confirmedTutorialResetAward({
+        activeEarned: earnedRow.rows[0]?.active_earned,
+        playerXp: progressRow.rows[0]?.player_xp,
+        history: historyRow.rows,
+      });
+      const playerLevel = calcPlayerLevel(award.xp);
 
       await client.query("DELETE FROM income_history WHERE user_id = $1", [
         userId,
@@ -72,20 +93,21 @@ export function registerDebugResetRoutes(router: Router) {
       ]);
       await client.query("DELETE FROM accounts WHERE user_id = $1", [userId]);
 
-      // Post-tutorial chest: starting capital + small demo earned row (type tutorial).
+      // Fresh post-tutorial chest. Earned ₽ and XP are the amounts already
+      // credited; a reset does not grant anything of its own.
       await client.query(
         `INSERT INTO accounts(
            user_id, standard_balance, active_balance, vault_balance,
            standard_earned, active_earned, total_days_earned,
            start_date, starting_capital
          )
-         VALUES($1, 0, $2, 0, 0, 1, 0, $3, $4)`,
-        [userId, capital + 1, now, capital],
+         VALUES($1, 0, $2, 0, 0, $3, 0, $4, $5)`,
+        [userId, capital + award.money, award.money, now, capital],
       );
       await client.query(
-        `INSERT INTO income_history(user_id, amount, type, earned_date)
-         VALUES ($1, 1, 'tutorial', $2)`,
-        [userId, incomeHistoryDateNow()],
+        `INSERT INTO income_history(user_id, amount, type, kind, earned_date)
+         VALUES ($1, $2, 'tutorial', 'credited', $3)`,
+        [userId, award.money, incomeHistoryDateNow()],
       );
       await client.query(
         `INSERT INTO game_state(
@@ -95,6 +117,7 @@ export function registerDebugResetRoutes(router: Router) {
            tutorial_done, sprout_planted,
            tree_growth_mm, tree_growth_remainder, total_apples, total_sessions,
            streak_days, last_streak_date,
+           player_xp, player_level,
            v2_energy_anchor_at, v2_root_generation_progress, v2_root_ready_mask,
            v3_generation_progress, v3_generation_anchor_at,
            v2_excess_seconds, v2_excess_elapsed_ms, v2_excess_base_income
@@ -104,13 +127,14 @@ export function registerDebugResetRoutes(router: Router) {
            FALSE, FALSE, FALSE,
            0, 0,
            TRUE, TRUE,
-           1, 0, 1, 0,
+           1, 0, 0, 0,
            0, NULL,
+           $4, $5,
            $2, 0, '0',
            0, $3,
            0, 0, 0
          )`,
-        [gameUserId, now, new Date(now)],
+        [gameUserId, now, new Date(now), award.xp, playerLevel],
       );
 
       await client.query("COMMIT");
@@ -119,7 +143,13 @@ export function registerDebugResetRoutes(router: Router) {
         req.log.info({ userId }, "debug reset-tutorial");
       }
 
-      return res.json({ success: true, tutorialDone: true, sproutPlanted: true });
+      return res.json({
+        success: true,
+        tutorialDone: true,
+        sproutPlanted: true,
+        earnedMoney: award.money,
+        earnedXp: award.xp,
+      });
     } catch (err) {
       try {
         await client.query("ROLLBACK");

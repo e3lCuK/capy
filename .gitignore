@@ -52,12 +52,15 @@ Thumbs.db
 artifacts/bank-game/src/debug/
 artifacts/bank-game/src/local/
 artifacts/api-server/src/routes/debug.ts
-
+artifacts/bank-game/src/lib/debugPanelChrome.test.ts
+artifacts/bank-game/src/assets/hud-wrench.png
 
 # Local environment / secrets
 .env
 .env.*
 !.env.example
+artifacts/bank-game/.env.local
+artifacts/api-server/.env
 
 # Temporary Cursor / image work
 .tmp-imgs/**
