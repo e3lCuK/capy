@@ -116,11 +116,6 @@ import {
     tutorialSunRewardAt: timestamp("tutorial_sun_reward_at", {
       withTimezone: true,
     }),
-    /**
-     * Unfinished tutorial that already existed when the reward columns
-     * were added. New accounts stay false. Not a restored payout.
-     */
-    tutorialLegacyOpen: boolean("tutorial_legacy_open").notNull().default(false),
     /** Economy v2 available activity seconds (0–60, fractional). Isolated from v1 8h session lock. */
     v2EnergySeconds: numeric("v2_energy_seconds").notNull().default("0"),
     /** Epoch ms when v2 energy was last settled/written — generation clock for roots. */

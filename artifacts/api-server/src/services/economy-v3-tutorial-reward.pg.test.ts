@@ -50,7 +50,6 @@ describe.skipIf(!isolated)("tutorial rewards on isolated postgres", () => {
   beforeAll(async () => {
     pool = new Pool({ connectionString: databaseUrl });
     await pool.query(`DROP TABLE IF EXISTS game_state`);
-    await pool.query(`DROP TABLE IF EXISTS schema_migration_once`);
     await pool.query(`
       CREATE TABLE game_state (
         user_id TEXT PRIMARY KEY,
@@ -66,7 +65,7 @@ describe.skipIf(!isolated)("tutorial rewards on isolated postgres", () => {
         v3_root_sun_seconds NUMERIC NOT NULL DEFAULT 0,
         v3_reserve_sun_seconds NUMERIC NOT NULL DEFAULT 5,
         v3_care_activity_result JSONB NULL,
-        v3_care_cycle_claimed_at TIMESTAMPTZ NULL,
+        v3_care_cycle_claimed_at TIMESTAMP NULL,
         v3_care_cycle_claimed_xp INTEGER NULL,
         v3_care_cycle_claimed_tree_growth INTEGER NULL,
         v3_care_cycle_claimed_base_income NUMERIC NULL,
@@ -86,57 +85,50 @@ describe.skipIf(!isolated)("tutorial rewards on isolated postgres", () => {
     await pool?.end();
   });
 
-  it("marks only the unfinished rows that existed at the first migration", async () => {
+  it("adds the three marks and does not change existing balances", async () => {
     const client = await pool.connect();
     try {
-      const first = await applyTutorialRewardMigrations(client);
-      expect(first.legacyMarked).toBe(true);
+      await applyTutorialRewardMigrations(client);
     } finally {
       client.release();
     }
 
-    const marked = await pool.query(
-      `SELECT user_id, tutorial_legacy_open, tutorial_done, total_apples,
-              warehouse_gear_count, player_xp, active_balance
-       FROM game_state ORDER BY user_id`,
+    const columns = await pool.query(
+      `SELECT column_name FROM information_schema.columns
+       WHERE table_name = 'game_state' AND column_name LIKE 'tutorial_%'
+       ORDER BY column_name`,
     );
-    expect(marked.rows).toEqual([
-      expect.objectContaining({
-        user_id: "old-done",
-        tutorial_legacy_open: false,
-        tutorial_done: true,
-        active_balance: "250",
-      }),
-      expect.objectContaining({
-        user_id: "old-null",
-        tutorial_legacy_open: false,
-        active_balance: "80",
-      }),
-      expect.objectContaining({
-        user_id: "old-open",
-        tutorial_legacy_open: true,
-        tutorial_done: false,
-        total_apples: 0,
-        warehouse_gear_count: 0,
-        player_xp: 0,
-        active_balance: "100",
-      }),
+    expect(columns.rows.map((row) => row.column_name)).toEqual([
+      "tutorial_done",
+      "tutorial_sun_catch_ready_at",
+      "tutorial_sun_reward_at",
+      "tutorial_warehouse_lesson_at",
     ]);
+    const marker = await pool.query(`SELECT to_regclass('public.schema_migration_once') AS name`);
+    expect(marker.rows[0]?.name).toBeNull();
 
-    await pool.query(
-      `INSERT INTO game_state (user_id, tutorial_done) VALUES ('new-open', FALSE)`,
+    const before = await pool.query(
+      `SELECT user_id, tutorial_done, total_apples, warehouse_gear_count,
+              player_xp, active_balance
+       FROM game_state ORDER BY user_id`,
     );
     const again = await pool.connect();
     try {
-      const second = await applyTutorialRewardMigrations(again);
-      expect(second.legacyMarked).toBe(false);
+      await applyTutorialRewardMigrations(again);
     } finally {
       again.release();
     }
-    const created = await pool.query(
-      `SELECT tutorial_legacy_open FROM game_state WHERE user_id = 'new-open'`,
+    const after = await pool.query(
+      `SELECT user_id, tutorial_done, total_apples, warehouse_gear_count,
+              player_xp, active_balance
+       FROM game_state ORDER BY user_id`,
     );
-    expect(created.rows[0].tutorial_legacy_open).toBe(false);
+    expect(after.rows).toEqual(before.rows);
+    expect(after.rows).toEqual([
+      expect.objectContaining({ user_id: "old-done", active_balance: "250", total_apples: 0 }),
+      expect.objectContaining({ user_id: "old-null", active_balance: "80", warehouse_gear_count: 0 }),
+      expect.objectContaining({ user_id: "old-open", active_balance: "100", player_xp: 0 }),
+    ]);
   });
 
   it("rolls back a tutorial payout with its activity result", async () => {
@@ -154,6 +146,7 @@ describe.skipIf(!isolated)("tutorial rewards on isolated postgres", () => {
         20,
         1,
         16,
+        new Date("2026-11-29T12:00:00.000Z"),
       ]);
       expect(paid.rows).toHaveLength(1);
       await client.query(
@@ -196,6 +189,7 @@ describe.skipIf(!isolated)("tutorial rewards on isolated postgres", () => {
           11,
           1,
           11,
+          new Date(),
         ]);
         if (paid.rows.length === 1) {
           await client.query(

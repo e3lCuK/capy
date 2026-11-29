@@ -531,10 +531,7 @@ import {
   loadTutorialPlace,
   saveTutorialPlace,
 } from "@/lib/tutorialPlace";
-import {
-  prepareTutorialResume,
-  tutorialResumeFactsFromGame,
-} from "@/lib/tutorialResume";
+import { prepareTutorialResume } from "@/lib/tutorialResume";
 import {
   TUTORIAL_CARD_ANIMATE,
   TUTORIAL_FAREWELL_MS,
@@ -895,16 +892,7 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
     (state.game.tutorialDone ?? true) ? null : tutorialStepAfterWelcome(true)
   );
   /** Max's lines on the plant step. The arrow advances this. */
-  prepareTutorialResume(
-    tutorialResumeFactsFromGame({
-      tutorialDone: state.game.tutorialDone,
-      sproutPlanted: state.game.sproutPlanted,
-      totalApples: state.game.totalApples,
-      warehouse: state.game.warehouse,
-      factory: state.game.factory,
-      balances: state.balances,
-    }),
-  );
+  prepareTutorialResume();
   const [farmerSpeechIndex, setFarmerSpeechIndex] = useState(
     () =>
       (state.game.tutorialDone ?? true)

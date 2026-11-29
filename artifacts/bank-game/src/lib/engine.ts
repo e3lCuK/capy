@@ -95,7 +95,6 @@ export interface UserState {
     tutorialDone: boolean;
     /** Tree + underground unlocked after tutorial plant (or tutorial already done). */
     sproutPlanted?: boolean;
-    tutorialLegacyOpen?: boolean;
     tutorialWarehouseLessonAt?: string | null;
     tutorialSunCatchReadyAt?: string | null;
     tutorialSunRewardAt?: string | null;

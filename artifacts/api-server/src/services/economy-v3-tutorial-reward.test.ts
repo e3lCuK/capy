@@ -1,14 +1,13 @@
 import { describe, expect, it } from "vitest";
 import {
   applyTutorialRewardMigrations,
-  MARK_TUTORIAL_LEGACY_OPEN_SQL,
+  TUTORIAL_REWARD_COLUMN_SQL,
 } from "./economy-v3-tutorial-reward-migration";
 import {
   canArmTutorialSunCatch,
   classifyUnmatchedTutorialUpdate,
   decideTutorialSunGrant,
   decideTutorialWarehouseGrant,
-  TUTORIAL_REWARD_LEGACY_MIGRATION_ID,
 } from "./economy-v3-tutorial-reward";
 
 describe("tutorial reward decisions", () => {
@@ -114,20 +113,16 @@ describe("tutorial reward decisions", () => {
     ).toBe("not_parallel");
   });
 
-  it("opens the catch after the warehouse lesson or for one legacy account", () => {
+  it("opens the catch only after the warehouse lesson and the planted tree", () => {
     const base = {
       tutorialDone: false,
       sproutPlanted: true,
-      legacyOpen: false,
       lessonAt: "2026-11-29T00:00:00.000Z",
       readyAt: null,
       rewardAt: null,
     };
     expect(canArmTutorialSunCatch(base)).toBe(true);
     expect(canArmTutorialSunCatch({ ...base, lessonAt: null })).toBe(false);
-    expect(
-      canArmTutorialSunCatch({ ...base, lessonAt: null, legacyOpen: true }),
-    ).toBe(true);
     expect(canArmTutorialSunCatch({ ...base, sproutPlanted: false })).toBe(false);
     expect(
       canArmTutorialSunCatch({ ...base, rewardAt: "2026-11-29T00:01:00.000Z" }),
@@ -136,33 +131,27 @@ describe("tutorial reward decisions", () => {
   });
 });
 
-describe("tutorial legacy migration runs once", () => {
-  it("marks only the first boot and leaves the mark SQL limited to tutorial_done = false", async () => {
-    expect(MARK_TUTORIAL_LEGACY_OPEN_SQL).toContain("tutorial_done = FALSE");
-    expect(MARK_TUTORIAL_LEGACY_OPEN_SQL).not.toContain("total_apples");
-    expect(MARK_TUTORIAL_LEGACY_OPEN_SQL).not.toContain("active_balance");
+describe("tutorial reward columns are idempotent", () => {
+  it("adds only the three marks and does not update rows", async () => {
+    const joined = TUTORIAL_REWARD_COLUMN_SQL.join("\n");
+    expect(joined).toContain("tutorial_warehouse_lesson_at");
+    expect(joined).toContain("tutorial_sun_catch_ready_at");
+    expect(joined).toContain("tutorial_sun_reward_at");
+    expect(joined).not.toContain("tutorial_legacy_open");
+    expect(joined).not.toContain("UPDATE");
     const statements: string[] = [];
-    let legacyIdPresent = false;
     const client = {
-      async query(text: string, params?: unknown[]) {
+      async query(text: string) {
         statements.push(text);
-        if (text.includes("INSERT INTO schema_migration_once")) {
-          if (params?.[0] !== TUTORIAL_REWARD_LEGACY_MIGRATION_ID) {
-            throw new Error("unexpected migration id");
-          }
-          if (legacyIdPresent) return { rows: [] };
-          legacyIdPresent = true;
-          return { rows: [{ id: params[0] }] };
-        }
         return { rows: [] };
       },
     };
 
-    const first = await applyTutorialRewardMigrations(client);
-    const second = await applyTutorialRewardMigrations(client);
-    expect(first.legacyMarked).toBe(true);
-    expect(second.legacyMarked).toBe(false);
-    const marks = statements.filter((sql) => sql.includes("tutorial_legacy_open = TRUE"));
-    expect(marks).toHaveLength(1);
+    await applyTutorialRewardMigrations(client);
+    await applyTutorialRewardMigrations(client);
+    expect(statements).toEqual([
+      ...TUTORIAL_REWARD_COLUMN_SQL,
+      ...TUTORIAL_REWARD_COLUMN_SQL,
+    ]);
   });
 });

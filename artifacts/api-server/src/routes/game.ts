@@ -302,7 +302,6 @@ router.get("/game/state", requireAuth, async (req: any, res) => {
         // Only the plant flag (or finished tutorial) — do not infer from nullish tutorial_done.
         sproutPlanted:
           game.sprout_planted === true || game.tutorial_done === true,
-        tutorialLegacyOpen: game.tutorial_legacy_open === true,
         tutorialWarehouseLessonAt:
           game.tutorial_warehouse_lesson_at == null
             ? null

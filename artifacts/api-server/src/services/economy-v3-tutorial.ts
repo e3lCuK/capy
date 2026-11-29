@@ -55,7 +55,6 @@ const V3_TUTORIAL_SELECT = `
   tutorial_warehouse_lesson_at,
   tutorial_sun_catch_ready_at,
   tutorial_sun_reward_at,
-  tutorial_legacy_open,
   streak_days,
   v3_root_water_seconds,
   v3_root_sun_seconds,
@@ -240,7 +239,6 @@ export async function grantTutorialAppleBoost(
       canArmTutorialSunCatch({
         tutorialDone: locked.tutorial_done,
         sproutPlanted: locked.sprout_planted,
-        legacyOpen: locked.tutorial_legacy_open,
         lessonAt: locked.tutorial_warehouse_lesson_at,
         readyAt: locked.tutorial_sun_catch_ready_at,
         rewardAt: locked.tutorial_sun_reward_at,

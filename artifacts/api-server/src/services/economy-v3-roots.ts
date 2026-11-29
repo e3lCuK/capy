@@ -372,7 +372,6 @@ export type EconomyV3RootsRow = {
   tutorial_warehouse_lesson_at?: unknown;
   tutorial_sun_catch_ready_at?: unknown;
   tutorial_sun_reward_at?: unknown;
-  tutorial_legacy_open?: unknown;
   sprout_planted?: unknown;
   v3_root_water_seconds?: unknown;
   v3_root_sun_seconds?: unknown;

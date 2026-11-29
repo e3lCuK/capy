@@ -84,8 +84,7 @@ export interface GameStateResponse {
     purchasedItems?: string[];
     tutorialDone?: boolean;
     sproutPlanted?: boolean;
-    /** Server mark. A browser speech index is not this right. */
-    tutorialLegacyOpen?: boolean;
+    /** Server marks. A browser speech index is not a right to these rewards. */
     tutorialWarehouseLessonAt?: string | null;
     tutorialSunCatchReadyAt?: string | null;
     tutorialSunRewardAt?: string | null;

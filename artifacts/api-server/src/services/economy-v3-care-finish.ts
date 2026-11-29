@@ -143,7 +143,6 @@ const V3_CARE_FINISH_SELECT = `
   tutorial_warehouse_lesson_at,
   tutorial_sun_catch_ready_at,
   tutorial_sun_reward_at,
-  tutorial_legacy_open,
   streak_days,
   tree_growth_mm,
   tree_growth_remainder,
@@ -573,6 +572,7 @@ export async function finishEconomyV3CareActivity(
           playerXp + catchXp,
           catchLevel,
           catchXp,
+          settledAt,
         ]);
         const paidRow = paid.rows[0] as Record<string, unknown> | undefined;
         if (paidRow) {

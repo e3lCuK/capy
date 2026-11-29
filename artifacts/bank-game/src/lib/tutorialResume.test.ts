@@ -2,29 +2,8 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { readSource } from "@/test/readSource";
-import { blankTutorialPlace, saveTutorialPlace } from "@/lib/tutorialPlace";
-import {
-  prepareTutorialResume,
-  resolveTutorialResume,
-  type TutorialResumeFacts,
-} from "@/lib/tutorialResume";
-
-function facts(patch: Partial<TutorialResumeFacts> = {}): TutorialResumeFacts {
-  return {
-    tutorialDone: false,
-    sproutPlanted: false,
-    storageCapital: 0,
-    treeCapital: 0,
-    juiceCapital: 0,
-    cleanerCapital: 0,
-    gearCount: 0,
-    warehouseCapacity: 10,
-    totalApples: 0,
-    warehouseJuice: 0,
-    factoryLifetimeJuice: 0,
-    ...patch,
-  };
-}
+import { blankTutorialPlace, loadTutorialPlace, saveTutorialPlace } from "@/lib/tutorialPlace";
+import { prepareTutorialResume } from "@/lib/tutorialResume";
 
 function installMemoryStorage(): void {
   const data = new Map<string, string>();
@@ -59,82 +38,41 @@ describe("tutorial resume", () => {
     installMemoryStorage();
   });
 
-  it("keeps a stale saved speech and does not rewind", () => {
-    const saved = {
-      ...blankTutorialPlace(),
-      farmerSpeechIndex: 4,
-      vaultPlaced: true,
-    };
-    const decision = resolveTutorialResume(
-      saved,
-      facts({
-        sproutPlanted: true,
-        treeCapital: 5000,
-        totalApples: 0,
-        warehouseJuice: 1,
-      }),
-    );
-    expect(decision.rewind).toBe(false);
-    expect(decision.gatherCapital).toBe(false);
-    expect(decision.chapter).toBe("saved");
-    expect(decision.place).toBe(saved);
-  });
-
-  it("continues every server stage when the browser has no speech", () => {
-    const start = blankTutorialPlace();
-    expect(resolveTutorialResume(start, facts()).chapter).toBe("greeting");
-    expect(
-      resolveTutorialResume(start, facts({ storageCapital: 1000 })).chapter,
-    ).toBe("warehouse");
-    expect(
-      resolveTutorialResume(start, facts({ gearCount: 1 })).chapter,
-    ).toBe("warehouse");
-    expect(
-      resolveTutorialResume(start, facts({ sproutPlanted: true })).chapter,
-    ).toBe("apple");
-    expect(
-      resolveTutorialResume(
-        start,
-        facts({ sproutPlanted: true, totalApples: 3 }),
-      ).chapter,
-    ).toBe("factory");
-    const spent = resolveTutorialResume(
-      start,
-      facts({
-        sproutPlanted: true,
-        totalApples: 0,
-        warehouseJuice: 1,
-        factoryLifetimeJuice: 1,
-        treeCapital: 4000,
-        storageCapital: 2000,
-      }),
-    );
-    expect(spent.chapter).toBe("after-catch");
-    expect(spent.rewind).toBe(false);
-    expect(spent.gatherCapital).toBe(false);
-    expect(spent.place.dvorishcheSpeechIndex).toBe(0);
-    expect(spent.place.factoryBuildStep).toBe(true);
-  });
-
-  it("writes the derived place and leaves a saved speech in storage", () => {
+  it("keeps the warehouse speech after a refresh", () => {
     saveTutorialPlace({
       ...blankTutorialPlace(),
+      vaultPlaced: true,
       warehousePlaced: true,
-      warehouseTourPhase: "ready",
+      stage7WarehouseOpened: true,
+      warehouseTourPhase: "redistribute",
     });
-    const kept = prepareTutorialResume(
-      facts({ sproutPlanted: true, totalApples: 3 }),
-    );
-    expect(kept.chapter).toBe("saved");
-    expect(kept.place.warehouseTourPhase).toBe("ready");
+    const decision = prepareTutorialResume();
+    expect(decision.rewind).toBe(false);
+    expect(decision.gatherCapital).toBe(false);
+    expect(decision.place.warehouseTourPhase).toBe("redistribute");
+    expect(loadTutorialPlace().warehouseTourPhase).toBe("redistribute");
+  });
 
-    sessionStorage.clear();
-    const derived = prepareTutorialResume(
-      facts({ sproutPlanted: true, treeCapital: 1000 }),
-    );
-    expect(derived.chapter).toBe("apple");
-    expect(derived.place.appleSpeechIndex).toBe(1);
-    expect(derived.rewind).toBe(false);
+  it("keeps the apple speech after a refresh", () => {
+    saveTutorialPlace({
+      ...blankTutorialPlace(),
+      warehouseTourPhase: "done",
+      appleTreeStep: true,
+      appleSpeechIndex: 2,
+      stage8TreeOpened: true,
+    });
+    const decision = prepareTutorialResume();
+    expect(decision.rewind).toBe(false);
+    expect(decision.gatherCapital).toBe(false);
+    expect(decision.place.appleSpeechIndex).toBe(2);
+    expect(decision.place.appleTreeStep).toBe(true);
+  });
+
+  it("does not invent a screen when the browser has no speech", () => {
+    const decision = prepareTutorialResume();
+    expect(decision.place).toEqual(blankTutorialPlace());
+    expect(decision.rewind).toBe(false);
+    expect(decision.gatherCapital).toBe(false);
   });
 
   it("does not rewind the tutorial from the game page", () => {
@@ -143,5 +81,6 @@ describe("tutorial resume", () => {
     );
     expect(page).not.toContain("rewindAbandonedTutorial");
     expect(page).toContain("prepareTutorialResume");
+    expect(page).not.toContain("tutorialResumeChapter");
   });
 });

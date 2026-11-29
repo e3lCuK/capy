@@ -66,11 +66,10 @@ export function classifyUnmatchedTutorialUpdate(input: {
   return "not_parallel";
 }
 
-/** Apple boost may open the catch. It does not pay it. */
+/** Apple boost may open the catch after the warehouse lesson. It does not pay it. */
 export function canArmTutorialSunCatch(input: {
   tutorialDone: unknown;
   sproutPlanted: unknown;
-  legacyOpen: unknown;
   lessonAt: unknown;
   readyAt: unknown;
   rewardAt: unknown;
@@ -79,11 +78,8 @@ export function canArmTutorialSunCatch(input: {
   if (input.sproutPlanted !== true) return false;
   if (tutorialTimestampSet(input.rewardAt)) return false;
   if (tutorialTimestampSet(input.readyAt)) return false;
-  if (input.legacyOpen === true) return true;
   return tutorialTimestampSet(input.lessonAt);
 }
-
-export const TUTORIAL_REWARD_LEGACY_MIGRATION_ID = "tutorial_reward_legacy_v1";
 
 /** One statement: the lesson mark, the gear, the ruble, and the XP. */
 export const TUTORIAL_WAREHOUSE_LESSON_UPDATE_SQL = `
@@ -105,7 +101,7 @@ RETURNING pending_base_reward, pending_bonus_reward, warehouse_gear_count,
 /** One statement: the catch mark, three apples, one ruble, XP, and the sun cells. */
 export const TUTORIAL_SUN_REWARD_UPDATE_SQL = `
 UPDATE game_state
-SET tutorial_sun_reward_at = $2,
+SET tutorial_sun_reward_at = $2::timestamptz,
     pending_base_reward = pending_base_reward + 1,
     pending_income_object = 'tree',
     total_apples = total_apples + 3,
@@ -113,7 +109,7 @@ SET tutorial_sun_reward_at = $2,
     v3_reserve_sun_seconds = 0,
     player_xp = $3,
     player_level = $4,
-    v3_care_cycle_claimed_at = $2,
+    v3_care_cycle_claimed_at = $6::timestamp,
     v3_care_cycle_claimed_xp = $5,
     v3_care_cycle_claimed_tree_growth = 0,
     v3_care_cycle_claimed_base_income = 0,
@@ -138,9 +134,6 @@ WHERE user_id = $1
   AND sprout_planted = TRUE
   AND tutorial_sun_reward_at IS NULL
   AND tutorial_sun_catch_ready_at IS NULL
-  AND (
-    tutorial_legacy_open = TRUE
-    OR tutorial_warehouse_lesson_at IS NOT NULL
-  )
+  AND tutorial_warehouse_lesson_at IS NOT NULL
 RETURNING tutorial_sun_catch_ready_at
 `;
