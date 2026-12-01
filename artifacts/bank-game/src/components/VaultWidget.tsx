@@ -6,7 +6,7 @@
 
 import { useRef, useState } from "react";
 import { motion } from "framer-motion";
-import vaultFieldUrl from "@/assets/vault-field.png";
+import vaultFieldUrl from "@/assets/vault-field.webp";
 
 export const VAULT_FIELD_BOOT_URL = vaultFieldUrl;
 import { tileCenterInBox } from "@/lib/isoTilePlatform";

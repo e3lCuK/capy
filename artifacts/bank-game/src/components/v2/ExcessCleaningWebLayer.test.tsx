@@ -271,8 +271,8 @@ describe("ExcessCleaningWebLayer visual size / color", () => {
   it("uses white cobweb color; old dark stone color gone", () => {
     expect(css).toContain("rgba(255, 255, 255, 0.88)");
     expect(css).not.toContain("color: rgba(90, 84, 78, 0.55)");
-    expect(iconSrc).toContain("excess-web.png");
-    expect(iconSrc).toContain("excess-web-special.png");
+    expect(iconSrc).toContain("excess-web.webp");
+    expect(iconSrc).toContain("excess-web-special.webp");
     expect(iconSrc).toContain('data-excess-web-icon="true"');
     expect(iconSrc).not.toContain('stroke="currentColor"');
   });

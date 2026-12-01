@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
-import { BOOT_MIN_MS, bootCreep, bootFillEdge, bootProgress } from "./bootScreen";
+import { BOOT_MIN_MS, bootArtProgress, bootCreep, bootFillEdge, bootProgress } from "./bootScreen";
 
 const app = readFileSync(resolve(__dirname, "../App.tsx"), "utf8");
 const css = readFileSync(resolve(__dirname, "../bank.css"), "utf8");
@@ -16,6 +16,9 @@ describe("boot screen timing", () => {
     expect(bootProgress(1499, true)).toBeLessThanOrEqual(0.9);
     expect(bootProgress(1500, true)).toBe(1);
     expect(bootProgress(2200, true)).toBe(1);
+    expect(bootArtProgress(0, 23)).toBe(0);
+    expect(bootArtProgress(10, 23)).toBeCloseTo(10 / 23);
+    expect(bootArtProgress(23, 23)).toBe(1);
   });
 
   it("moves the green edge from the left of the track toward the right cap", () => {

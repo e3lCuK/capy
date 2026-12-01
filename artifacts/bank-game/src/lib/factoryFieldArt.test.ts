@@ -39,7 +39,7 @@ describe("field factory raster", () => {
   });
 
   it("uses the field PNG and keeps SVG stages for the help modal", () => {
-    expect(factorySrc).toContain("factory-field.png");
+    expect(factorySrc).toContain("factory-field.webp");
     expect(factorySrc).toContain('className="factory-field-art"');
     expect(factorySrc).toContain("export function FactoryStageArt");
     expect(factorySrc).toContain('viewBox="0 0 56 48"');

@@ -38,7 +38,7 @@ describe("Factory on play field", () => {
     expect(artSrc).toContain("onClick");
     expect(artSrc).toContain("<button");
     expect(artSrc).toContain("FieldObjectCapital");
-    expect(artSrc).toContain("factory-field.png");
+    expect(artSrc).toContain("factory-field.webp");
     expect(artSrc).toContain("Sawtooth roof");
     expect(artSrc).toContain("2×3");
     const html = renderToStaticMarkup(
@@ -80,7 +80,7 @@ describe("Factory on play field", () => {
     );
     expect(pageSrc).toContain("data-income-popup-host={");
     expect(pageSrc).toContain(': rewardCoinHost');
-    expect(pageSrc).toContain("factory-juice-collect.png");
+    expect(pageSrc).toContain("factory-juice-collect.webp");
     expect(pageSrc).toContain("factoryJuiceCreditArtUrl");
     expect(pageSrc).toContain("measureFactoryJuiceCreditAnchor");
     expect(cssSrc).toContain(".reward-credit-plain--juice");

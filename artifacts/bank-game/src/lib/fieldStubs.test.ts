@@ -87,7 +87,7 @@ describe("active-zone locked-lot stubs", () => {
         STUB_LOT_FIELD_ASSET.baseY * scale) + FIELD_PLATFORM_LIFT_PX,
       5,
     );
-    expect(existsSync(join(here, "../assets/stub-lot-field.png"))).toBe(true);
+    expect(existsSync(join(here, "../assets/stub-lot-field.webp"))).toBe(true);
   });
 
   it("mounts behind farm sprites on the play field", () => {
@@ -104,7 +104,7 @@ describe("active-zone locked-lot stubs", () => {
     );
     const html = renderToStaticMarkup(createElement(FieldStubLots));
     expect(html).toContain('data-field-stub-layer="true"');
-    expect(html).toContain("stub-lot-field.png");
+    expect(html).toContain("stub-lot-field.webp");
     expect(html).toContain('data-grid-platform="true"');
     expect(html).toContain("scaleX(");
     expect(html).toContain(`rotate(${STUB_LOT_ALIGN_ROTATE_DEG}deg)`);

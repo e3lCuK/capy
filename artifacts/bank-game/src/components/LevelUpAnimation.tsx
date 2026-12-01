@@ -1,15 +1,15 @@
 import { useEffect, useRef } from "react";
 import { motion } from "framer-motion";
-import levelIsland1Url from "@/assets/level-island-1.png";
-import levelIsland2Url from "@/assets/level-island-2.png";
-import levelIsland3Url from "@/assets/level-island-3.png";
-import levelIsland4Url from "@/assets/level-island-4.png";
-import levelIsland5Url from "@/assets/level-island-5.png";
-import levelIsland6Url from "@/assets/level-island-6.png";
-import levelIsland7Url from "@/assets/level-island-7.png";
-import levelIsland8Url from "@/assets/level-island-8.png";
-import levelIsland9Url from "@/assets/level-island-9.png";
-import levelIsland10Url from "@/assets/level-island-10.png";
+import levelIsland1Url from "@/assets/level-island-1.webp";
+import levelIsland2Url from "@/assets/level-island-2.webp";
+import levelIsland3Url from "@/assets/level-island-3.webp";
+import levelIsland4Url from "@/assets/level-island-4.webp";
+import levelIsland5Url from "@/assets/level-island-5.webp";
+import levelIsland6Url from "@/assets/level-island-6.webp";
+import levelIsland7Url from "@/assets/level-island-7.webp";
+import levelIsland8Url from "@/assets/level-island-8.webp";
+import levelIsland9Url from "@/assets/level-island-9.webp";
+import levelIsland10Url from "@/assets/level-island-10.webp";
 
 interface Props {
   newLevel: number;

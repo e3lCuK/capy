@@ -8,7 +8,8 @@
  *
  * A bitmap counts as decoded only when decode() succeeds and naturalWidth > 0.
  * complete === true with naturalWidth === 0 is a broken image, not success.
- * The timeout is an emergency exit: the field is shown with those images missing.
+ * A slow download stays behind the splash. A network error or a stalled
+ * request offers a retry and does not reveal the field.
  */
 
 import { APPLE_TREE_BOOT_URL } from "@/components/AppleTreeStage1Art";
@@ -39,8 +40,14 @@ import {
 } from "@/lib/tutorialPlace";
 import { WAREHOUSE_FIELD_RASTER_READY } from "@/lib/warehouseFieldArt";
 
-/** Emergency exit if a request never settles. Not a success condition. */
-export const BOOT_FRAME_TIMEOUT_MS = 12_000;
+/**
+ * If a boot image never settles, show a retry on the splash.
+ * This does not reveal the field.
+ */
+export const BOOT_ART_STALL_MS = 45_000;
+
+/** Layout wait after the bitmaps have decoded. A miss offers a retry. */
+export const BOOT_CAMERA_WAIT_MS = 8_000;
 
 export const FIELD_BOOT_ART_SELECTOR = "img[data-field-boot-art]";
 
@@ -186,50 +193,69 @@ async function acceptDecoded(img: BootImage, url: string): Promise<BootArtStatus
 
 export function settleBootImage(
   img: BootImage,
-  deadline: number,
+  deadline?: number,
 ): Promise<BootArtStatus> {
   const url = imageUrl(img);
   if (img.complete) return acceptDecoded(img, url);
 
   return new Promise((resolve) => {
     let done = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
     const finish = (status: BootArtStatus) => {
       if (done) return;
       done = true;
       img.removeEventListener?.("load", onLoad);
       img.removeEventListener?.("error", onError);
-      clearTimeout(timer);
+      if (timer !== undefined) clearTimeout(timer);
       resolve(status);
     };
     const onLoad = () => {
       void acceptDecoded(img, url).then(finish);
     };
     const onError = () => finish({ url, status: "error" });
-    const timer = setTimeout(
-      () => finish({ url, status: "timeout" }),
-      Math.max(0, deadline - Date.now()),
-    );
+    if (deadline != null) {
+      timer = setTimeout(
+        () => finish({ url, status: "timeout" }),
+        Math.max(0, deadline - Date.now()),
+      );
+    }
     img.addEventListener?.("load", onLoad);
     img.addEventListener?.("error", onError);
   });
 }
 
-function loadBootUrl(url: string, deadline: number): Promise<BootArtStatus> {
+function loadBootUrl(url: string): Promise<BootArtStatus> {
   const img = new Image();
   img.src = url;
-  return settleBootImage(img, deadline);
+  return settleBootImage(img);
 }
+
+export type BootPreloadOptions = {
+  onProgress?: (decoded: number, total: number) => void;
+};
 
 export async function preloadFieldBootArt(
   urls: readonly string[],
-  deadline: number,
+  options?: BootPreloadOptions,
 ): Promise<BootArtStatus[]> {
-  return Promise.all(uniqueUrls(urls).map((url) => loadBootUrl(url, deadline)));
+  const list = uniqueUrls(urls);
+  let decoded = 0;
+  options?.onProgress?.(0, list.length);
+  return Promise.all(
+    list.map(async (url) => {
+      const status = await loadBootUrl(url);
+      if (status.status === "decoded") {
+        decoded += 1;
+        options?.onProgress?.(decoded, list.length);
+      }
+      return status;
+    }),
+  );
 }
 
 export async function confirmFieldBootImages(
   root: ParentNode,
-  deadline: number,
+  deadline?: number,
 ): Promise<BootArtStatus[]> {
   const nodes = root.querySelectorAll(FIELD_BOOT_ART_SELECTOR);
   const byUrl = new Map<string, BootImage>();
@@ -279,4 +305,9 @@ export function fieldBootFrameLabel(
   if (camera === "timeout") return "partial";
   if (arts.some((art) => art.status !== "decoded")) return "partial";
   return "ready";
+}
+
+/** The field may appear only when every required bitmap decoded. */
+export function fieldArtReady(arts: readonly BootArtStatus[]): boolean {
+  return arts.length > 0 && arts.every((art) => art.status === "decoded");
 }

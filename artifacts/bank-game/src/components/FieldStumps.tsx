@@ -3,7 +3,7 @@
  * stubs, paths, lanterns, or logs.
  */
 
-import stumpUrl from "@/assets/field-stump.png";
+import stumpUrl from "@/assets/field-stump.webp";
 
 export const FIELD_STUMP_BOOT_URL = stumpUrl;
 import IsoAnchorMarker from "@/components/IsoAnchorMarker";

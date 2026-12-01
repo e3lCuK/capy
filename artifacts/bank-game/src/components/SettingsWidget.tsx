@@ -1,12 +1,12 @@
 import { useState } from "react";
 import { useAuth } from "@/lib/auth";
 import HudNoticeOutline from "@/components/HudNoticeOutline";
-import hudBellArtUrl from "@/assets/hud-bell.png";
-import hudMailArtUrl from "@/assets/hud-mail.png";
-import hudLockArtUrl from "@/assets/hud-lock.png";
-import hudLogoutArtUrl from "@/assets/hud-logout.png";
-import hudCheckArtUrl from "@/assets/hud-check.png";
-import hudCloseArtUrl from "@/assets/hud-close.png";
+import hudBellArtUrl from "@/assets/hud-bell.webp";
+import hudMailArtUrl from "@/assets/hud-mail.webp";
+import hudLockArtUrl from "@/assets/hud-lock.webp";
+import hudLogoutArtUrl from "@/assets/hud-logout.webp";
+import hudCheckArtUrl from "@/assets/hud-check.webp";
+import hudCloseArtUrl from "@/assets/hud-close.webp";
 
 type SettingsPanel = "email" | "password" | null;
 

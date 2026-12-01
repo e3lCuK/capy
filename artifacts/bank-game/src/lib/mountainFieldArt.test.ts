@@ -94,12 +94,12 @@ describe("field mountain raster", () => {
       /\.mountain-art-wrap\s*\{[\s\S]*?overflow:\s*hidden/,
     );
     expect(
-      existsSync(join(here, "../assets/mountain-field.png")),
+      existsSync(join(here, "../assets/mountain-field.webp")),
     ).toBe(true);
     const html = renderToStaticMarkup(createElement(Mountain));
     expect(html).toContain('data-mountain-host="true"');
     expect(html).toContain('data-iso-object="mountain"');
-    expect(html).toContain("mountain-field.png");
+    expect(html).toContain("mountain-field.webp");
     const world = { x: WORLD_WIDTH, y: 0 };
     const atOrigin = worldToViewport(world, { x: 0, y: 0 });
     const panned = worldToViewport(world, { x: 240, y: 180 });

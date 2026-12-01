@@ -72,11 +72,11 @@ describe("field pier raster", () => {
     expect(cssSrc).toMatch(
       /\.pier-art-wrap\s*\{[\s\S]*?translate\(\s*var\(--field-pier-visual-x/,
     );
-    expect(existsSync(join(here, "../assets/pier-field.png"))).toBe(true);
+    expect(existsSync(join(here, "../assets/pier-field.webp"))).toBe(true);
     const html = renderToStaticMarkup(createElement(Pier));
     expect(html).toContain('data-pier-host="true"');
     expect(html).toContain('data-iso-object="pier"');
-    expect(html).toContain("pier-field.png");
+    expect(html).toContain("pier-field.webp");
     const world = { x: 0, y: WORLD_HEIGHT };
     const atOrigin = worldToViewport(world, { x: 0, y: 0 });
     const panned = worldToViewport(world, { x: 240, y: 180 });

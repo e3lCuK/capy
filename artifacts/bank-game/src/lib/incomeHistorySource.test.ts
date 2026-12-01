@@ -55,11 +55,11 @@ describe("income history source", () => {
     expect(page).toContain('s.kind === "metelka"');
     expect(page).toContain('className="inc-txn-source"');
     expect(page).toContain("incomeHistorySourceFromRow");
-    expect(page).toContain("apple-tree-stage1-bare.png");
-    expect(page).toContain("warehouse-field.png");
-    expect(page).toContain("factory-field.png");
-    expect(page).toContain("dvorishche-field.png");
-    expect(page).toContain("field-guide-book.png");
+    expect(page).toContain("apple-tree-stage1-bare.webp");
+    expect(page).toContain("warehouse-field.webp");
+    expect(page).toContain("factory-field.webp");
+    expect(page).toContain("dvorishche-field.webp");
+    expect(page).toContain("field-guide-book.webp");
     expect(css).toMatch(/\.inc-txn-source\s*\{[^}]*width:\s*20px/);
     expect(css).toMatch(/\.inc-txn-leading\s*\{[^}]*gap:\s*7px/);
     expect(css).toContain(".inc-txn-dot");

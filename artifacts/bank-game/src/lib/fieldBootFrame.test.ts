@@ -14,6 +14,7 @@ import { FIELD_OBJECT_CAPITAL_BOOT_URL } from "@/components/v2/FieldObjectCapita
 import {
   classifyBootBitmap,
   fieldBootArtUrls,
+  fieldArtReady,
   fieldBootFrameLabel,
   fieldCameraApplied,
   settleBootImage,
@@ -151,6 +152,13 @@ describe("field boot bitmap", () => {
       "partial",
     );
   });
+
+  it("does not treat a timeout or an error as a ready field", () => {
+    expect(fieldArtReady([])).toBe(false);
+    expect(fieldArtReady([{ url: "a", status: "timeout" }])).toBe(false);
+    expect(fieldArtReady([{ url: "a", status: "error" }])).toBe(false);
+    expect(fieldArtReady([{ url: "a", status: "decoded" }])).toBe(true);
+  });
 });
 
 describe("boot gate", () => {
@@ -159,8 +167,12 @@ describe("boot gate", () => {
     expect(app).toContain("const failed = !loading && state === null && !onboarding");
     expect(app).toContain("setBootHold(false)");
     expect(app).toContain("preloadFieldBootArt");
+    expect(app).toContain("fieldArtReady");
     expect(app).toContain("confirmFieldBootImages");
     expect(app).toContain("waitForFieldCamera");
-    expect(app).toContain("bootHold && !bootFading && !mountWorld");
+    expect(app).toContain("setBootArtError(true)");
+    expect(app).toContain("Повторить загрузку");
+    expect(app).not.toContain("BOOT_FRAME_TIMEOUT_MS");
+    expect(app).toContain("bootArtError || loading || (bootHold && !bootFading && !mountWorld)");
   });
 });

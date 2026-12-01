@@ -279,7 +279,7 @@ describe("field wooden fences", () => {
 
   it("plants the fence raster on the 2:1 cell diagonals", () => {
     expect(FIELD_FENCES_ENABLED).toBe(true);
-    expect(existsSync(join(here, "../assets/field-fence.png"))).toBe(true);
+    expect(existsSync(join(here, "../assets/field-fence.webp"))).toBe(true);
     expect(FIELD_FENCE_ALONG_ASSET.nativeWidth).toBe(1024);
     expect(FIELD_FENCE_ALONG_ASSET.nativeHeight).toBe(682);
     expect(FIELD_FENCE_ALONG_ASSET.baseX).toBe(492);
@@ -336,7 +336,7 @@ describe("field wooden fences", () => {
     expect(html).toContain('data-field-fence-layer="true"');
     expect(html).toContain('data-nature-layer-width="1920"');
     expect(html).toContain('data-nature-layer-height="1080"');
-    expect(html).toContain("field-fence.png");
+    expect(html).toContain("field-fence.webp");
     expect(html).toContain(`rotate(${FIELD_FENCE_ALIGN_ROTATE_DEG}deg)`);
     expect(html).not.toMatch(/rotate\(90/);
     expect(html.match(/data-field-fence="true"/g)?.length).toBe(seatsCount());

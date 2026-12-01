@@ -9,16 +9,16 @@ import {
   resolveEnergyGuide,
   resolveTutorialActivateFrame,
 } from "@/lib/tutorialHighlight";
-import treeArtUrl from "@/assets/apple-tree-stage1-bare.png";
-import coinArtUrl from "@/assets/farm-capital-coins.png";
-import lightningGoldUrl from "@/assets/warehouse-lightning.png";
-import lightningRedUrl from "@/assets/energy-lightning-red.png";
-import hourglassGoldUrl from "@/assets/warehouse-hourglass-gold.png";
-import hourglassRedUrl from "@/assets/warehouse-hourglass-red.png";
-import tutorialRocketUrl from "@/assets/tutorial-rocket.png";
-import stopwatchArtUrl from "@/assets/warehouse-stopwatch.png";
-import appleArtUrl from "@/assets/warehouse-apple.png";
-import activateAppleArtUrl from "@/assets/apple-activate-icon.png";
+import treeArtUrl from "@/assets/apple-tree-stage1-bare.webp";
+import coinArtUrl from "@/assets/farm-capital-coins.webp";
+import lightningGoldUrl from "@/assets/warehouse-lightning.webp";
+import lightningRedUrl from "@/assets/energy-lightning-red.webp";
+import hourglassGoldUrl from "@/assets/warehouse-hourglass-gold.webp";
+import hourglassRedUrl from "@/assets/warehouse-hourglass-red.webp";
+import tutorialRocketUrl from "@/assets/tutorial-rocket.webp";
+import stopwatchArtUrl from "@/assets/warehouse-stopwatch.webp";
+import appleArtUrl from "@/assets/warehouse-apple.webp";
+import activateAppleArtUrl from "@/assets/apple-activate-icon.webp";
 import {
   freezeTutorialTreeClock,
   tutorialTreeCountdownLabel,

@@ -233,7 +233,7 @@ describe("field lanterns", () => {
     expect(FIELD_LANTERN_WAREHOUSE_ABOVE_COUNT).toBe(3);
     expect(FIELD_LANTERN_WAREHOUSE_ABOVE_MIN_DISTANCE).toBe(4);
     expect(FIELD_LANTERN_SCALE).toBe(1);
-    expect(existsSync(join(here, "../assets/field-lantern.png"))).toBe(true);
+    expect(existsSync(join(here, "../assets/field-lantern.webp"))).toBe(true);
     expect(FIELD_LANTERN_ASSET.nativeWidth).toBe(1024);
     expect(FIELD_LANTERN_DISPLAY_HEIGHT).toBe(66);
     expect(fieldLanternArtScale(1)).toBeCloseTo(66 / 1024);
@@ -264,7 +264,7 @@ describe("field lanterns", () => {
 
     const html = renderToStaticMarkup(createElement(FieldLanterns));
     expect(html).toContain('data-field-lantern-layer="true"');
-    expect(html).toContain("field-lantern.png");
+    expect(html).toContain("field-lantern.webp");
     const painted = html.match(/data-field-lantern="true"/g)?.length ?? 0;
     expect(painted).toBe(generateFieldLanternSeats().length);
     expect(painted).toBeGreaterThan(0);

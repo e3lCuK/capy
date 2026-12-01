@@ -41,12 +41,12 @@ describe("field warehouse raster slot", () => {
 
   it("uses the field PNG and keeps SVG stages for the help modal", () => {
     expect(WAREHOUSE_FIELD_RASTER_READY).toBe(true);
-    expect(basketSrc).toContain("warehouse-field.png");
+    expect(basketSrc).toContain("warehouse-field.webp");
     expect(basketSrc).toContain('className="warehouse-field-art"');
     expect(basketSrc).toContain("export function WarehouseStageArt");
     expect(basketSrc).toContain('viewBox="0 0 40 52"');
     expect(
-      existsSync(join(here, "../assets/warehouse-field.png")),
+      existsSync(join(here, "../assets/warehouse-field.webp")),
     ).toBe(true);
   });
 });

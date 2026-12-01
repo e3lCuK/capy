@@ -17,7 +17,7 @@ import {
 /** Same 36×46 wrap as the current field warehouse SVG. */
 export const WAREHOUSE_DISPLAY_SIZE = [36, 46] as const;
 
-/** True → field draws warehouse-field.png. Help modal stays SVG. */
+/** True → field draws warehouse-field.webp. Help modal stays SVG. */
 export const WAREHOUSE_FIELD_RASTER_READY = true;
 
 export type WarehouseFieldAssetLayout = FieldRasterAssetLayout;

@@ -77,7 +77,7 @@ describe("field level host (capital top-left, buttons left and vertically center
     expect(pageSrc).toContain("exit={{ opacity: 0, y: -4");
     expect(pageSrc).not.toContain("y: 18");
     expect(pageSrc).toContain('data-xp-popup-star="true"');
-    expect(pageSrc).toContain("credit-xp-icon.png");
+    expect(pageSrc).toContain("credit-xp-icon.webp");
     expect(pageSrc).toContain("REWARD_CREDIT_FLOAT");
   });
 
@@ -91,9 +91,9 @@ describe("field level host (capital top-left, buttons left and vertically center
     expect(pageSrc).not.toContain('data-field-hud-center="true"');
     expect(pageSrc).toContain('data-field-capital-total="true"');
     expect(pageSrc).toContain("formatFarmCapitalAmount(farmCapital.total)");
-    expect(pageSrc).toContain("capital-total-banner.png");
+    expect(pageSrc).toContain("capital-total-banner.webp");
     expect(pageSrc).not.toContain("field-capital-total-icon");
-    expect(pageSrc).toContain("credit-coin-icon.png");
+    expect(pageSrc).toContain("credit-coin-icon.webp");
     expect(cssSrc).toMatch(
       /\.field-capital-total\s*\{[^}]*top:\s*max\(var\(--hud-inset/s,
     );
@@ -160,7 +160,7 @@ describe("field level host (capital top-left, buttons left and vertically center
     );
     const widgetSrc = readFileSync(resolve(root, "components/LevelWidget.tsx"), "utf8");
     expect(widgetSrc).toContain("lvl-badge-hex");
-    expect(widgetSrc).toContain("level-badge-hex.png");
+    expect(widgetSrc).toContain("level-badge-hex.webp");
     expect(widgetSrc).not.toContain("strokeLinejoin=\"round\"");
   });
 
@@ -173,7 +173,7 @@ describe("field level host (capital top-left, buttons left and vertically center
     expect(pageSrc).toContain('data-field-guide-btn="true"');
     expect(pageSrc).toContain("field-level-guide-btn");
     expect(pageSrc).toContain('aria-label="Справочник"');
-    expect(pageSrc).toContain("hud-book.png");
+    expect(pageSrc).toContain("hud-book.webp");
     expect(pageSrc).not.toContain('data-tree-stages-btn="true"');
     expect(pageSrc).not.toContain('data-field-vault-btn="true"');
     expect(pageSrc).not.toContain('data-field-flask-help-btn="true"');
@@ -185,11 +185,11 @@ describe("field level host (capital top-left, buttons left and vertically center
     expect(pageSrc).toContain("field-level-history-btn");
     expect(pageSrc).toContain('aria-label="История начислений"');
     expect(pageSrc).toContain("setShowDepositInfo(true)");
-    expect(pageSrc).toContain("hud-scroll.png");
+    expect(pageSrc).toContain("hud-scroll.webp");
     expect(pageSrc).toContain('data-field-achievements-btn="true"');
     expect(pageSrc).toContain("field-level-achievements-btn");
     expect(pageSrc).toContain('aria-label="Достижения"');
-    expect(pageSrc).toContain("hud-medal.png");
+    expect(pageSrc).toContain("hud-medal.webp");
     const hostIdx = pageSrc.indexOf('data-field-level-host="true"');
     const guideIdx = pageSrc.indexOf('data-field-guide-btn="true"');
     const ratingIdx = pageSrc.indexOf('data-field-rating-btn="true"');

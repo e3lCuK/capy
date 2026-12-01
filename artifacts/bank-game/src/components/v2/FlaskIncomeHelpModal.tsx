@@ -6,9 +6,9 @@
 import { useState } from "react";
 import { motion } from "framer-motion";
 import { X } from "lucide-react";
-import lightningGrayUrl from "@/assets/energy-lightning-gray.png";
-import lightningRedUrl from "@/assets/energy-lightning-red.png";
-import lightningGoldUrl from "@/assets/warehouse-lightning.png";
+import lightningGrayUrl from "@/assets/energy-lightning-gray.webp";
+import lightningRedUrl from "@/assets/energy-lightning-red.webp";
+import lightningGoldUrl from "@/assets/warehouse-lightning.webp";
 import {
   FLASK_INCOME_HELP_TABS,
   goldFlaskIntervalRows,

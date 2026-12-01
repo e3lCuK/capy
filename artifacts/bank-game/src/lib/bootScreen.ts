@@ -14,6 +14,12 @@ export function bootCreep(elapsedMs: number): number {
   return Math.min(0.9, 0.9 * (1 - Math.exp(-elapsedMs / 850)));
 }
 
+/** Share of the boot images that have actually decoded. */
+export function bootArtProgress(decoded: number, total: number): number {
+  if (!(total > 0) || decoded <= 0) return 0;
+  return Math.min(1, decoded / total);
+}
+
 /**
  * 100% only after the load has finished and the minimum time has elapsed.
  * Until then the bar stays on the creep curve, at or below 90%.

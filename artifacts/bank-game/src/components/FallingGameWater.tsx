@@ -13,9 +13,9 @@ import {
   WATER_GAME_H,
   waterCanSpawnAt,
 } from "@/lib/minigameSkill";
-import juiceDropArtUrl from "@/assets/activity-juice-drop.png";
-import juiceHourglassArtUrl from "@/assets/warehouse-hourglass-red.png";
-import juiceBarArtUrl from "@/assets/activity-juice-bar.png";
+import juiceDropArtUrl from "@/assets/activity-juice-drop.webp";
+import juiceHourglassArtUrl from "@/assets/warehouse-hourglass-red.webp";
+import juiceBarArtUrl from "@/assets/activity-juice-bar.webp";
 
 export type GameType = "water" | "sun" | "fertilizer";
 

@@ -4,9 +4,9 @@
  * stumps, or pines.
  */
 
-import smallUrl from "@/assets/field-rock-small.png";
-import mediumUrl from "@/assets/field-rock-medium.png";
-import largeUrl from "@/assets/field-rock-large.png";
+import smallUrl from "@/assets/field-rock-small.webp";
+import mediumUrl from "@/assets/field-rock-medium.webp";
+import largeUrl from "@/assets/field-rock-large.webp";
 import IsoAnchorMarker from "@/components/IsoAnchorMarker";
 import { fieldRockArtStyle, rockSpriteExtents } from "@/lib/fieldRockArt";
 import {

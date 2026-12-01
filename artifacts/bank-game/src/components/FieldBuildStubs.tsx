@@ -4,7 +4,7 @@
  */
 
 import { useLayoutEffect } from "react";
-import stubLotUrl from "@/assets/stub-lot-field.png";
+import stubLotUrl from "@/assets/stub-lot-field.webp";
 
 export const FIELD_BUILD_STUB_BOOT_URL = stubLotUrl;
 import { FIELD_ISO_OBJECTS, type FieldIsoObjectId } from "@/lib/fieldIsoObjects";
@@ -13,7 +13,7 @@ import { stubLotFieldArtImageStyle } from "@/lib/stubLotFieldArt";
 const BUILD_STUB_IDS = ["tree", "factory", "warehouse", "dvorishche", "vault"] as const;
 
 /**
- * Outer edge of stub-lot-field.png (1024×682), just outside the stones
+ * Outer edge of stub-lot-field.webp (1024×682), just outside the stones
  * and the lock sign. Same box and transform as the sprite, so the line
  * follows the pad instead of the 2:1 cell diamond.
  */

@@ -68,7 +68,7 @@ const pierSrc = readFileSync(join(here, "../components/Pier.tsx"), "utf8");
 
 describe("iso tile platform under farm objects", () => {
   it("uses the shared tile raster and only the five farm seats", () => {
-    expect(existsSync(join(here, "../assets/iso-tile.png"))).toBe(true);
+    expect(existsSync(join(here, "../assets/iso-tile.webp"))).toBe(true);
     expect([...FIELD_ISO_TILE_OBJECT_IDS]).toEqual([
       "tree",
       "warehouse",
@@ -285,7 +285,7 @@ describe("iso tile platform under farm objects", () => {
     );
     expect(treePad).toContain('data-iso-tile-cells="2x2"');
     expect(treePad).toContain('data-grid-platform="true"');
-    expect(treePad).toContain("iso-tile.png");
+    expect(treePad).toContain("iso-tile.webp");
     expect(treePad).toContain(`scaleY(${GRID_PLATFORM_SCALE_Y})`);
     expect(treePad).not.toContain("scaleX(");
     expect(treePad).not.toContain("clip-path");

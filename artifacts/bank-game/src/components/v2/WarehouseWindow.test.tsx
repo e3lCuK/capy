@@ -104,11 +104,11 @@ describe("WarehouseWindow", () => {
     );
     const energyTab =
       red.match(/data-warehouse-tab="energy"[\s\S]*?<\/button>/)?.[0] ?? "";
-    expect(energyTab).toContain("warehouse-lightning.png");
-    expect(energyTab).not.toContain("energy-lightning-red.png");
+    expect(energyTab).toContain("warehouse-lightning.webp");
+    expect(energyTab).not.toContain("energy-lightning-red.webp");
     expect(red).toContain('data-energy-tone="red"');
-    expect(red).toContain("energy-lightning-red.png");
-    expect(red).toContain("warehouse-hourglass-red.png");
+    expect(red).toContain("energy-lightning-red.webp");
+    expect(red).toContain("warehouse-hourglass-red.webp");
     expect(red).not.toContain("warehouse-hourglass.png");
     const gold = renderToStaticMarkup(
       createElement(WarehouseWindow, {
@@ -128,9 +128,9 @@ describe("WarehouseWindow", () => {
     );
     expect(gold).toContain('data-energy-tone="gold"');
     expect(gold).toContain('data-hourglass-tone="gold"');
-    expect(gold).not.toContain("energy-lightning-red.png");
-    expect(gold).toContain("warehouse-hourglass-gold.png");
-    expect(gold).not.toContain("warehouse-hourglass-red.png");
+    expect(gold).not.toContain("energy-lightning-red.webp");
+    expect(gold).toContain("warehouse-hourglass-gold.webp");
+    expect(gold).not.toContain("warehouse-hourglass-red.webp");
   });
 
   it("pulses an energy cell once it holds at least one second", () => {
@@ -192,7 +192,7 @@ describe("WarehouseWindow", () => {
     expect(html).toContain('data-warehouse-item="apples"');
     expect(html).toContain('data-warehouse-item="juice"');
     expect(html).toContain('data-warehouse-item="gears"');
-    expect(html).toContain("warehouse-apple.png");
+    expect(html).toContain("warehouse-apple.webp");
     expect(html).toContain('data-warehouse-panel="energy"');
     expect(html).toContain("warehouse-window-panel--inactive");
     expect(html).toContain("Накопление энергии");
@@ -254,7 +254,7 @@ describe("WarehouseWindow", () => {
     const empty = render(true);
     expect(empty).toContain("Вместимость 3/10");
     expect(empty).toContain('data-warehouse-capacity-plus="true"');
-    expect(empty).toContain("farm-capital-plus.png");
+    expect(empty).toContain("farm-capital-plus.webp");
     expect(empty).toContain("Увеличить вместимость нельзя");
     expect(empty).toMatch(
       /data-warehouse-capacity-plus="true"[^>]*disabled/,
@@ -310,7 +310,7 @@ describe("WarehouseWindow", () => {
     expect(ready).toContain('data-warehouse-tutorial-rocket="true"');
     expect(ready).toContain('data-warehouse-tutorial-rocket-state="ready"');
     expect(ready).toContain("warehouse-tutorial-rocket--pulse");
-    expect(ready).toContain("tutorial-rocket.png");
+    expect(ready).toContain("tutorial-rocket.webp");
     expect(ready).toContain('aria-label="Ускоритель"');
 
     const used = renderToStaticMarkup(

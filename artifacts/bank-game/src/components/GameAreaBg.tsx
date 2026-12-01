@@ -1,4 +1,4 @@
-import worldGroundUrl from "@/assets/world-ground.png";
+import worldGroundUrl from "@/assets/world-ground.webp";
 
 export const WORLD_GROUND_BOOT_URL = worldGroundUrl;
 import { WORLD_HEIGHT, WORLD_WIDTH } from "@/lib/fieldWorld";

@@ -4,7 +4,7 @@
  */
 
 import { useSyncExternalStore } from "react";
-import mountainFieldUrl from "@/assets/mountain-field.png";
+import mountainFieldUrl from "@/assets/mountain-field.webp";
 
 export const MOUNTAIN_BOOT_URL = mountainFieldUrl;
 import IsoAnchorMarker from "@/components/IsoAnchorMarker";

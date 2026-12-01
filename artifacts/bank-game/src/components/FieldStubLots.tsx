@@ -2,7 +2,7 @@
  * Locked-lot stubs behind farm sprites. Decorative only.
  */
 
-import stubLotUrl from "@/assets/stub-lot-field.png";
+import stubLotUrl from "@/assets/stub-lot-field.webp";
 
 export const FIELD_STUB_BOOT_URL = stubLotUrl;
 import IsoAnchorMarker from "@/components/IsoAnchorMarker";

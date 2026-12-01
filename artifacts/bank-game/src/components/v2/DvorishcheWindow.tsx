@@ -9,12 +9,12 @@ import {
   resolveEnergyGuide,
   resolveTutorialActivateFrame,
 } from "@/lib/tutorialHighlight";
-import yardArtUrl from "@/assets/dvorishche-field.png";
-import lightningArtUrl from "@/assets/energy-lightning-gray.png";
-import hourglassArtUrl from "@/assets/warehouse-energy-hourglass.png";
-import tutorialRocketUrl from "@/assets/tutorial-rocket.png";
-import stopwatchArtUrl from "@/assets/warehouse-stopwatch.png";
-import broomArtUrl from "@/assets/dvorishche-activate-broom.png";
+import yardArtUrl from "@/assets/dvorishche-field.webp";
+import lightningArtUrl from "@/assets/energy-lightning-gray.webp";
+import hourglassArtUrl from "@/assets/warehouse-energy-hourglass.webp";
+import tutorialRocketUrl from "@/assets/tutorial-rocket.webp";
+import stopwatchArtUrl from "@/assets/warehouse-stopwatch.webp";
+import broomArtUrl from "@/assets/dvorishche-activate-broom.webp";
 import ExcessCleaningResultCard from "@/components/v2/ExcessCleaningResultCard";
 import SecondsCreditFlash from "@/components/v2/SecondsCreditFlash";
 import {

@@ -2,7 +2,7 @@
  * Decorative grass on free iso cells. Does not move other map objects.
  */
 
-import grassUrl from "@/assets/field-grass.png";
+import grassUrl from "@/assets/field-grass.webp";
 
 export const FIELD_GRASS_BOOT_URL = grassUrl;
 import IsoAnchorMarker from "@/components/IsoAnchorMarker";

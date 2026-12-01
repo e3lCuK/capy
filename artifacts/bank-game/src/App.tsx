@@ -14,19 +14,22 @@ import { isEconomyV3GameCycleEnabled } from "@/lib/v3GameCycle";
 import { normalizeV2Excess } from "@/components/v2/EconomyV2EnergyDebugControls";
 import { clearPersistedEconomyClocks } from "@/lib/persistedEconomyClocks";
 import { hydrateAppleProgress } from "@/lib/appleProgressStorage";
-import landingFarmMarkUrl from "@/assets/landing-farm-mark.png";
-import bootProgressTrackUrl from "@/assets/boot-progress-track.png";
-import bootProgressFillUrl from "@/assets/boot-progress-fill.png";
+import landingFarmMarkUrl from "@/assets/landing-farm-mark.webp";
+import bootProgressTrackUrl from "@/assets/boot-progress-track.webp";
+import bootProgressFillUrl from "@/assets/boot-progress-fill.webp";
 import {
   BOOT_CAP_LEFT,
   BOOT_FILL_END,
   BOOT_MIN_MS,
+  bootArtProgress,
   bootCreep,
   bootFillEdge,
 } from "@/lib/bootScreen";
 import {
-  BOOT_FRAME_TIMEOUT_MS,
+  BOOT_ART_STALL_MS,
+  BOOT_CAMERA_WAIT_MS,
   confirmFieldBootImages,
+  fieldArtReady,
   fieldBootArtUrls,
   fieldBootFrameLabel,
   preloadFieldBootArt,
@@ -56,9 +59,13 @@ function resetBootOrigin() {
 function BootScreen({
   progress,
   fading = false,
+  failed = false,
+  onRetry,
 }: {
   progress: number;
   fading?: boolean;
+  failed?: boolean;
+  onRetry?: () => void;
 }) {
   const edge = bootFillEdge(progress);
   const capSpan = BOOT_FILL_END - BOOT_CAP_LEFT;
@@ -66,7 +73,11 @@ function BootScreen({
   const shift = (BOOT_FILL_END - edge) * 100;
   const showGreen = progress > 0.012;
   return (
-    <div className={`kapitsa-boot-overlay${fading ? " is-fading" : ""}`} role="status" aria-label="Загрузка">
+    <div
+      className={`kapitsa-boot-overlay${fading ? " is-fading" : ""}`}
+      role="status"
+      aria-label={failed ? "Не удалось загрузить изображения фермы" : "Загрузка"}
+    >
       <div className="bank-app">
         <div className="kapitsa-stage kapitsa-field-bg bank-app--boot">
           <div className="bank-loading">
@@ -116,6 +127,14 @@ function BootScreen({
             </>
           ) : null}
         </div>
+        {failed ? (
+          <div className="boot-retry">
+            <p className="boot-retry-text">Не удалось загрузить изображения фермы.</p>
+            <button type="button" className="boot-retry-btn" onClick={onRetry}>
+              Повторить загрузку
+            </button>
+          </div>
+        ) : null}
         </div>
       </div>
         </div>
@@ -152,10 +171,12 @@ function AppShell() {
   const [bootHold, setBootHold] = useState(true);
   const [frameReady, setFrameReady] = useState(false);
   const [worldMounted, setWorldMounted] = useState(false);
+  const [bootArtError, setBootArtError] = useState(false);
+  const [bootArtDecoded, setBootArtDecoded] = useState(0);
+  const [bootArtTotal, setBootArtTotal] = useState(0);
   const [bootToken, setBootToken] = useState(0);
   const bootAgain = useRef(false);
   const fullSince = useRef(0);
-  const frameDeadlineRef = useRef(0);
   const bootRunRef = useRef(0);
 
   const loadState = useCallback(async () => {
@@ -234,15 +255,33 @@ function AppShell() {
     if (loading || !bootHold || bootFading || onboarding || !state) return;
     const game = state.game;
     const run = ++bootRunRef.current;
-    const deadline = Date.now() + BOOT_FRAME_TIMEOUT_MS;
-    frameDeadlineRef.current = deadline;
     setFrameReady(false);
     setWorldMounted(false);
+    setBootArtError(false);
     let cancelled = false;
     let mountTimer = 0;
     const urls = fieldBootArtUrls(game);
-    void preloadFieldBootArt(urls, deadline).then(() => {
+    setBootArtDecoded(0);
+    setBootArtTotal(urls.length);
+    const stallTimer = window.setTimeout(() => {
       if (cancelled || bootRunRef.current !== run) return;
+      setBootArtError(true);
+    }, BOOT_ART_STALL_MS);
+    void preloadFieldBootArt(urls, {
+      onProgress: (decoded, total) => {
+        if (cancelled || bootRunRef.current !== run) return;
+        setBootArtDecoded(decoded);
+        setBootArtTotal(total);
+      },
+    }).then((arts) => {
+      window.clearTimeout(stallTimer);
+      if (cancelled || bootRunRef.current !== run) return;
+      if (!fieldArtReady(arts)) {
+        setWorldMounted(false);
+        setBootArtError(true);
+        return;
+      }
+      setBootArtError(false);
       // Keep GamePage unmounted for the existing logo minimum so its
       // mount effects do not run while the player still has to see the boot screen.
       const wait = Math.max(0, BOOT_MIN_MS - (Date.now() - bootOrigin()));
@@ -254,6 +293,7 @@ function AppShell() {
     return () => {
       cancelled = true;
       window.clearTimeout(mountTimer);
+      window.clearTimeout(stallTimer);
     };
     // state is read for this boot cycle only. Later game updates must not reload the field.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -262,13 +302,19 @@ function AppShell() {
   useLayoutEffect(() => {
     if (!worldMounted || onboarding) return;
     let cancelled = false;
-    const deadline = frameDeadlineRef.current || Date.now() + BOOT_FRAME_TIMEOUT_MS;
+    const deadline = Date.now() + BOOT_CAMERA_WAIT_MS;
+    const failArt = () => {
+      if (cancelled) return;
+      setFrameReady(false);
+      setWorldMounted(false);
+      setBootArtError(true);
+    };
     const start = () => {
       if (cancelled) return;
       const area = document.querySelector(".game-area");
       if (!(area instanceof HTMLElement)) {
         if (Date.now() >= deadline) {
-          setFrameReady(true);
+          failArt();
           return;
         }
         requestAnimationFrame(start);
@@ -284,7 +330,7 @@ function AppShell() {
           }
           area.dataset.fieldBootFrame = "partial";
           area.dataset.fieldBootFrameErrors = "1";
-          setFrameReady(true);
+          failArt();
           return;
         }
         const camera = await waitForFieldCamera(area, deadline);
@@ -295,6 +341,11 @@ function AppShell() {
           arts.filter((art) => art.status !== "decoded").length +
             (camera === "timeout" ? 1 : 0),
         );
+        if (label !== "ready") {
+          failArt();
+          return;
+        }
+        setBootArtError(false);
         setFrameReady(true);
       })();
     };
@@ -321,15 +372,20 @@ function AppShell() {
         raf = requestAnimationFrame(tick);
         return;
       }
+      if (bootArtError) {
+        fullSince.current = 0;
+        setBootProgressValue(bootArtProgress(bootArtDecoded, bootArtTotal));
+        raf = requestAnimationFrame(tick);
+        return;
+      }
       if (ready && elapsed >= BOOT_MIN_MS) {
-        setBootProgressValue((prev) => {
-          const next = Math.min(1, Math.max(prev, bootCreep(elapsed)) + 0.018);
-          if (next >= 1) {
-            if (!fullSince.current) fullSince.current = Date.now();
-            if (Date.now() - fullSince.current >= 120) setBootFading(true);
-          }
-          return next;
-        });
+        setBootProgressValue(1);
+        if (!fullSince.current) fullSince.current = Date.now();
+        if (Date.now() - fullSince.current >= 120) setBootFading(true);
+      } else if (bootArtTotal > 0) {
+        fullSince.current = 0;
+        const ratio = bootArtProgress(bootArtDecoded, bootArtTotal);
+        setBootProgressValue(ratio > 0 ? ratio : Math.min(0.04, bootCreep(elapsed)));
       } else {
         fullSince.current = 0;
         setBootProgressValue(bootCreep(elapsed));
@@ -338,7 +394,7 @@ function AppShell() {
     };
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
-  }, [bootFading, bootHold, loading, onboarding, state, frameReady]);
+  }, [bootArtDecoded, bootArtError, bootArtTotal, bootFading, bootHold, loading, onboarding, state, frameReady]);
 
   useEffect(() => {
     if (!bootFading) return;
@@ -362,6 +418,16 @@ function AppShell() {
   }
 
   function handleStateChange(next: UserState) { setState(next); }
+
+  function retryBootArt() {
+    fullSince.current = 0;
+    setBootArtError(false);
+    setFrameReady(false);
+    setWorldMounted(false);
+    setBootArtDecoded(0);
+    setBootProgressValue(0);
+    setBootToken((token) => token + 1);
+  }
 
   const shell = onboarding ? (
     <div className="bank-app">
@@ -390,8 +456,14 @@ function AppShell() {
 
   const mountWorld = state !== null && !onboarding && worldMounted;
 
-  if (loading || (bootHold && !bootFading && !mountWorld)) {
-    return <BootScreen progress={bootProgressValue} />;
+  if (bootArtError || loading || (bootHold && !bootFading && !mountWorld)) {
+    return (
+      <BootScreen
+        progress={bootProgressValue}
+        failed={bootArtError}
+        onRetry={retryBootArt}
+      />
+    );
   }
 
   return (

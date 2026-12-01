@@ -20,7 +20,7 @@ describe("achievements live on a field button, not in the level modal", () => {
     expect(pageSrc).toContain("<AchievementsModal");
     expect(pageSrc).toContain("setShowAchievements");
     expect(pageSrc).toContain('data-field-achievements-btn="true"');
-    expect(pageSrc).toContain("hud-medal.png");
+    expect(pageSrc).toContain("hud-medal.webp");
     expect(pageSrc).not.toContain("xp-level-achievements");
     expect(pageSrc).not.toContain("xp-level-achievements-title");
     expect(achSrc).toContain("export function AchievementsPanel");

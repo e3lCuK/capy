@@ -1,13 +1,13 @@
 import { useState, useEffect, useRef } from "react";
 import { minigameSkillPercent, fertilizerMaxMatchesForDuration } from "@/lib/minigameSkill";
-import headerGearArtUrl from "@/assets/activity-gear-banner.png";
-import hourglassArtUrl from "@/assets/warehouse-energy-hourglass.png";
-import gearMoveHintArrowUrl from "@/assets/hint-arrow.png";
-import matchGearRedUrl from "@/assets/match-gear-red.png";
-import matchGearOrangeUrl from "@/assets/match-gear-orange.png";
-import matchGearBrownUrl from "@/assets/match-gear-brown.png";
-import matchGearGreenUrl from "@/assets/match-gear-green.png";
-import matchGearPurpleUrl from "@/assets/match-gear-purple.png";
+import headerGearArtUrl from "@/assets/activity-gear-banner.webp";
+import hourglassArtUrl from "@/assets/warehouse-energy-hourglass.webp";
+import gearMoveHintArrowUrl from "@/assets/hint-arrow.webp";
+import matchGearRedUrl from "@/assets/match-gear-red.webp";
+import matchGearOrangeUrl from "@/assets/match-gear-orange.webp";
+import matchGearBrownUrl from "@/assets/match-gear-brown.webp";
+import matchGearGreenUrl from "@/assets/match-gear-green.webp";
+import matchGearPurpleUrl from "@/assets/match-gear-purple.webp";
 
 /**
  * Match-3 gear activity. The old granule card is gone.

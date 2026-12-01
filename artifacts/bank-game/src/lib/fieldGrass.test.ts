@@ -69,7 +69,7 @@ describe("field grass", () => {
       }
     }
 
-    expect(existsSync(join(here, "../assets/field-grass.png"))).toBe(true);
+    expect(existsSync(join(here, "../assets/field-grass.webp"))).toBe(true);
     expect(FIELD_GRASS_ASSET.displayWidth).toBe(22);
     expect(fieldGrassArtScale(1)).toBeCloseTo(22 / 1024);
     const style = fieldGrassArtStyle(1, false);
@@ -93,6 +93,6 @@ describe("field grass", () => {
     expect(html).toContain('data-field-grass-layer="true"');
     expect(html).toContain('data-nature-layer-width="1920"');
     expect(html.match(/data-field-grass="true"/g)).toHaveLength(FIELD_GRASS_COUNT);
-    expect(html).toContain("field-grass.png");
+    expect(html).toContain("field-grass.webp");
   });
 });

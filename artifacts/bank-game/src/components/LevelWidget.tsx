@@ -1,8 +1,8 @@
 import { useState, useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
 import { motion } from "framer-motion";
-import levelBadgeHexUrl from "@/assets/level-badge-hex.png";
-import levelXpTrackUrl from "@/assets/level-xp-track.png";
-import levelXpFillUrl from "@/assets/level-xp-fill.png";
+import levelBadgeHexUrl from "@/assets/level-badge-hex.webp";
+import levelXpTrackUrl from "@/assets/level-xp-track.webp";
+import levelXpFillUrl from "@/assets/level-xp-fill.webp";
 import { getLevelProgress } from "@/lib/levels";
 
 interface Props {

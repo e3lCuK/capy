@@ -8,7 +8,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import creditSecondsArtUrl from "@/assets/credit-seconds-icon.png";
+import creditSecondsArtUrl from "@/assets/credit-seconds-icon.webp";
 import {
   EMPTY_SECONDS_CREDIT_BURST,
   SECONDS_CREDIT_HOLD_MS,

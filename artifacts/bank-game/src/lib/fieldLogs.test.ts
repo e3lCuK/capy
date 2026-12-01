@@ -161,7 +161,7 @@ describe("field log piles", () => {
     expect(FIELD_LOG_LANTERN_MIN_DISTANCE).toBe(3);
     expect(FIELD_LOG_SCALE).toBe(1);
     expect(FIELD_LOG_SORT_Z_BASE).toBe(80);
-    expect(existsSync(join(here, "../assets/field-logs.png"))).toBe(true);
+    expect(existsSync(join(here, "../assets/field-logs.webp"))).toBe(true);
     expect(FIELD_LOG_ASSET.nativeWidth).toBe(1024);
     expect(FIELD_LOG_ASSET.nativeHeight).toBe(682);
     expect(FIELD_LOG_DISPLAY_WIDTH).toBe(40);
@@ -188,7 +188,7 @@ describe("field log piles", () => {
 
     const html = renderToStaticMarkup(createElement(FieldLogs));
     expect(html).toContain('data-field-log-layer="true"');
-    expect(html).toContain("field-logs.png");
+    expect(html).toContain("field-logs.webp");
     expect(html.match(/data-field-log="true"/g)?.length).toBe(
       generateFieldLogSeats().length,
     );

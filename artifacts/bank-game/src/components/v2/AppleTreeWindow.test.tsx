@@ -30,7 +30,7 @@ describe("AppleTreeWindow", () => {
     expect(html).toContain('data-apple-tree-window="true"');
     expect(html).toContain("warehouse-window");
     expect(html).toContain("Яблоня II");
-    expect(html).toContain("apple-tree-stage1-bare.png");
+    expect(html).toContain("apple-tree-stage1-bare.webp");
     expect(html).toContain("Вложено");
     expect(html).toContain("100 029 ₽");
     expect(html).toContain("Накопление энергии");
@@ -40,14 +40,14 @@ describe("AppleTreeWindow", () => {
     expect(html).toContain("5 / 25 с");
     expect(html).toContain("Прогресс до следующего яблока");
     expect(html).toContain("16 / 100");
-    expect(html).toContain("warehouse-apple.png");
-    expect(html).toContain("apple-activate-icon.png");
+    expect(html).toContain("warehouse-apple.webp");
+    expect(html).toContain("apple-activate-icon.webp");
     expect(html).toContain("Ухаживать");
     expect(html).not.toContain("Энергия");
     expect(html).not.toContain("Ресурсы");
     expect(html).not.toContain("Склад");
     expect(html).not.toContain("шестер");
-    expect(html).not.toContain("warehouse-activate-gear.png");
+    expect(html).not.toContain("warehouse-activate-gear.webp");
   });
 
   it("keeps an empty cell in place and pulses only cells that hold energy", () => {
@@ -96,7 +96,7 @@ describe("AppleTreeWindow", () => {
     expect(html).toContain('data-apple-tutorial-rocket="true"');
     expect(html).toContain('data-apple-tutorial-rocket-state="ready"');
     expect(html).toContain("warehouse-tutorial-rocket--pulse");
-    expect(html).toContain("tutorial-rocket.png");
+    expect(html).toContain("tutorial-rocket.webp");
     const hidden = render({ rootSeconds: 0 });
     expect(hidden).not.toContain("data-apple-tutorial-rocket");
   });

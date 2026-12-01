@@ -1,6 +1,6 @@
 /** Faceted cobweb for Metelka cleaning. Special income webs use the red twin. */
-import webArtUrl from "@/assets/excess-web.png";
-import webSpecialArtUrl from "@/assets/excess-web-special.png";
+import webArtUrl from "@/assets/excess-web.webp";
+import webSpecialArtUrl from "@/assets/excess-web-special.webp";
 
 export default function ExcessWebIcon({
   size = 42,

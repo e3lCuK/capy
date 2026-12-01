@@ -23,12 +23,12 @@ describe("WORLD ground raster — one 1920×1080 image", () => {
     expect(WORLD_HEIGHT).toBe(1080);
     expect(bgSrc).toContain("WORLD_WIDTH");
     expect(bgSrc).toContain("WORLD_HEIGHT");
-    expect(bgSrc).toContain("world-ground.png");
+    expect(bgSrc).toContain("world-ground.webp");
     expect(bgSrc).toContain('className="world-ground"');
     expect(bgSrc).toContain('className="world-ground-art"');
     expect(bgSrc).toContain("width={WORLD_WIDTH}");
     expect(bgSrc).toContain("height={WORLD_HEIGHT}");
-    expect(existsSync(join(here, "../assets/world-ground.png"))).toBe(true);
+    expect(existsSync(join(here, "../assets/world-ground.webp"))).toBe(true);
     expect(pageSrc).toContain("<GameAreaBg");
     expect(pageSrc.indexOf("<GameAreaBg")).toBeLessThan(
       pageSrc.indexOf("<IsoGridOverlay"),
@@ -94,7 +94,7 @@ describe("WORLD ground raster — one 1920×1080 image", () => {
     expect(cssSrc).toContain("max-width: none !important");
     const html = renderToStaticMarkup(createElement(GameAreaBg));
     expect(html).toContain('data-world-ground="true"');
-    expect(html).toContain("world-ground.png");
+    expect(html).toContain("world-ground.webp");
     expect(html).toContain(`width="${WORLD_WIDTH}"`);
     expect(html).toContain(`height="${WORLD_HEIGHT}"`);
   });

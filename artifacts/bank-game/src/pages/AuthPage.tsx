@@ -1,7 +1,7 @@
 import { useState, useEffect, useLayoutEffect, useRef } from "react";
 import { useAuth } from "@/lib/auth";
 import { api } from "@/lib/api";
-import vaultFieldArtUrl from "@/assets/vault-field.png";
+import vaultFieldArtUrl from "@/assets/vault-field.webp";
 
 type Mode = "login" | "register" | "forgot" | "reset";
 

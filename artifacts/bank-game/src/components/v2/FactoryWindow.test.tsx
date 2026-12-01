@@ -36,7 +36,7 @@ describe("FactoryWindow", () => {
     expect(html).toContain('data-factory-object-window="true"');
     expect(html).toContain("warehouse-window");
     expect(html).toContain("Завод II");
-    expect(html).toContain("factory-field.png");
+    expect(html).toContain("factory-field.webp");
     expect(html).toContain("Вложено");
     expect(html).toContain("100 029 ₽");
     expect(html).toContain("Накопление энергии");
@@ -49,7 +49,7 @@ describe("FactoryWindow", () => {
       html.indexOf("Прогресс до следующего сока"),
     );
     expect(html).toContain("16 / 100");
-    expect(html).toContain("factory-juice-icon.png");
+    expect(html).toContain("factory-juice-icon.webp");
     expect(html).toContain("+1");
     expect(html).toContain("reward-credit-plain--juice");
     expect(html).toContain("reward-credit-juice-icon");
@@ -60,7 +60,7 @@ describe("FactoryWindow", () => {
     expect(html).not.toContain("На складе");
     expect(html).toContain("Заполнить");
     expect(html).not.toContain("Заполнить все");
-    expect(html).toContain("factory-charge-apple.png");
+    expect(html).toContain("factory-charge-apple.webp");
     expect(html).toContain('data-factory-charge-cell="2"');
     expect(html).toContain('data-factory-charge-state="full"');
     expect(html).toContain('data-factory-charge-state="partial"');
@@ -73,10 +73,10 @@ describe("FactoryWindow", () => {
       /\.factory-charge-cells\s*\{[^}]*grid-template-columns:\s*repeat\(3,\s*minmax\(0,\s*1fr\)\)/,
     );
     expect(cssSrc).toMatch(
-      /\.factory-fill-all::before\s*\{[^}]*farm-capital-confirm\.png/,
+      /\.factory-fill-all::before\s*\{[^}]*farm-capital-confirm\.webp/,
     );
-    expect(html).toContain("warehouse-apple.png");
-    expect(html).toContain("factory-activate-juice.png");
+    expect(html).toContain("warehouse-apple.webp");
+    expect(html).toContain("factory-activate-juice.webp");
     expect(html).toContain("Произвести");
     expect(html).not.toContain('data-tutorial-factory-charge="true"');
     expect(cssSrc).toContain("transition: height 420ms ease");

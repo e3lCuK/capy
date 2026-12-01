@@ -1,7 +1,7 @@
-import baseUrl from "@/assets/build-lot-base.png";
-import fillUrl from "@/assets/build-lot-fill.png";
-import hammerUrl from "@/assets/build-lot-hammer.png";
-import stubLotUrl from "@/assets/stub-lot-field.png";
+import baseUrl from "@/assets/build-lot-base.webp";
+import fillUrl from "@/assets/build-lot-fill.webp";
+import hammerUrl from "@/assets/build-lot-hammer.webp";
+import stubLotUrl from "@/assets/stub-lot-field.webp";
 import { stubLotFieldArtImageStyle } from "@/lib/stubLotFieldArt";
 import {
   BUILD_BAR_CANVAS,

@@ -37,9 +37,9 @@ describe("farm stages help (tree + warehouse + factory)", () => {
     expect(modalSrc).toContain('label: "Завод"');
     expect(modalSrc).toContain("describeCurrentWarehouseStage");
     expect(modalSrc).toContain("describeCurrentFactoryStage");
-    expect(modalSrc).toContain("apple-tree-stage1-bare.png");
-    expect(modalSrc).toContain("warehouse-field.png");
-    expect(modalSrc).toContain("factory-field.png");
+    expect(modalSrc).toContain("apple-tree-stage1-bare.webp");
+    expect(modalSrc).toContain("warehouse-field.webp");
+    expect(modalSrc).toContain("factory-field.webp");
     expect(modalSrc).toContain("field-guide-stage-icon");
     expect(modalSrc).toContain("STAGE_ICON_PX");
     expect(modalSrc).toContain("data-warehouse-stage-now");
@@ -105,7 +105,7 @@ describe("farm stages help (tree + warehouse + factory)", () => {
     expect(html).not.toContain("×2");
     expect(html).toContain('data-warehouse-stage-now="true"');
     expect(html).toContain('data-warehouse-stage="3"');
-    expect(html).toContain("warehouse-field.png");
+    expect(html).toContain("warehouse-field.webp");
     expect(html).toContain("width:28px");
     expect(html).toContain("width:40px");
   });
@@ -127,8 +127,8 @@ describe("farm stages help (tree + warehouse + factory)", () => {
     expect(html).toContain("от 300");
     expect(html).not.toContain("×1.5");
     expect(html).not.toContain("×2");
-    expect(html).toContain("factory-field.png");
-    expect(html).toContain("apple-tree-stage1-bare.png");
+    expect(html).toContain("factory-field.webp");
+    expect(html).toContain("apple-tree-stage1-bare.webp");
     expect(html).toContain('data-factory-stage-now="true"');
     expect(html).toContain('data-factory-stage="3"');
     expect(html).toContain('data-factory-stage="1"');

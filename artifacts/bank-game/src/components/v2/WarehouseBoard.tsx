@@ -3,10 +3,10 @@
  * Spending a gear to raise capacity lives on the capacity plus.
  */
 
-import appleArtUrl from "@/assets/warehouse-apple.png";
-import juiceArtUrl from "@/assets/warehouse-juice.png";
-import gearArtUrl from "@/assets/warehouse-gear.png";
-import questionArtUrl from "@/assets/warehouse-question.png";
+import appleArtUrl from "@/assets/warehouse-apple.webp";
+import juiceArtUrl from "@/assets/warehouse-juice.webp";
+import gearArtUrl from "@/assets/warehouse-gear.webp";
+import questionArtUrl from "@/assets/warehouse-question.webp";
 import type { WarehousePublicState } from "@/lib/warehouse";
 
 type Props = {

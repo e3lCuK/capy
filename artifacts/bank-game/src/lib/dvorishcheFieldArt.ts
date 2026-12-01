@@ -17,7 +17,7 @@ import {
 /** Same 52×44 wrap as the current field yard SVG. */
 export const DVORISHCHE_DISPLAY_SIZE = [52, 44] as const;
 
-/** True → field draws dvorishche-field.png. */
+/** True → field draws dvorishche-field.webp. */
 export const DVORISHCHE_FIELD_RASTER_READY = true;
 
 export type DvorishcheFieldAssetLayout = FieldRasterAssetLayout;

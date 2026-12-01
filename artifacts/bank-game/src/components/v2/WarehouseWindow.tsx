@@ -5,24 +5,24 @@
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import warehouseArtUrl from "@/assets/warehouse-field.png";
-import coinArtUrl from "@/assets/farm-capital-coins.png";
-import lightningGoldUrl from "@/assets/warehouse-lightning.png";
-import lightningRedUrl from "@/assets/energy-lightning-red.png";
-import crateArtUrl from "@/assets/warehouse-crate.png";
-import hourglassGoldUrl from "@/assets/warehouse-hourglass-gold.png";
-import hourglassRedUrl from "@/assets/warehouse-hourglass-red.png";
-import tutorialRocketUrl from "@/assets/tutorial-rocket.png";
-import stopwatchArtUrl from "@/assets/warehouse-stopwatch.png";
-import activateGearArtUrl from "@/assets/warehouse-activate-gear.png";
-import progressGearArtUrl from "@/assets/warehouse-progress-gear.png";
+import warehouseArtUrl from "@/assets/warehouse-field.webp";
+import coinArtUrl from "@/assets/farm-capital-coins.webp";
+import lightningGoldUrl from "@/assets/warehouse-lightning.webp";
+import lightningRedUrl from "@/assets/energy-lightning-red.webp";
+import crateArtUrl from "@/assets/warehouse-crate.webp";
+import hourglassGoldUrl from "@/assets/warehouse-hourglass-gold.webp";
+import hourglassRedUrl from "@/assets/warehouse-hourglass-red.webp";
+import tutorialRocketUrl from "@/assets/tutorial-rocket.webp";
+import stopwatchArtUrl from "@/assets/warehouse-stopwatch.webp";
+import activateGearArtUrl from "@/assets/warehouse-activate-gear.webp";
+import progressGearArtUrl from "@/assets/warehouse-progress-gear.webp";
 import WarehouseBoard from "@/components/v2/WarehouseBoard";
 import SecondsCreditFlash, {
   useSecondsCreditBurst,
 } from "@/components/v2/SecondsCreditFlash";
 import WarehouseActivateHint from "@/components/v2/WarehouseActivateHint";
-import creditCapacityArtUrl from "@/assets/credit-capacity-icon.png";
-import plusArtUrl from "@/assets/farm-capital-plus.png";
+import creditCapacityArtUrl from "@/assets/credit-capacity-icon.webp";
+import plusArtUrl from "@/assets/farm-capital-plus.webp";
 import { REWARD_CREDIT_FLOAT } from "@/lib/warehouse";
 import {
   V3_SEGMENT_SECONDS,

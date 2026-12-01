@@ -41,7 +41,7 @@ describe("AppleBasket on play field", () => {
       "Отщищено: {metelkaCaught}",
     );
     expect(pageSrc).toContain("if (!metelkaResultOpen) return;\n    setSkyHudClosed(true);");
-    expect(pageSrc).toContain('from "@/assets/excess-web.png"');
+    expect(pageSrc).toContain('from "@/assets/excess-web.webp"');
     expect(cssSrc).not.toContain(".apple-basket-badge");
     expect(cssSrc).not.toMatch(
       /\.game-area--metelka-cleaning\s+\.apple-basket-host\s*\{[^}]*opacity:\s*0/s,
@@ -171,9 +171,9 @@ describe("AppleBasket on play field", () => {
     expect(cssSrc).toContain("#7d8ab7");
     expect(pageSrc).toContain("reward-credit-plain");
     expect(pageSrc).toContain("reward-credit-gear-icon");
-    expect(pageSrc).toContain("credit-gear-icon.png");
+    expect(pageSrc).toContain("credit-gear-icon.webp");
     expect(pageSrc).toContain("reward-credit-coin-icon");
-    expect(pageSrc).toContain("credit-coin-icon.png");
+    expect(pageSrc).toContain("credit-coin-icon.webp");
     const incomeFlash = pageSrc.slice(
       pageSrc.indexOf("const coinMark"),
       pageSrc.indexOf('data-field-warehouse-gear-gain="true"'),
@@ -233,9 +233,9 @@ describe("AppleBasket on play field", () => {
       resolve(root, "components/v2/TreeRewardToken.tsx"),
     );
     expect(tokenSrc).toContain('data-reward-kind="gear"');
-    expect(tokenSrc).toContain("activity-reward-gear.png");
-    expect(tokenSrc).toContain("activity-reward-coin.png");
-    expect(tokenSrc).toContain("activity-reward-apple.png");
+    expect(tokenSrc).toContain("activity-reward-gear.webp");
+    expect(tokenSrc).toContain("activity-reward-coin.webp");
+    expect(tokenSrc).toContain("activity-reward-apple.webp");
     expect(tokenSrc).toContain('data-reward-kind="apple"');
     expect(tokenSrc).toContain('kind === "coin" && tone !== "stone"');
     const gearBlock =

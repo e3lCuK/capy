@@ -179,7 +179,7 @@ describe("field stumps", () => {
     expect(FIELD_STUMP_LOG_MIN_DISTANCE).toBe(3);
     expect(FIELD_STUMP_SCALE).toBe(1);
     expect(FIELD_STUMP_SORT_Z_BASE).toBe(80);
-    expect(existsSync(join(here, "../assets/field-stump.png"))).toBe(true);
+    expect(existsSync(join(here, "../assets/field-stump.webp"))).toBe(true);
     expect(FIELD_STUMP_ASSET.nativeWidth).toBe(1024);
     expect(FIELD_STUMP_ASSET.nativeHeight).toBe(682);
     expect(FIELD_STUMP_DISPLAY_WIDTH).toBe(36);
@@ -205,7 +205,7 @@ describe("field stumps", () => {
 
     const html = renderToStaticMarkup(createElement(FieldStumps));
     expect(html).toContain('data-field-stump-layer="true"');
-    expect(html).toContain("field-stump.png");
+    expect(html).toContain("field-stump.webp");
     expect(html.match(/data-field-stump="true"/g)?.length).toBe(
       generateFieldStumpSeats().length,
     );

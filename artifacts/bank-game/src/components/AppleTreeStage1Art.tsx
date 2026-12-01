@@ -3,7 +3,7 @@
  * Same 52×62 box as TreeSVG so scale, oval, and capital caption stay put.
  */
 
-import bareUrl from "@/assets/apple-tree-stage1-bare.png";
+import bareUrl from "@/assets/apple-tree-stage1-bare.webp";
 
 export const APPLE_TREE_BOOT_URL = bareUrl;
 import { TREE_DISPLAY_SIZE } from "@/components/TreeSVG";

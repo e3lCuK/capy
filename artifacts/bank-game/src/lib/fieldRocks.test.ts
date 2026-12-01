@@ -242,11 +242,11 @@ describe("field rocks", () => {
     expect(FIELD_ROCK_LARGE_COUNT).toBe(12);
     expect(FIELD_ROCKS_SEED).toBe(20260929);
     expect(FIELD_ROCK_SCALE).toBe(1);
-    expect(existsSync(join(here, "../assets/field-rock-small.png"))).toBe(true);
-    expect(existsSync(join(here, "../assets/field-rock-medium.png"))).toBe(
+    expect(existsSync(join(here, "../assets/field-rock-small.webp"))).toBe(true);
+    expect(existsSync(join(here, "../assets/field-rock-medium.webp"))).toBe(
       true,
     );
-    expect(existsSync(join(here, "../assets/field-rock-large.png"))).toBe(true);
+    expect(existsSync(join(here, "../assets/field-rock-large.webp"))).toBe(true);
     expect(FIELD_ROCK_ASSETS.small.displayWidth).toBe(30);
     expect(FIELD_ROCK_ASSETS.medium.displayWidth).toBe(42);
     expect(FIELD_ROCK_ASSETS.large.displayWidth).toBe(54);

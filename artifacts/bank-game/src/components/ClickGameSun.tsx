@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { minigameSkillPercent, targetSunsForDuration } from "@/lib/minigameSkill";
-import sunCatchArtUrl from "@/assets/activity-sun-icon.png";
-import sunHourglassArtUrl from "@/assets/activity-sun-hourglass.png";
+import sunCatchArtUrl from "@/assets/activity-sun-icon.webp";
+import sunHourglassArtUrl from "@/assets/activity-sun-hourglass.webp";
 
 interface Props {
   onComplete: (skillScore: number, count: number) => void;

@@ -6,9 +6,9 @@
 import { useState } from "react";
 import { motion } from "framer-motion";
 import { X } from "lucide-react";
-import treeArtUrl from "@/assets/apple-tree-stage1-bare.png";
-import warehouseArtUrl from "@/assets/warehouse-field.png";
-import factoryArtUrl from "@/assets/factory-field.png";
+import treeArtUrl from "@/assets/apple-tree-stage1-bare.webp";
+import warehouseArtUrl from "@/assets/warehouse-field.webp";
+import factoryArtUrl from "@/assets/factory-field.webp";
 import { TREE_STAGE_NAMES } from "@/lib/engine";
 import {
   describeCurrentTreeGrowth,

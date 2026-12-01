@@ -4,7 +4,7 @@
 
 import { useState } from "react";
 import { motion } from "framer-motion";
-import bookUrl from "@/assets/field-guide-book.png";
+import bookUrl from "@/assets/field-guide-book.webp";
 import FarmStagesHelpModal, {
   type FarmStagesHelpTab,
 } from "@/components/v2/FarmStagesHelpModal";

@@ -3,7 +3,7 @@
  * Does not move farm objects, stubs, or path cells.
  */
 
-import lanternUrl from "@/assets/field-lantern.png";
+import lanternUrl from "@/assets/field-lantern.webp";
 
 export const FIELD_LANTERN_BOOT_URL = lanternUrl;
 import IsoAnchorMarker from "@/components/IsoAnchorMarker";

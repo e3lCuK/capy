@@ -92,12 +92,13 @@ describe("player levels 1–10", () => {
     const page = readFileSync(resolve(root, "pages/GamePage.tsx"), "utf8");
     const animation = readFileSync(resolve(root, "components/LevelUpAnimation.tsx"), "utf8");
     for (let level = 1; level <= 10; level += 1) {
-      const file = resolve(root, "assets", `level-island-${level}.png`);
+      const file = resolve(root, "assets", `level-island-${level}.webp`);
       expect(existsSync(file), file).toBe(true);
-      const header = readFileSync(file).subarray(0, 8);
-      expect(Array.from(header)).toEqual([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
-      expect(page).toContain(`level-island-${level}.png`);
-      expect(animation).toContain(`level-island-${level}.png`);
+      const header = readFileSync(file).subarray(0, 12);
+      expect(Array.from(header.subarray(0, 4))).toEqual([0x52, 0x49, 0x46, 0x46]);
+      expect(Array.from(header.subarray(8, 12))).toEqual([0x57, 0x45, 0x42, 0x50]);
+      expect(page).toContain(`level-island-${level}.webp`);
+      expect(animation).toContain(`level-island-${level}.webp`);
       expect(page).toContain(`${level}: levelIsland${level}Url`);
       expect(animation).toContain(`${level}: levelIsland${level}Url`);
     }

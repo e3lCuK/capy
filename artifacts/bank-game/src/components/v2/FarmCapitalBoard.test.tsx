@@ -25,11 +25,11 @@ describe("FarmCapitalBoard", () => {
     expect(html).toContain("Перевести");
     expect(html).toContain("Яблоня");
     expect(html).toContain('data-farm-capital-object="safe"');
-    expect(html).toContain("vault-field.png");
-    expect(html).toContain("apple-tree-stage1-bare.png");
-    expect(html).toContain("warehouse-field.png");
-    expect(html).toContain("factory-field.png");
-    expect(html).toContain("farm-capital-coins.png");
+    expect(html).toContain("vault-field.webp");
+    expect(html).toContain("apple-tree-stage1-bare.webp");
+    expect(html).toContain("warehouse-field.webp");
+    expect(html).toContain("factory-field.webp");
+    expect(html).toContain("farm-capital-coins.webp");
     expect(html).toMatch(/data-farm-capital-object="safe"(?![^>]*disabled)/);
     expect(html).toContain('data-farm-capital-object="tree"');
     expect(html).toContain('data-farm-capital-object="storage"');
@@ -66,16 +66,16 @@ describe("FarmCapitalBoard", () => {
       }),
     );
     expect(html).toContain('data-farm-capital-object="safe"');
-    expect(html).toContain("vault-field.png");
+    expect(html).toContain("vault-field.webp");
     expect(html).toContain("Сейф");
-    expect(html).toContain("farm-capital-coins.png");
+    expect(html).toContain("farm-capital-coins.webp");
     expect(html).toMatch(/data-farm-capital-object="safe"[\s\S]*?100.000 ₽/);
     for (const id of ["tree", "storage", "juice"]) {
       expect(html).toContain(`data-farm-capital-object="${id}"`);
       expect(html).toContain(`data-farm-capital-unbuilt="true"`);
     }
     expect(html.match(/data-farm-capital-plus="true"/g)).toHaveLength(3);
-    expect(html).toContain("farm-capital-plus.png");
+    expect(html).toContain("farm-capital-plus.webp");
     expect(html).toMatch(/data-farm-capital-object="safe"(?![^>]*disabled)/);
     for (const id of ["tree", "storage", "juice"]) {
       expect(html).toMatch(
@@ -84,9 +84,9 @@ describe("FarmCapitalBoard", () => {
     }
     expect(html).toMatch(/type="range"[^>]*min="100000"/);
     expect(html).not.toContain("Яблоня");
-    expect(html).not.toContain("apple-tree-stage1-bare.png");
-    expect(html).not.toContain("warehouse-field.png");
-    expect(html).not.toContain("factory-field.png");
+    expect(html).not.toContain("apple-tree-stage1-bare.webp");
+    expect(html).not.toContain("warehouse-field.webp");
+    expect(html).not.toContain("factory-field.webp");
   });
 
   it("keeps a built warehouse card while the other tutorial slots stay pluses", () => {
@@ -105,7 +105,7 @@ describe("FarmCapitalBoard", () => {
         onAssign: () => {},
       }),
     );
-    expect(html).toContain("warehouse-field.png");
+    expect(html).toContain("warehouse-field.webp");
     expect(html).toContain("Склад");
     expect(html).toMatch(/type="range"[^>]*min="0"/);
     expect(html).toMatch(
@@ -143,7 +143,7 @@ describe("FarmCapitalBoard", () => {
     );
     expect(html).not.toContain("Перетащите капитал");
     expect(html).not.toContain("data-farm-capital-drag-hint");
-    expect(html).toContain("apple-tree-stage1-bare.png");
+    expect(html).toContain("apple-tree-stage1-bare.webp");
     expect(html).not.toContain("data-farm-capital-slider-hint");
   });
 
@@ -170,7 +170,7 @@ describe("FarmCapitalBoard", () => {
       /farm-capital-cell--active[^>]*data-farm-capital-object="tree"/,
     );
     expect(html).toContain('data-farm-capital-slider-hint="right"');
-    expect(html).toContain("hint-arrow.png");
+    expect(html).toContain("hint-arrow.webp");
     expect(html).not.toContain("Перетащите капитал");
     expect(html).not.toContain("data-farm-capital-drag-hint");
   });
@@ -224,6 +224,6 @@ describe("FarmCapitalBoard", () => {
     expect(html).not.toContain("Перетащите капитал");
     expect(html).not.toContain("data-farm-capital-drag-hint");
     expect(html).toContain('data-farm-capital-slider-hint="right"');
-    expect(html).toContain("factory-field.png");
+    expect(html).toContain("factory-field.webp");
   });
 });

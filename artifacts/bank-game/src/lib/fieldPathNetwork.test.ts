@@ -151,7 +151,7 @@ describe("field path network", () => {
   });
 
   it("plants a 1-cell slab whose top stays under the farm pads", () => {
-    expect(existsSync(join(here, "../assets/path-tile.png"))).toBe(true);
+    expect(existsSync(join(here, "../assets/path-tile.webp"))).toBe(true);
     expect(PATH_TILE_FACE_WIDTH).toBe(ISO_TILE_WIDTH);
     expect(PATH_TILE_FACE_HEIGHT).toBe(ISO_TILE_HEIGHT);
     expect(PATH_TILE_ASSET.nativeWidth).toBe(1024);
@@ -187,7 +187,7 @@ describe("field path network", () => {
     expect(html).toContain('data-field-path-layer="true"');
     expect(html).toContain(`data-path-tile-height="${PATH_TILE_HEIGHT}"`);
     expect(html).toContain('data-field-path-clip="slab"');
-    expect(html).toContain("path-tile.png");
+    expect(html).toContain("path-tile.webp");
     expect(html).toContain('data-field-path-side="se"');
     expect(html).toContain('data-field-path-side="sw"');
     const painted = html.match(/data-field-path-cell="true"/g)?.length ?? 0;

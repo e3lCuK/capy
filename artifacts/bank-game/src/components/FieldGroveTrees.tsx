@@ -4,9 +4,9 @@
  * lanterns, logs, or stumps.
  */
 
-import smallUrl from "@/assets/field-grove-small.png";
-import mediumUrl from "@/assets/field-grove-medium.png";
-import largeUrl from "@/assets/field-grove-large.png";
+import smallUrl from "@/assets/field-grove-small.webp";
+import mediumUrl from "@/assets/field-grove-medium.webp";
+import largeUrl from "@/assets/field-grove-large.webp";
 import IsoAnchorMarker from "@/components/IsoAnchorMarker";
 import {
   fieldGroveArtStyle,

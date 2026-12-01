@@ -5,7 +5,7 @@
  */
 
 import type { CSSProperties, ReactNode } from "react";
-import warehouseFieldUrl from "@/assets/warehouse-field.png";
+import warehouseFieldUrl from "@/assets/warehouse-field.webp";
 
 export const WAREHOUSE_FIELD_BOOT_URL = warehouseFieldUrl;
 import FieldObjectCapital from "@/components/v2/FieldObjectCapital";

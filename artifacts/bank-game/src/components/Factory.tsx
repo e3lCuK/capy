@@ -5,7 +5,7 @@
  */
 
 import type { CSSProperties, ReactNode } from "react";
-import factoryFieldUrl from "@/assets/factory-field.png";
+import factoryFieldUrl from "@/assets/factory-field.webp";
 
 export const FACTORY_FIELD_BOOT_URL = factoryFieldUrl;
 import FieldObjectCapital from "@/components/v2/FieldObjectCapital";

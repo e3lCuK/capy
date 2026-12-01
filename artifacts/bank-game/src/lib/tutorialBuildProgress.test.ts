@@ -112,9 +112,9 @@ describe("tutorial build progress", () => {
       createElement(FieldBuildProgress, { id: "vault", progress: 0.5 }),
     );
     expect(html).toContain('data-field-build-progress="vault"');
-    expect(html).toContain('src="/src/assets/build-lot-base.png"');
-    expect(html).toContain('src="/src/assets/build-lot-fill.png"');
-    expect(html).toContain('src="/src/assets/build-lot-hammer.png"');
+    expect(html).toContain('src="/src/assets/build-lot-base.webp"');
+    expect(html).toContain('src="/src/assets/build-lot-fill.webp"');
+    expect(html).toContain('src="/src/assets/build-lot-hammer.webp"');
     expect(html).toContain('data-build-progress-fill="true"');
     expect(html).not.toContain("build-progress-track.png");
     expect(html).not.toContain("build-progress-fill.png");
@@ -124,7 +124,7 @@ describe("tutorial build progress", () => {
       createElement(FieldBuildProgress, { id: "tree", progress: 0 }),
     );
     expect(zero).toMatch(/width:\s*0%/);
-    expect(zero).not.toContain('src="/src/assets/build-lot-fill.png"');
+    expect(zero).not.toContain('src="/src/assets/build-lot-fill.webp"');
   });
 
   it("plants the construction pad with the locked stub's angle and seat", () => {
@@ -152,7 +152,7 @@ describe("tutorial build progress", () => {
       expect(html).toContain(`var(--field-iso-${id}-bottom)`);
       expect(html).toContain(`width:${art.width}`);
       expect(html).toContain(`height:${art.height}`);
-      expect(html).toContain('src="/src/assets/build-lot-base.png"');
+      expect(html).toContain('src="/src/assets/build-lot-base.webp"');
       expect(html).not.toContain("build-progress-track.png");
     }
   });

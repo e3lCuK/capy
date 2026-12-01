@@ -58,7 +58,7 @@ describe("tutorial capital vault / plant sprout", () => {
       createElement(FieldBuildStubs, { ids: ["vault"] }),
     );
     expect(stubs).toContain('data-field-build-stub="vault"');
-    expect(stubs).toContain("stub-lot-field.png");
+    expect(stubs).toContain("stub-lot-field.webp");
     expect(stubs).toContain("--field-world-vault-x");
     expect(stubs).not.toContain("scaleY(");
   });
@@ -119,7 +119,7 @@ describe("tutorial capital vault / plant sprout", () => {
     const vaultSrc = readSource(
       join(here, "../components/VaultWidget.tsx"),
     );
-    expect(vaultSrc).toContain("vault-field.png");
+    expect(vaultSrc).toContain("vault-field.webp");
     expect(vaultSrc).toContain('className="vault-field-art"');
     expect(vaultSrc).toContain("vaultFieldArtImageStyle");
     expect(vaultSrc).not.toContain("VaultSafeSvg");

@@ -41,11 +41,11 @@ describe("field yard raster slot", () => {
 
   it("uses the field PNG and keeps the yard SVG drawing in source", () => {
     expect(DVORISHCHE_FIELD_RASTER_READY).toBe(true);
-    expect(yardSrc).toContain("dvorishche-field.png");
+    expect(yardSrc).toContain("dvorishche-field.webp");
     expect(yardSrc).toContain('className="dvorishche-field-art"');
     expect(yardSrc).toContain('viewBox="0 0 56 48"');
     expect(
-      existsSync(join(here, "../assets/dvorishche-field.png")),
+      existsSync(join(here, "../assets/dvorishche-field.webp")),
     ).toBe(true);
   });
 });

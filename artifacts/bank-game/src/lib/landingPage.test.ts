@@ -17,10 +17,10 @@ describe("landing page matches the demo-account screen", () => {
     expect(page).toContain("Начать играть");
     expect(page).toContain("Капица");
     expect(page).not.toContain("Росток");
-    expect(page).toContain("landing-farm-mark.png");
+    expect(page).toContain("landing-farm-mark.webp");
     expect(css).toMatch(/\.landing-page \.landing-mark\s*\{[^}]*width:\s*min\(181px,\s*100%/s);
     expect(css).toMatch(/\.landing-page \.landing-mark\s*\{[^}]*object-fit:\s*contain/s);
-    expect(page).not.toContain("vault-field.png");
+    expect(page).not.toContain("vault-field.webp");
     expect(page).toContain("Растите капитал играючи");
     expect(page).toContain("Игра, в которой накопления превращаются в развитие фермы");
     expect(page).not.toContain("Капица — игра");
@@ -36,7 +36,7 @@ describe("landing page matches the demo-account screen", () => {
       css.indexOf(".kapitsa-field-bg {"),
       css.indexOf(".kapitsa-field-bg {") + 400,
     );
-    expect(field).toContain('url("./assets/world-ground.png")');
+    expect(field).toContain('url("./assets/world-ground.webp")');
     expect(field).toContain("background-size: cover");
     expect(field).toContain("background-position: center");
     expect(css).toContain(".bank-app:has(.onboarding-page)");
@@ -52,15 +52,15 @@ describe("landing page matches the demo-account screen", () => {
 
   it("does not rewrite the demo-account, login, or routing screens", () => {
     expect(onboarding).toContain("kapitsa-card");
-    expect(onboarding).toContain("vault-field.png");
+    expect(onboarding).toContain("vault-field.webp");
     expect(onboarding).toContain("width={88}");
     expect(onboarding).toContain("height={88}");
-    expect(app).toContain("landing-farm-mark.png");
-    expect(app).toContain("boot-progress-track.png");
-    expect(app).toContain("boot-progress-fill.png");
+    expect(app).toContain("landing-farm-mark.webp");
+    expect(app).toContain("boot-progress-track.webp");
+    expect(app).toContain("boot-progress-fill.webp");
     expect(app).not.toContain("Загрузка...");
     expect(app).toContain("Ошибка загрузки");
-    expect(app).not.toContain("vault-field.png");
+    expect(app).not.toContain("vault-field.webp");
     expect(onboarding).toContain("Открыть демо-счёт");
     expect(onboarding).toContain("Открыть счёт");
     expect(auth).toContain("Войти");

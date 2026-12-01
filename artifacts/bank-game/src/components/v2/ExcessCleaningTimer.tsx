@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
 import type { EconomyV2ExcessSessionState } from "@/lib/api";
 import { computeExcessCleaningRemainingMs } from "@/lib/excessCleaningCountdown";
-import hourglassArtUrl from "@/assets/dvorishche-timer-hourglass.png";
-import webArtUrl from "@/assets/excess-web.png";
+import hourglassArtUrl from "@/assets/dvorishche-timer-hourglass.webp";
+import webArtUrl from "@/assets/excess-web.webp";
 
 type Props = {
   session?: EconomyV2ExcessSessionState | null;

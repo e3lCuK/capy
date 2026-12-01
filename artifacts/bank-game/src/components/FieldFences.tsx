@@ -4,7 +4,7 @@
  * lanterns, grove, rocks, logs, or stumps.
  */
 
-import alongUrl from "@/assets/field-fence.png";
+import alongUrl from "@/assets/field-fence.webp";
 import IsoAnchorMarker from "@/components/IsoAnchorMarker";
 import {
   fieldFenceArtStyle,

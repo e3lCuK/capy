@@ -21,8 +21,8 @@ describe("growth on play field", () => {
     expect(pageSrc).toContain('data-field-rating-btn="true"');
     expect(pageSrc).not.toContain('data-field-vault-btn="true"');
     expect(pageSrc).toContain("setShowXpHistory(true)");
-    expect(pageSrc).toContain("hud-trophy.png");
-    expect(pageSrc).toContain("rating-trophy.png");
+    expect(pageSrc).toContain("hud-trophy.webp");
+    expect(pageSrc).toContain("rating-trophy.webp");
     expect(pageSrc).toContain("lb-modal-brand-name\">Рейтинг</span>");
     expect(pageSrc).not.toContain("🏆 Рейтинг");
     const historyIdx = pageSrc.indexOf('data-field-history-btn="true"');
@@ -72,7 +72,7 @@ describe("growth on play field", () => {
     expect(pageSrc).toContain('data-tree-growth-mm-popup="true"');
     expect(pageSrc).toContain("growth-mm-accrual-label");
     expect(pageSrc).toContain("growth-timer-leaf");
-    expect(pageSrc).toContain("credit-growth-icon.png");
+    expect(pageSrc).toContain("credit-growth-icon.webp");
     expect(pageSrc).toMatch(/growth-timer-leaf[\s\S]{0,220}growth-mm-art/);
     expect(pageSrc).toContain('className="growth-timer-row growth-mm-accrual"');
     expect(pageSrc).not.toContain("tree-growth-badge-popup");

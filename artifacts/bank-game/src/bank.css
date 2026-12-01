@@ -290,7 +290,7 @@ body:has(.kapitsa-boot-overlay) {
   width: 8px;
   height: 8px;
   border-radius: 50%;
-  background: url("./assets/notif-pulse.png") center / contain no-repeat;
+  background: url("./assets/notif-pulse.webp") center / contain no-repeat;
   animation: notif-pulse 1.2s ease-in-out infinite;
 }
 
@@ -311,7 +311,7 @@ body:has(.kapitsa-boot-overlay) {
   right: calc(50% - 18px);
   width: 7px;
   height: 7px;
-  background: url("./assets/notif-pulse.png") center / contain no-repeat;
+  background: url("./assets/notif-pulse.webp") center / contain no-repeat;
   border-radius: 50%;
 }
 
@@ -487,7 +487,7 @@ body:has(.kapitsa-boot-overlay) {
   width: 9px;
   height: 9px;
   border-radius: 50%;
-  background: url("./assets/notif-pulse.png") center / contain no-repeat;
+  background: url("./assets/notif-pulse.webp") center / contain no-repeat;
   animation: notif-pulse 1.2s ease-in-out infinite;
   flex-shrink: 0;
 }
@@ -1974,7 +1974,7 @@ img.reward-credit-juice-icon,
   padding: 0;
   border: none;
   border-radius: 0;
-  background: transparent url("./assets/farm-capital-close.png") center / contain no-repeat;
+  background: transparent url("./assets/farm-capital-close.webp") center / contain no-repeat;
   cursor: pointer;
   appearance: none;
   -webkit-appearance: none;
@@ -1987,7 +1987,7 @@ img.reward-credit-juice-icon,
 .farm-capital-close:not(:disabled):active {
   transform: translateY(1px);
 }
-/* Stage 4. Box is the cream plate inside farm-capital-close.png
+/* Stage 4. Box is the cream plate inside farm-capital-close.webp
    (51×51 at y=10 of the 58×64 art, contained in the 22px button).
    The board zoom is 0.8, so the width is compensated to stay 2.5px.
    The box stays put. Only opacity pulses: a moving box under zoom
@@ -2211,7 +2211,7 @@ img.reward-credit-juice-icon,
   height: 22px;
   transform: translate(-50%, -50%);
   border-radius: 0;
-  background: transparent url("./assets/farm-capital-thumb.png") center / contain no-repeat;
+  background: transparent url("./assets/farm-capital-thumb.webp") center / contain no-repeat;
   box-shadow: none;
   pointer-events: none;
 }
@@ -2297,7 +2297,7 @@ img.reward-credit-juice-icon,
   position: absolute;
   inset: 0;
   z-index: -1;
-  background: transparent url("./assets/farm-capital-confirm.png") left center / 103.4% 100% no-repeat;
+  background: transparent url("./assets/farm-capital-confirm.webp") left center / 103.4% 100% no-repeat;
   filter: sepia(1) saturate(6) hue-rotate(12deg) brightness(1.15);
   pointer-events: none;
 }
@@ -2602,7 +2602,7 @@ button.field-stub-host--hit {
   height: 100%;
   overflow: visible;
   pointer-events: none;
-  /* Face center of stub-lot-field.png (512, 334) in the 1024×682 box. */
+  /* Face center of stub-lot-field.webp (512, 334) in the 1024×682 box. */
   transform-origin: 50% 48.9736%;
   animation: tut-diamond-edge-pulse 1.15s ease-in-out infinite;
 }
@@ -4130,7 +4130,7 @@ img.tree-reward-token--apple {
   padding: 0;
   border: none;
   border-radius: 0;
-  background: transparent url("./assets/farm-capital-close.png") center / contain no-repeat;
+  background: transparent url("./assets/farm-capital-close.webp") center / contain no-repeat;
   cursor: pointer;
   appearance: none;
   box-shadow: none;
@@ -4492,14 +4492,14 @@ img.tree-reward-token--apple {
   aspect-ratio: 329 / 512;
   border-radius: 0;
   overflow: hidden;
-  background: transparent url("./assets/warehouse-energy-cell.png") center / 100% 100% no-repeat;
+  background: transparent url("./assets/warehouse-energy-cell.webp") center / 100% 100% no-repeat;
   color: #b7b1a8;
 }
 .warehouse-energy-cells[data-energy-tone="gray"] .warehouse-energy-cell {
-  background-image: url("./assets/energy-cell-gray.png");
+  background-image: url("./assets/energy-cell-gray.webp");
 }
 .warehouse-energy-cells[data-energy-tone="red"] .warehouse-energy-cell {
-  background-image: url("./assets/energy-cell-red.png");
+  background-image: url("./assets/energy-cell-red.webp");
 }
 .warehouse-energy-cell-well {
   position: absolute;
@@ -4865,7 +4865,7 @@ button.warehouse-energy-cell:disabled {
   position: absolute;
   inset: 0;
   z-index: -1;
-  background: transparent url("./assets/farm-capital-confirm.png") left center / 103.4% 100% no-repeat;
+  background: transparent url("./assets/farm-capital-confirm.webp") left center / 103.4% 100% no-repeat;
   filter: var(--warehouse-button-filter);
   pointer-events: none;
 }
@@ -4972,7 +4972,7 @@ button.warehouse-energy-cell:disabled {
   inset: 0;
   z-index: -1;
   border-radius: inherit;
-  background: transparent url("./assets/farm-capital-confirm.png") left center / 103.4% 100% no-repeat;
+  background: transparent url("./assets/farm-capital-confirm.webp") left center / 103.4% 100% no-repeat;
   filter: var(--warehouse-button-filter);
   pointer-events: none;
 }
@@ -5896,7 +5896,7 @@ button.warehouse-energy-cell:disabled {
   flex-shrink: 0;
   width: 36px;
   height: calc(36px * 512 / 329);
-  background: transparent url("./assets/warehouse-energy-cell.png") center / 100% 100% no-repeat;
+  background: transparent url("./assets/warehouse-energy-cell.webp") center / 100% 100% no-repeat;
 }
 .flask-help-cell-well {
   position: absolute;
@@ -5906,10 +5906,10 @@ button.warehouse-energy-cell:disabled {
   pointer-events: none;
 }
 .flask-help-cell--red {
-  background-image: url("./assets/energy-cell-red.png");
+  background-image: url("./assets/energy-cell-red.webp");
 }
 .flask-help-cell--grey {
-  background-image: url("./assets/energy-cell-gray.png");
+  background-image: url("./assets/energy-cell-gray.webp");
 }
 .flask-help-cell-fill {
   position: absolute;
@@ -9732,7 +9732,7 @@ body.modal-open {
   padding: 0;
   border: none;
   border-radius: 0;
-  background: transparent url("./assets/farm-capital-close.png") center / contain no-repeat;
+  background: transparent url("./assets/farm-capital-close.webp") center / contain no-repeat;
   cursor: pointer;
   appearance: none;
   -webkit-appearance: none;
@@ -10337,7 +10337,7 @@ body.modal-open {
   line-height: var(--hud-gear-size, 22px);
   color: #5c3a1a;
   caret-color: #5c3a1a;
-  background: transparent url("./assets/hud-input.png") center / 100% 100% no-repeat;
+  background: transparent url("./assets/hud-input.webp") center / 100% 100% no-repeat;
   outline: none;
   box-sizing: border-box;
 }
@@ -10490,6 +10490,30 @@ body.modal-open {
 .bank-app--boot .boot-bar-art {
   height: 100%;
   object-fit: contain;
+}
+.bank-app--boot .boot-retry {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  max-width: 280px;
+  text-align: center;
+}
+.bank-app--boot .boot-retry-text {
+  margin: 0;
+  color: #3e2816;
+  font-size: 15px;
+  line-height: 1.35;
+}
+.bank-app--boot .boot-retry-btn {
+  border: 0;
+  border-radius: 999px;
+  padding: 10px 18px;
+  background: #3e2816;
+  color: #faedda;
+  font: inherit;
+  font-size: 15px;
+  cursor: pointer;
 }
 .boot-bar {
   position: relative;
@@ -10845,7 +10869,7 @@ body:has(.kapitsa-boot-overlay) {
 /* Grass fills the stage, not the browser window. The shell outside stays white. */
 .kapitsa-field-bg {
   background-color: #a0c250;
-  background-image: url("./assets/world-ground.png");
+  background-image: url("./assets/world-ground.webp");
   background-repeat: no-repeat;
   background-position: center;
   background-size: cover;
@@ -11629,7 +11653,7 @@ canvas {
   padding: 0;
   border: none;
   border-radius: 0;
-  background: transparent url("./assets/farm-capital-close.png") center / contain no-repeat;
+  background: transparent url("./assets/farm-capital-close.webp") center / contain no-repeat;
   cursor: pointer;
   appearance: none;
   box-shadow: none;
@@ -13044,7 +13068,7 @@ canvas {
 .tutorial-action-host > .farm-capital-confirm {
   margin-top: 0;
 }
-/* farm-capital-confirm.png is 488×79. The green pill is a rounded
+/* farm-capital-confirm.webp is 488×79. The green pill is a rounded
    rect of radius 16 filling x 0–472 and y 0–69; the rest is empty.
    The button paints that file at 103.4% × 100%, left center, so the
    pill's left, right and top meet the button and its bottom sits at
@@ -13107,7 +13131,7 @@ canvas {
   padding: 0;
   box-sizing: border-box;
   text-align: center;
-  background: transparent url("./assets/tutorial-thought-cloud.png") center / 100% 100% no-repeat;
+  background: transparent url("./assets/tutorial-thought-cloud.webp") center / 100% 100% no-repeat;
   border: none;
   border-radius: 0;
   box-shadow: none;
@@ -13177,7 +13201,7 @@ canvas {
   height: calc(28px * 306 / 422);
   padding: 0;
   border: none;
-  background: transparent url("./assets/tutorial-next-arrow.png") center / 100% 100% no-repeat;
+  background: transparent url("./assets/tutorial-next-arrow.webp") center / 100% 100% no-repeat;
   cursor: pointer;
   pointer-events: auto;
   -webkit-tap-highlight-color: transparent;
@@ -13255,7 +13279,7 @@ canvas {
       calc(100cqi * 125 / 1040)
       calc(100cqi * 125 / 788);
     padding: 12px 4px calc(12px + 44px);
-    border-image-source: url("./assets/tutorial-thought-cloud.png");
+    border-image-source: url("./assets/tutorial-thought-cloud.webp");
     border-image-slice: 175 85 125 125 fill;
     border-image-width:
       calc(100cqi * 175 / 1040)

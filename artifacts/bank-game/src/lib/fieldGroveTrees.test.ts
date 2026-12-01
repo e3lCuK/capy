@@ -164,11 +164,11 @@ describe("field grove trees", () => {
     );
     expect(FIELD_GROVE_SEED).toBe(20260928);
     expect(FIELD_GROVE_SCALE).toBe(1);
-    expect(existsSync(join(here, "../assets/field-grove-small.png"))).toBe(true);
-    expect(existsSync(join(here, "../assets/field-grove-medium.png"))).toBe(
+    expect(existsSync(join(here, "../assets/field-grove-small.webp"))).toBe(true);
+    expect(existsSync(join(here, "../assets/field-grove-medium.webp"))).toBe(
       true,
     );
-    expect(existsSync(join(here, "../assets/field-grove-large.png"))).toBe(true);
+    expect(existsSync(join(here, "../assets/field-grove-large.webp"))).toBe(true);
     expect(FIELD_GROVE_ASSETS.small.displayHeight).toBe(36);
     expect(FIELD_GROVE_ASSETS.medium.displayHeight).toBe(64);
     expect(FIELD_GROVE_ASSETS.large.displayHeight).toBe(82);

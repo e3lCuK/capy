@@ -4,14 +4,14 @@
  */
 
 import { useEffect, useRef, useState, type CSSProperties } from "react";
-import vaultArtUrl from "@/assets/vault-field.png";
-import treeArtUrl from "@/assets/apple-tree-stage1-bare.png";
-import storageArtUrl from "@/assets/warehouse-field.png";
-import juiceArtUrl from "@/assets/factory-field.png";
-import coinArtUrl from "@/assets/farm-capital-coins.png";
-import confirmCoinUrl from "@/assets/farm-capital-confirm-coins.png";
-import plusArtUrl from "@/assets/farm-capital-plus.png";
-import sliderHintArrowUrl from "@/assets/hint-arrow.png";
+import vaultArtUrl from "@/assets/vault-field.webp";
+import treeArtUrl from "@/assets/apple-tree-stage1-bare.webp";
+import storageArtUrl from "@/assets/warehouse-field.webp";
+import juiceArtUrl from "@/assets/factory-field.webp";
+import coinArtUrl from "@/assets/farm-capital-coins.webp";
+import confirmCoinUrl from "@/assets/farm-capital-confirm-coins.webp";
+import plusArtUrl from "@/assets/farm-capital-plus.webp";
+import sliderHintArrowUrl from "@/assets/hint-arrow.webp";
 import {
   FARM_CAPITAL_LABELS,
   FARM_CAPITAL_SLIDER_STEP,

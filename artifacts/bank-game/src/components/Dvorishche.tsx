@@ -5,7 +5,7 @@
  */
 
 import type { CSSProperties, ReactNode } from "react";
-import dvorishcheFieldUrl from "@/assets/dvorishche-field.png";
+import dvorishcheFieldUrl from "@/assets/dvorishche-field.webp";
 
 export const DVORISHCHE_FIELD_BOOT_URL = dvorishcheFieldUrl;
 import IsoAnchorMarker from "@/components/IsoAnchorMarker";

@@ -3,7 +3,7 @@
  * Decorative sprite: uniform scale + plant, no scaleY / clip-path.
  */
 
-import isoTileUrl from "@/assets/iso-tile.png";
+import isoTileUrl from "@/assets/iso-tile.webp";
 
 export const ISO_TILE_BOOT_URL = isoTileUrl;
 import {
@@ -61,7 +61,7 @@ function AnchorDebug({ objectId }: { objectId: FieldIsoObjectId }) {
   );
 }
 
-/** Outer edge of iso-tile.png, just outside the stones. */
+/** Outer edge of iso-tile.webp, just outside the stones. */
 const ISO_TILE_OUTLINE =
   "447,0 -1,270 -12,284 -12,312 -9,324 7,336 438,602 497,605 949,337 961,321 961,287 949,273 504,1";
 

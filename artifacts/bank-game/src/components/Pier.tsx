@@ -3,7 +3,7 @@
  * Screen = world − camera. Not pinned to the browser corner.
  */
 
-import pierFieldUrl from "@/assets/pier-field.png";
+import pierFieldUrl from "@/assets/pier-field.webp";
 
 export const PIER_BOOT_URL = pierFieldUrl;
 import IsoAnchorMarker from "@/components/IsoAnchorMarker";

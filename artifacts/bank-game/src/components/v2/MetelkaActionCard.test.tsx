@@ -583,7 +583,7 @@ describe("ExcessCleaningTimer display", () => {
     expect(finishApply).not.toContain("setMetelkaResultDismissed(true)");
     expect(finishApply).not.toContain("metelkaPlayerCloseRef");
     expect(css).toContain("width: 44px;\n  height: 44px;");
-    expect(css).toContain('url("./assets/farm-capital-close.png")');
+    expect(css).toContain('url("./assets/farm-capital-close.webp")');
     const yardClose = page.slice(
       page.indexOf("<DvorishcheWindow"),
       page.indexOf("excess={game.v2Excess}"),

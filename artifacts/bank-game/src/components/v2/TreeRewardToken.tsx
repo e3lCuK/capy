@@ -3,9 +3,9 @@
  * Metelka coin stays the flat stone disc.
  */
 
-import appleArtUrl from "@/assets/activity-reward-apple.png";
-import coinArtUrl from "@/assets/activity-reward-coin.png";
-import gearArtUrl from "@/assets/activity-reward-gear.png";
+import appleArtUrl from "@/assets/activity-reward-apple.webp";
+import coinArtUrl from "@/assets/activity-reward-coin.webp";
+import gearArtUrl from "@/assets/activity-reward-gear.webp";
 
 type Kind = "apple" | "coin" | "gear";
 /** Care reward = gold; Metelka / excess reward = stone grey. */

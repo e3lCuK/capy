@@ -27,9 +27,9 @@ describe("WarehouseBoard", () => {
     expect(html).toContain("Яблоки");
     expect(html).toContain("Сок");
     expect(html).toContain("Шестерёнки");
-    expect(html).toContain("warehouse-apple.png");
-    expect(html).toContain("warehouse-juice.png");
-    expect(html).toContain("warehouse-gear.png");
+    expect(html).toContain("warehouse-apple.webp");
+    expect(html).toContain("warehouse-juice.webp");
+    expect(html).toContain("warehouse-gear.webp");
     expect(html).toContain('data-warehouse-item="apples"');
     expect(html).toContain('data-warehouse-item="juice"');
     expect(html).toContain('data-warehouse-item="gears"');
@@ -111,10 +111,10 @@ describe("WarehouseBoard", () => {
       (match) => match[1],
     );
     expect(order).toEqual(["gears", "apples", "juice"]);
-    expect(html).toContain("warehouse-gear.png");
-    expect(html).toContain("warehouse-question.png");
-    expect(html).not.toContain("warehouse-apple.png");
-    expect(html).not.toContain("warehouse-juice.png");
+    expect(html).toContain("warehouse-gear.webp");
+    expect(html).toContain("warehouse-question.webp");
+    expect(html).not.toContain("warehouse-apple.webp");
+    expect(html).not.toContain("warehouse-juice.webp");
     expect(html).not.toContain("Яблоки");
     expect(html).not.toContain("Сок");
     expect(html).toContain("Шестерёнки");
@@ -135,11 +135,11 @@ describe("WarehouseBoard", () => {
         }),
       }),
     );
-    expect(html).toContain("warehouse-apple.png");
+    expect(html).toContain("warehouse-apple.webp");
     expect(html).toContain("Яблоки");
     expect(html).toContain('data-warehouse-item-count="apples">1<');
-    expect(html).toContain("warehouse-question.png");
-    expect(html).not.toContain("warehouse-juice.png");
+    expect(html).toContain("warehouse-question.webp");
+    expect(html).not.toContain("warehouse-juice.webp");
     expect(html).not.toContain("Сок");
   });
 
@@ -156,9 +156,9 @@ describe("WarehouseBoard", () => {
         }),
       }),
     );
-    expect(html).toContain("warehouse-juice.png");
+    expect(html).toContain("warehouse-juice.webp");
     expect(html).toContain("Сок");
     expect(html).toContain('data-warehouse-item-count="juice">1<');
-    expect(html).not.toContain("warehouse-question.png");
+    expect(html).not.toContain("warehouse-question.webp");
   });
 });

@@ -93,24 +93,24 @@ describe("achievements map", () => {
 
     const locked = button(html, "days_10");
     expect(locked).toContain('data-achievement-status="locked"');
-    expect(locked).toContain("hud-lock.png");
-    expect(locked).not.toContain("hud-check.png");
+    expect(locked).toContain("hud-lock.webp");
+    expect(locked).not.toContain("hud-check.webp");
 
     const open = button(html, "water_100");
     expect(open).toContain('data-achievement-status="progress"');
-    expect(open).not.toContain("hud-lock.png");
+    expect(open).not.toContain("hud-lock.webp");
 
     const ready = button(html, "days_3");
     expect(ready).toContain('data-achievement-status="claimable"');
     expect(ready).toContain("ach-map-ready-glow");
-    expect(ready).not.toContain("hud-check.png");
-    expect(ready).not.toContain("hud-lock.png");
+    expect(ready).not.toContain("hud-check.webp");
+    expect(ready).not.toContain("hud-lock.webp");
     expect(open).not.toContain("ach-map-ready-glow");
     expect(locked).not.toContain("ach-map-ready-glow");
 
     const done = button(html, "tutorial_1");
     expect(done).toContain('data-achievement-status="done"');
-    expect(done).toContain("hud-check.png");
+    expect(done).toContain("hud-check.webp");
     expect(done).not.toContain("ach-map-ready-glow");
 
     const panel = detail(html);
@@ -166,11 +166,11 @@ describe("achievements map", () => {
       claimed: ["water_100", "water_1000"],
       counts: { ...counts, total_water_drops: 10000 },
       warehouseFull: true,
-    }), "water_10000")).not.toContain("hud-lock.png");
+    }), "water_10000")).not.toContain("hud-lock.webp");
 
     const claimed = detail(renderMap({ selectedId: "tutorial_1" }));
     expect(claimed).not.toContain("Получено");
-    expect(claimed).toContain("hud-check.png");
+    expect(claimed).toContain("hud-check.webp");
     expect(claimed).not.toContain("Получить");
     expect(claimed).toContain("1 / 1");
   });

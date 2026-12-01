@@ -42,7 +42,7 @@ describe("field vault raster", () => {
   });
 
   it("uses the field PNG and keeps the HUD outline icon", () => {
-    expect(vaultSrc).toContain("vault-field.png");
+    expect(vaultSrc).toContain("vault-field.webp");
     expect(vaultSrc).toContain('className="vault-field-art"');
     expect(vaultSrc).toContain("export function VaultSafeIcon");
     expect(vaultSrc).not.toContain("VaultSafeSvg");

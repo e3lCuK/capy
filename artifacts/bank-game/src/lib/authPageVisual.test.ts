@@ -13,11 +13,11 @@ describe("auth pages match the welcome card", () => {
       'className="kapitsa-stage auth-page onboarding-page kapitsa-field-bg"',
     );
     expect(auth).toContain('className="auth-card onboarding-center kapitsa-card"');
-    expect(auth).toContain("vault-field.png");
+    expect(auth).toContain("vault-field.webp");
     expect(auth).toContain('className="onboarding-icon"');
     expect(auth).toContain("width={88}");
     expect(auth).toContain("height={88}");
-    expect(auth).not.toContain("landing-farm-mark.png");
+    expect(auth).not.toContain("landing-farm-mark.webp");
     expect(auth).toContain("Капица");
     expect(auth).toContain("Растите капитал играючи");
     expect(auth).not.toContain("Росток");

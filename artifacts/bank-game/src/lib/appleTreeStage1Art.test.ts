@@ -40,7 +40,7 @@ describe("stage I apple tree raster", () => {
   });
 
   it("uses only the bare raster and keeps a trunk anchor hook", () => {
-    expect(artSrc).toContain("apple-tree-stage1-bare.png");
+    expect(artSrc).toContain("apple-tree-stage1-bare.webp");
     expect(artSrc).not.toContain("apple-tree-stage1-apples");
     expect(artSrc).not.toContain("apple-tree-stage1-atlas");
     expect(artSrc).toContain('className="apple-tree-stage1-img"');

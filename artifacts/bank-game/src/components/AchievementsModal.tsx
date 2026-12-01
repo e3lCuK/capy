@@ -23,19 +23,19 @@ import {
   type AchievementMapNode,
   type AchievementMapStatus,
 } from "@/lib/achievementMap";
-import medalUrl from "@/assets/achievements-medal.png";
-import bookUrl from "@/assets/achievements-book.png";
-import stopwatchUrl from "@/assets/warehouse-stopwatch.png";
-import dropUrl from "@/assets/activity-juice-drop.png";
-import sunUrl from "@/assets/activity-sun-icon.png";
-import gearUrl from "@/assets/warehouse-gear.png";
-import treeUrl from "@/assets/apple-tree-stage1-bare.png";
-import vaultUrl from "@/assets/vault-field.png";
-import warehouseUrl from "@/assets/warehouse-field.png";
-import factoryUrl from "@/assets/factory-field.png";
-import checkUrl from "@/assets/hud-check.png";
-import lockUrl from "@/assets/hud-lock.png";
-import visitClaimHandUrl from "@/assets/visit-claim-hand.png";
+import medalUrl from "@/assets/achievements-medal.webp";
+import bookUrl from "@/assets/achievements-book.webp";
+import stopwatchUrl from "@/assets/warehouse-stopwatch.webp";
+import dropUrl from "@/assets/activity-juice-drop.webp";
+import sunUrl from "@/assets/activity-sun-icon.webp";
+import gearUrl from "@/assets/warehouse-gear.webp";
+import treeUrl from "@/assets/apple-tree-stage1-bare.webp";
+import vaultUrl from "@/assets/vault-field.webp";
+import warehouseUrl from "@/assets/warehouse-field.webp";
+import factoryUrl from "@/assets/factory-field.webp";
+import checkUrl from "@/assets/hud-check.webp";
+import lockUrl from "@/assets/hud-lock.webp";
+import visitClaimHandUrl from "@/assets/visit-claim-hand.webp";
 
 /** Opening view: the node tree is drawn smaller so more of it fits in the frame. */
 const ACHIEVEMENT_MAP_SCALE = 0.65;

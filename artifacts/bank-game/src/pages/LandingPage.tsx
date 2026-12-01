@@ -1,4 +1,4 @@
-import landingFarmMarkUrl from "@/assets/landing-farm-mark.png";
+import landingFarmMarkUrl from "@/assets/landing-farm-mark.webp";
 
 interface Props {
   onLogin: () => void;

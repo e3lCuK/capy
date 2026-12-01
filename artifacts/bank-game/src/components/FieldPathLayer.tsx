@@ -3,7 +3,7 @@
  * Seats and object art stay unchanged.
  */
 
-import pathTileUrl from "@/assets/path-tile.png";
+import pathTileUrl from "@/assets/path-tile.webp";
 
 export const FIELD_PATH_BOOT_URL = pathTileUrl;
 import {

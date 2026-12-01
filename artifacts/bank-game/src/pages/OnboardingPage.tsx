@@ -1,6 +1,6 @@
 import { useState, useRef } from "react";
 import { motion } from "framer-motion";
-import vaultFieldArtUrl from "@/assets/vault-field.png";
+import vaultFieldArtUrl from "@/assets/vault-field.webp";
 import { DEFAULT_CAPITAL, formatCapital } from "@/lib/engine";
 
 interface Props {
