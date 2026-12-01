@@ -457,7 +457,6 @@ describe("finishEconomyV3CareActivity", () => {
       1,
       NOW + 1,
       3,
-      { fixedTutorialReward: true },
     );
     expect(result.applesAwarded).toBe(3);
     expect(result.income.base).toBe(1);
@@ -473,7 +472,7 @@ describe("finishEconomyV3CareActivity", () => {
     expect(awardApples).toBe(3);
   });
 
-  it("tutorial water with fixed reward stores one juice and one ruble at any skill", async () => {
+  it("tutorial water pays one juice, one ruble, and XP only after the factory boost", async () => {
     process.env.ENABLE_ECONOMY_V3_ROOTS = "true";
 
     const state = {
@@ -504,6 +503,10 @@ describe("finishEconomyV3CareActivity", () => {
       v3_generation_progress: 0,
       v3_first_transferred_root: null as string | null,
       v3_transferred_roots: [] as string[],
+      tutorial_sun_reward_at: new Date(NOW),
+      tutorial_water_reward_ready_at: new Date(NOW),
+      tutorial_water_reward_at: null as Date | null,
+      v3_care_activity_result: null as unknown,
       v3_care_activity_kind: "water" as string | null,
       v3_care_activity_preset_seconds: 25 as number | null,
       v3_care_activity_started_at: new Date(NOW) as Date | null,
@@ -524,10 +527,7 @@ describe("finishEconomyV3CareActivity", () => {
       v3_care_cycle_status: null as string | null,
     };
 
-    let awardObject: unknown = null;
-    let awardPending: unknown = null;
-    let awardApples: unknown = null;
-    let awardJuice: unknown = null;
+    let awardSql = "";
     clientQueryMock.mockImplementation(async (text: string, params?: unknown[]) => {
       if (text === "BEGIN" || text === "COMMIT" || text === "ROLLBACK") {
         return { rows: [] };
@@ -541,27 +541,43 @@ describe("finishEconomyV3CareActivity", () => {
       if (String(text).includes("FOR UPDATE")) {
         return { rows: [{ ...state }] };
       }
-      if (String(text).includes("UPDATE game_state")) {
-        if (String(text).includes("warehouse_juice")) {
-          awardPending = params?.[1];
-          awardObject = params?.[3];
-          awardApples = params?.[4];
-          awardJuice = params?.[5];
-          state.pending_base_reward = Number(params?.[1]);
-          state.total_apples = Number(params?.[4]);
-          state.warehouse_juice = Number(params?.[5]);
-          return { rows: [] };
-        }
-        if (String(text).includes("player_xp")) {
-          state.player_xp = Number(params?.[1]);
-          state.player_level = Number(params?.[2]);
-          return { rows: [] };
-        }
-        if (String(text).includes("v3_care_activity_skill")) {
-          state.v3_care_activity_status = "completed";
-          state.v3_care_activity_skill = 0.15;
-          return { rows: [] };
-        }
+      if (String(text).includes("tutorial_water_reward_at =")) {
+        awardSql = String(text);
+        const xp = Number(params?.[2]);
+        state.pending_base_reward = 1;
+        state.total_apples = Number(params?.[4]);
+        state.warehouse_juice = Number(params?.[5]);
+        state.factory_lifetime_juice = Number(params?.[6]);
+        state.player_xp = xp;
+        state.player_level = Number(params?.[3]);
+        state.tutorial_water_reward_at = params?.[1] as Date;
+        state.v3_root_water_seconds = 0;
+        state.v3_reserve_water_seconds = 0;
+        state.v3_care_activity_result = JSON.parse(String(params?.[7]));
+        return {
+          rows: [{
+            pending_base_reward: 1,
+            pending_bonus_reward: 0,
+            total_apples: state.total_apples,
+            warehouse_juice: state.warehouse_juice,
+            factory_lifetime_juice: state.factory_lifetime_juice,
+            player_xp: xp,
+            player_level: state.player_level,
+            tutorial_water_reward_at: params?.[1],
+            v3_root_water_seconds: 0,
+            v3_reserve_water_seconds: 0,
+            v3_care_activity_result: state.v3_care_activity_result,
+          }],
+        };
+      }
+      if (String(text).includes("v3_care_activity_result")) {
+        state.v3_care_activity_result = JSON.parse(String(params?.[1]));
+        return { rows: [] };
+      }
+      if (String(text).includes("v3_care_activity_skill")) {
+        state.v3_care_activity_status = "completed";
+        state.v3_care_activity_skill = 0.15;
+        return { rows: [] };
       }
       return { rows: [] };
     });
@@ -572,7 +588,6 @@ describe("finishEconomyV3CareActivity", () => {
       0.15,
       NOW + 1,
       4,
-      { fixedTutorialReward: true },
     );
     expect(result.juiceAwarded).toBe(1);
     expect(result.income.base).toBe(1);
@@ -583,10 +598,72 @@ describe("finishEconomyV3CareActivity", () => {
     expect(result.playerXp).toBe(15);
     expect(result.warehouse.juice).toBe(1);
     expect(result.warehouse.apples).toBe(0);
-    expect(awardPending).toBe(1);
-    expect(awardObject).toBe("juice");
-    expect(awardApples).toBe(0);
-    expect(awardJuice).toBe(1);
+    expect(awardSql).toContain("pending_base_reward + 1");
+    expect(awardSql).toContain("pending_income_object = 'juice'");
+    expect(awardSql).toContain("tutorial_water_reward_ready_at IS NOT NULL");
+    expect(awardSql).toContain("v3_care_activity_result");
+    expect(state.player_xp).toBe(15);
+    expect(state.v3_care_activity_result).toMatchObject({
+      xp: 15,
+      stored: { juice: 1 },
+    });
+  });
+
+  it("tutorial water without the factory mark pays nothing, even if a client flag is sent", async () => {
+    process.env.ENABLE_ECONOMY_V3_ROOTS = "true";
+    const state = {
+      tutorial_done: false,
+      pending_base_reward: 0,
+      pending_bonus_reward: 0,
+      total_apples: 3,
+      warehouse_capacity: 10,
+      warehouse_juice: 0,
+      warehouse_gear_count: 1,
+      factory_lifetime_juice: 0,
+      player_xp: 0,
+      player_level: 1,
+      tutorial_water_reward_ready_at: null as Date | null,
+      tutorial_water_reward_at: null as Date | null,
+      v3_root_water_seconds: 20,
+      v3_reserve_water_seconds: 5,
+      v3_daily_cap_seconds: 20,
+      v3_care_activity_kind: "water" as string | null,
+      v3_care_activity_preset_seconds: 25 as number | null,
+      v3_care_activity_started_at: new Date(NOW) as Date | null,
+      v3_care_activity_status: "active" as string | null,
+      v3_care_activity_result: null as unknown,
+    };
+    let paid = false;
+    clientQueryMock.mockImplementation(async (text: string) => {
+      if (text === "BEGIN" || text === "COMMIT" || text === "ROLLBACK") {
+        return { rows: [] };
+      }
+      if (String(text).includes("FROM accounts") && String(text).includes("FOR UPDATE")) {
+        return { rows: [{ balance: 0, earned: 0, active_balance: "0", active_earned: "0" }] };
+      }
+      if (String(text).includes("SELECT active_balance")) {
+        return { rows: [{ active_balance: "0" }] };
+      }
+      if (String(text).includes("FOR UPDATE")) {
+        return { rows: [{ ...state }] };
+      }
+      if (String(text).includes("tutorial_water_reward_at =")) {
+        paid = true;
+      }
+      if (String(text).includes("player_xp")) {
+        throw new Error("tutorial water must not add XP without the factory mark");
+      }
+      return { rows: [] };
+    });
+
+    const result = await finishEconomyV3CareActivity("42", "water", 0.15, NOW + 1, 4);
+    expect(paid).toBe(false);
+    expect(result.juiceAwarded).toBe(0);
+    expect(result.income.total).toBe(0);
+    expect(result.pendingBaseReward).toBe(0);
+    expect(result.xp).toBe(0);
+    expect(result.playerXp).toBe(0);
+    expect(result.warehouse.apples).toBe(3);
   });
 
   it("tutorial warehouse still pays 1 ruble and 1 gear, with XP from the real duration", async () => {
@@ -1216,7 +1293,6 @@ describe("finishEconomyV3CareActivity", () => {
       1,
       NOW + 1,
       1,
-      { fixedTutorialReward: true },
     );
     expect(full.alreadyCompleted).toBe(false);
     expect(full.applesAwarded).toBe(0);
@@ -1232,7 +1308,6 @@ describe("finishEconomyV3CareActivity", () => {
       1,
       NOW + 2,
       1,
-      { fixedTutorialReward: true },
     );
     expect(replay.alreadyCompleted).toBe(true);
     expect(replay.applesAwarded).toBe(0);

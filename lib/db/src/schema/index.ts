@@ -116,6 +116,14 @@ import {
     tutorialSunRewardAt: timestamp("tutorial_sun_reward_at", {
       withTimezone: true,
     }),
+    /** Tutorial water is allowed. Null until the factory accelerator opens it. */
+    tutorialWaterRewardReadyAt: timestamp("tutorial_water_reward_ready_at", {
+      withTimezone: true,
+    }),
+    /** Tutorial water payout. Null until the ruble, juice, and XP commit. */
+    tutorialWaterRewardAt: timestamp("tutorial_water_reward_at", {
+      withTimezone: true,
+    }),
     /** Economy v2 available activity seconds (0–60, fractional). Isolated from v1 8h session lock. */
     v2EnergySeconds: numeric("v2_energy_seconds").notNull().default("0"),
     /** Epoch ms when v2 energy was last settled/written — generation clock for roots. */

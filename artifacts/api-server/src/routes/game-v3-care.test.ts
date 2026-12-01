@@ -257,7 +257,6 @@ describe("POST /game/v3/care/finish-activity", () => {
       0.8,
       expect.any(Number),
       5,
-      { fixedTutorialReward: false },
     );
     expect(res.body).toMatchObject({
       finished: true,
@@ -266,7 +265,7 @@ describe("POST /game/v3/care/finish-activity", () => {
     });
   });
 
-  it("forwards fixedTutorialReward only when the body says true", async () => {
+  it("does not grant from fixedTutorialReward in the body", async () => {
     finishMock.mockResolvedValue({
       finished: true,
       alreadyCompleted: false,
@@ -288,7 +287,6 @@ describe("POST /game/v3/care/finish-activity", () => {
       1,
       expect.any(Number),
       3,
-      { fixedTutorialReward: true },
     );
     expect(res.body).toMatchObject({ applesAwarded: 3, income: { total: 1 } });
 
@@ -313,7 +311,7 @@ describe("POST /game/v3/care/finish-activity", () => {
     expect(finishMock).toHaveBeenCalledTimes(2);
   });
 
-  it("does not treat a non-boolean reward flag as a grant", async () => {
+  it("does not treat a reward flag in the body as a grant", async () => {
     finishMock.mockResolvedValue({ finished: true, activity: "water", skill: 0 });
     await runRoute("/game/v3/care/finish-activity", {
       session: { userId: "7" },
@@ -326,7 +324,6 @@ describe("POST /game/v3/care/finish-activity", () => {
       0,
       expect.any(Number),
       0,
-      { fixedTutorialReward: false },
     );
   });
 

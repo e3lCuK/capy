@@ -87,7 +87,6 @@ router.post("/game/v3/care/finish-activity", requireAuth, async (req: any, res) 
       req.body?.skill,
       Date.now(),
       collected,
-      { fixedTutorialReward: req.body?.fixedTutorialReward === true },
     );
     req.log?.info?.(
       {

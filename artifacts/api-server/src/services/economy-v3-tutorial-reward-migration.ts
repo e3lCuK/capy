@@ -16,6 +16,8 @@ const ADD_TUTORIAL_REWARD_COLUMNS_SQL = [
   `ALTER TABLE game_state ADD COLUMN IF NOT EXISTS tutorial_warehouse_lesson_at TIMESTAMPTZ NULL`,
   `ALTER TABLE game_state ADD COLUMN IF NOT EXISTS tutorial_sun_catch_ready_at TIMESTAMPTZ NULL`,
   `ALTER TABLE game_state ADD COLUMN IF NOT EXISTS tutorial_sun_reward_at TIMESTAMPTZ NULL`,
+  `ALTER TABLE game_state ADD COLUMN IF NOT EXISTS tutorial_water_reward_ready_at TIMESTAMPTZ NULL`,
+  `ALTER TABLE game_state ADD COLUMN IF NOT EXISTS tutorial_water_reward_at TIMESTAMPTZ NULL`,
 ] as const;
 
 export const TUTORIAL_REWARD_COLUMN_SQL = ADD_TUTORIAL_REWARD_COLUMNS_SQL;
@@ -32,7 +34,7 @@ type Connectable = {
   connect: () => Promise<TutorialRewardMigrationClient & { release: () => void }>;
 };
 
-/** Uses one connection so the three column statements stay together. */
+/** Uses one connection so the column statements stay together. */
 export async function applyTutorialRewardMigrationsOnPool(
   pool: Connectable,
 ): Promise<void> {

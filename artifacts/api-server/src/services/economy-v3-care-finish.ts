@@ -36,8 +36,10 @@ import {
   classifyUnmatchedTutorialUpdate,
   decideTutorialSunGrant,
   decideTutorialWarehouseGrant,
+  decideTutorialWaterGrant,
   TUTORIAL_SUN_REWARD_UPDATE_SQL,
   TUTORIAL_WAREHOUSE_LESSON_UPDATE_SQL,
+  TUTORIAL_WATER_REWARD_UPDATE_SQL,
   tutorialMarkIso,
 } from "./economy-v3-tutorial-reward";
 import {
@@ -143,6 +145,8 @@ const V3_CARE_FINISH_SELECT = `
   tutorial_warehouse_lesson_at,
   tutorial_sun_catch_ready_at,
   tutorial_sun_reward_at,
+  tutorial_water_reward_ready_at,
+  tutorial_water_reward_at,
   streak_days,
   tree_growth_mm,
   tree_growth_remainder,
@@ -237,7 +241,6 @@ export async function finishEconomyV3CareActivity(
   skillRaw: unknown,
   nowMs: number = Date.now(),
   collectedRaw: unknown = 0,
-  options?: { fixedTutorialReward?: boolean },
 ): Promise<FinishEconomyV3CareActivityResponse> {
   if (!isEconomyV3RootsEnabled()) {
     throw new EconomyV3CareFinishError(
@@ -619,62 +622,97 @@ export async function finishEconomyV3CareActivity(
         }
       }
 
-      if (
-        tutorialActive &&
-        finished.activity === "water" &&
-        options?.fixedTutorialReward === true
-      ) {
-        income = {
-          base: 1,
-          bonus: 0,
-          total: 1,
-          presetSeconds,
-        };
-        pendingBase += 1;
-        const applesNow = parseWarehouseInt(locked.total_apples);
-        const usedApples = Math.min(3, applesNow);
-        const nextApples = applesNow - usedApples;
-        const stored = storeWarehouseJuice({
-          capacity: parseWarehouseCapacity(locked.warehouse_capacity),
-          apples: nextApples,
-          juice: parseWarehouseInt(locked.warehouse_juice),
-          gearCount: parseWarehouseInt(locked.warehouse_gear_count),
-          addJuice: 1,
+      if (tutorialActive && finished.activity === "water") {
+        income = { base: 0, bonus: 0, total: 0, presetSeconds };
+        const waterGrant = decideTutorialWaterGrant({
+          alreadyCompleted: finished.alreadyCompleted,
+          tutorialDone: locked.tutorial_done,
+          readyAt: locked.tutorial_water_reward_ready_at,
+          rewardAt: locked.tutorial_water_reward_at,
         });
-        const nextLifetime =
-          parseFactoryInt(locked.factory_lifetime_juice) + stored.stored;
-        await client.query(
-          `UPDATE game_state
-           SET pending_base_reward = $2,
-               pending_bonus_reward = $3,
-               pending_income_object = $4,
-               total_apples = $5,
-               warehouse_juice = $6,
-               factory_lifetime_juice = $7,
-               v3_root_water_seconds = 0,
-               v3_reserve_water_seconds = 0,
-               updated_at = NOW()
-           WHERE user_id = $1`,
-          [
+        if (waterGrant === "grant") {
+          const waterXp = computeV3ActivityXp(presetSeconds, finished.skill);
+          const waterLevel = calcPlayerLevel(playerXp + waterXp);
+          const applesNow = parseWarehouseInt(locked.total_apples);
+          const usedApples = Math.min(3, applesNow);
+          const nextApples = applesNow - usedApples;
+          const stored = storeWarehouseJuice({
+            capacity: parseWarehouseCapacity(locked.warehouse_capacity),
+            apples: nextApples,
+            juice: parseWarehouseInt(locked.warehouse_juice),
+            gearCount: parseWarehouseInt(locked.warehouse_gear_count),
+            addJuice: 1,
+          });
+          const nextLifetime =
+            parseFactoryInt(locked.factory_lifetime_juice) + stored.stored;
+          const nextXp = playerXp + waterXp;
+          const activityResult = buildV3CareActivityResult({
+            activity: "water",
+            presetSeconds,
+            skill: finished.skill,
+            xp: waterXp,
+            income: { base: 1, bonus: 0, total: 1 },
+            applesAwarded: 0,
+            applesDiscarded: 0,
+            juiceAwarded: stored.stored,
+            juiceDiscarded: stored.discarded,
+            gearsAwarded: 0,
+            appleProgress: appleProgressOut,
+            gearProgressAwarded: 0,
+            juiceProgressAwarded: stored.stored > 0 ? 1 : 0,
+            treeGrowthAwarded: 0,
+            treeGrowthRemainder: treeGrowthRemainderOut,
+            playerXp: nextXp,
+            playerLevel: waterLevel,
+          });
+          const paid = await client.query(TUTORIAL_WATER_REWARD_UPDATE_SQL, [
             String(userId),
-            pendingBase,
-            pendingBonus,
-            "juice",
+            new Date(nowMs),
+            nextXp,
+            waterLevel,
             nextApples,
             stored.juice,
             nextLifetime,
-          ],
-        );
-        locked.pending_base_reward = pendingBase;
-        locked.pending_bonus_reward = pendingBonus;
-        locked.total_apples = nextApples;
-        locked.warehouse_juice = stored.juice;
-        locked.factory_lifetime_juice = nextLifetime;
-        locked.v3_root_water_seconds = 0;
-        locked.v3_reserve_water_seconds = 0;
-        juiceAwarded = stored.stored;
-        juiceDiscarded = stored.discarded;
-        juiceProgressAwarded = stored.stored > 0 ? 1 : 0;
+            JSON.stringify(activityResult),
+          ]);
+          const paidRow = paid.rows[0] as Record<string, unknown> | undefined;
+          if (paidRow) {
+            income = { base: 1, bonus: 0, total: 1, presetSeconds };
+            pendingBase = Number(paidRow.pending_base_reward) || 0;
+            pendingBonus = Number(paidRow.pending_bonus_reward) || 0;
+            xpAwarded = waterXp;
+            playerXp = Number(paidRow.player_xp) || 0;
+            playerLevel = Number(paidRow.player_level) || waterLevel;
+            juiceAwarded = stored.stored;
+            juiceDiscarded = stored.discarded;
+            juiceProgressAwarded = stored.stored > 0 ? 1 : 0;
+            locked.pending_base_reward = pendingBase;
+            locked.pending_bonus_reward = pendingBonus;
+            locked.total_apples = paidRow.total_apples;
+            locked.warehouse_juice = paidRow.warehouse_juice;
+            locked.factory_lifetime_juice = paidRow.factory_lifetime_juice;
+            locked.player_xp = playerXp;
+            locked.player_level = playerLevel;
+            locked.v3_root_water_seconds = 0;
+            locked.v3_reserve_water_seconds = 0;
+            locked.tutorial_water_reward_at = paidRow.tutorial_water_reward_at;
+            locked.v3_care_activity_result = activityResult;
+          } else {
+            const again = await client.query(
+              `SELECT tutorial_done, tutorial_water_reward_at
+               FROM game_state WHERE user_id = $1`,
+              [String(userId)],
+            );
+            const seen = again.rows[0] as Record<string, unknown> | undefined;
+            const reason = classifyUnmatchedTutorialUpdate({
+              tutorialDone: seen?.tutorial_done,
+              grantAt: seen?.tutorial_water_reward_at,
+            });
+            if (reason === "already_granted" && seen) {
+              locked.tutorial_water_reward_at = seen.tutorial_water_reward_at;
+            }
+          }
+        }
       }
 
       if (
@@ -701,7 +739,13 @@ export async function finishEconomyV3CareActivity(
       const tutorialLessonActivity =
         tutorialActive &&
         (finished.activity === "fertilizer" || finished.activity === "sun");
-      if (!tutorialLessonActivity && finished.activity !== "sun") {
+      const tutorialWaterLesson =
+        tutorialActive && finished.activity === "water";
+      if (
+        !tutorialLessonActivity &&
+        finished.activity !== "sun" &&
+        !tutorialWaterLesson
+      ) {
         xpAwarded = computeV3ActivityXp(presetSeconds, finished.skill);
         if (xpAwarded > 0) {
           playerXp = playerXp + xpAwarded;

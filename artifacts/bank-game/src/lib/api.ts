@@ -88,6 +88,8 @@ export interface GameStateResponse {
     tutorialWarehouseLessonAt?: string | null;
     tutorialSunCatchReadyAt?: string | null;
     tutorialSunRewardAt?: string | null;
+    tutorialWaterRewardReadyAt?: string | null;
+    tutorialWaterRewardAt?: string | null;
     v2EnergySeconds?: number;
     v2EnergyAnchorAt?: number | null;
     /** Economy v2 Care cycle snapshot. */
@@ -1397,7 +1399,7 @@ export const api = {
     count: number = 0,
     /**
      * Sent for the scripted sun and water lessons. The server does not treat
-     * it as the right to the apple catch or the warehouse lesson.
+     * it as the right to the apple catch, the warehouse lesson, or the water.
      */
     fixedTutorialReward: boolean = false,
   ) =>

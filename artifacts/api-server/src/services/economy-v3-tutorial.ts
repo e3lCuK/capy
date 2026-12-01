@@ -25,8 +25,10 @@ import {
 } from "./economy-v2-energy-settle";
 import {
   canArmTutorialSunCatch,
+  canArmTutorialWaterReward,
   classifyUnmatchedTutorialUpdate,
   TUTORIAL_SUN_CATCH_READY_UPDATE_SQL,
+  TUTORIAL_WATER_REWARD_READY_UPDATE_SQL,
 } from "./economy-v3-tutorial-reward";
 import {
   grantTutorialAppleBoostPure,
@@ -55,6 +57,8 @@ const V3_TUTORIAL_SELECT = `
   tutorial_warehouse_lesson_at,
   tutorial_sun_catch_ready_at,
   tutorial_sun_reward_at,
+  tutorial_water_reward_ready_at,
+  tutorial_water_reward_at,
   streak_days,
   v3_root_water_seconds,
   v3_root_sun_seconds,
@@ -361,6 +365,43 @@ export async function grantTutorialFactoryBoost(
         [String(userId), boosted.rootWaterSeconds],
       );
       locked.v3_root_water_seconds = boosted.rootWaterSeconds;
+    }
+
+    if (
+      canArmTutorialWaterReward({
+        tutorialDone: locked.tutorial_done,
+        sunRewardAt: locked.tutorial_sun_reward_at,
+        readyAt: locked.tutorial_water_reward_ready_at,
+        rewardAt: locked.tutorial_water_reward_at,
+      })
+    ) {
+      const armed = await client.query(TUTORIAL_WATER_REWARD_READY_UPDATE_SQL, [
+        String(userId),
+        new Date(now),
+      ]);
+      const armedRow = armed.rows[0] as Record<string, unknown> | undefined;
+      if (armedRow) {
+        locked.tutorial_water_reward_ready_at =
+          armedRow.tutorial_water_reward_ready_at;
+      } else {
+        const again = await client.query(
+          `SELECT tutorial_done, tutorial_water_reward_ready_at, tutorial_water_reward_at
+           FROM game_state WHERE user_id = $1`,
+          [String(userId)],
+        );
+        const seen = again.rows[0] as Record<string, unknown> | undefined;
+        const reason = classifyUnmatchedTutorialUpdate({
+          tutorialDone: seen?.tutorial_done,
+          grantAt:
+            seen?.tutorial_water_reward_ready_at ??
+            seen?.tutorial_water_reward_at,
+        });
+        if (reason === "already_granted" && seen) {
+          locked.tutorial_water_reward_ready_at =
+            seen.tutorial_water_reward_ready_at;
+          locked.tutorial_water_reward_at = seen.tutorial_water_reward_at;
+        }
+      }
     }
 
     const capital = await loadCapitalForUser(client, userId);

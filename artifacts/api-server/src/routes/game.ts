@@ -314,6 +314,14 @@ router.get("/game/state", requireAuth, async (req: any, res) => {
           game.tutorial_sun_reward_at == null
             ? null
             : new Date(game.tutorial_sun_reward_at).toISOString(),
+        tutorialWaterRewardReadyAt:
+          game.tutorial_water_reward_ready_at == null
+            ? null
+            : new Date(game.tutorial_water_reward_ready_at).toISOString(),
+        tutorialWaterRewardAt:
+          game.tutorial_water_reward_at == null
+            ? null
+            : new Date(game.tutorial_water_reward_at).toISOString(),
         // Collected Care bank (0–60). Root maturation is in v2Roots.
         v2EnergySeconds,
         v2EnergyAnchorAt,

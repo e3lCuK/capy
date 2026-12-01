@@ -98,6 +98,8 @@ export interface UserState {
     tutorialWarehouseLessonAt?: string | null;
     tutorialSunCatchReadyAt?: string | null;
     tutorialSunRewardAt?: string | null;
+    tutorialWaterRewardReadyAt?: string | null;
+    tutorialWaterRewardAt?: string | null;
     /** Economy v2 available activity seconds (0–60). Isolated from v1 8h lock. */
     v2EnergySeconds?: number;
     v2EnergyAnchorAt?: number | null;
