@@ -154,7 +154,7 @@ describe("FactoryWindow", () => {
       /\.game-area--v3-roots:is\(\s*\[data-apple-window="true"\],\s*\[data-field-mode="warehouse"\],\s*\[data-factory-window="true"\],\s*\[data-dvorishche-window="true"\]\s*\) \.v3-sky-row,\s*\.game-area--v3-roots \.v3-sky-row\[data-v3-sky-vault="true"\]\s*\{[\s\S]*?z-index:\s*400;/,
     );
     expect(cssSrc).toMatch(
-      /\.field-level-guide-btn\s*\{[\s\S]*?z-index:\s*270;/,
+      /\.field-level-host,\s*\.field-account-host\s*\{[^}]*z-index:\s*90;/,
     );
     expect(cssSrc).toMatch(
       /\.game-area \[data-dev-panel="true"\]\s*\{[\s\S]*?z-index:\s*270/,

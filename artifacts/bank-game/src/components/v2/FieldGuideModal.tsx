@@ -51,7 +51,7 @@ export default function FieldGuideModal({
       data-field-guide-section={section}
     >
       <motion.div
-        className="field-guide-modal"
+        className="game-info-card field-guide-modal"
         initial={{ y: 32, opacity: 0 }}
         animate={{ y: 0, opacity: 1 }}
         exit={{ y: 32, opacity: 0 }}

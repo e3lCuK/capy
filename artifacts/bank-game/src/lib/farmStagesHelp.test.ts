@@ -24,7 +24,7 @@ describe("farm stages help (tree + warehouse + factory)", () => {
     expect(pageSrc).toContain('data-field-guide-btn="true"');
     expect(pageSrc).toContain('aria-label="Справочник"');
     expect(pageSrc).toMatch(
-      /data-field-guide-btn="true"[\s\S]{0,400}hudBookArtUrl/,
+      /artUrl=\{hudBookArtUrl\}[\s\S]{0,200}data-field-guide-btn="true"/,
     );
     expect(guideSrc).toContain("FarmStagesHelpModal");
     expect(guideSrc).toContain('label: "Строительство"');

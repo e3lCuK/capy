@@ -41,7 +41,7 @@ describe("achievements live on a field button, not in the level modal", () => {
       pageSrc.indexOf('data-field-achievements-btn="true"'),
       pageSrc.indexOf('data-field-achievements-btn="true"') + 700,
     );
-    expect(achBtn).toContain("hasPendingAchievements ? <HudNoticeOutline />");
+    expect(achBtn).toContain("notice={hasPendingAchievements}");
     expect(cssSrc).toContain(".hud-notice-outline");
     expect(cssSrc).not.toContain(".ach-fire-dot");
     expect(cssSrc).toMatch(
@@ -64,7 +64,7 @@ describe("achievements live on a field button, not in the level modal", () => {
     );
     expect(cssSrc).not.toContain(".settings-bell-dot");
     const settingsSrc = readFileSync(resolve(root, "components/SettingsWidget.tsx"), "utf8");
-    expect(settingsSrc).toContain("dailyAvailable ? <HudNoticeOutline />");
+    expect(settingsSrc).toContain("notice={dailyAvailable}");
     expect(settingsSrc).not.toContain("settings-bell-dot");
     expect(cssSrc).toContain(".settings-action-btn > svg");
     expect(cssSrc).toMatch(

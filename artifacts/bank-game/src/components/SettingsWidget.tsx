@@ -1,6 +1,6 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useAuth } from "@/lib/auth";
-import HudNoticeOutline from "@/components/HudNoticeOutline";
+import HudIconButton from "@/components/HudIconButton";
 import hudBellArtUrl from "@/assets/hud-bell.webp";
 import hudMailArtUrl from "@/assets/hud-mail.webp";
 import hudLockArtUrl from "@/assets/hud-lock.webp";
@@ -16,6 +16,11 @@ interface SettingsWidgetProps {
   dailyAvailable: boolean;
   /** Visit-day bell. Omitted during the tutorial; the main game keeps it. */
   showDailyReward?: boolean;
+  /** Bumped by the field when another window opens or the player taps outside. */
+  resetEpoch?: number;
+  onPanelChange?: (open: boolean) => void;
+  /** Mail or password is about to open. The four buttons stay on screen. */
+  onOpenForm?: () => void;
 }
 
 export default function SettingsWidget({
@@ -23,6 +28,9 @@ export default function SettingsWidget({
   onOpenDailyReward,
   dailyAvailable,
   showDailyReward = true,
+  resetEpoch = 0,
+  onPanelChange,
+  onOpenForm,
 }: SettingsWidgetProps) {
   const { logout, updateEmail, changePassword } = useAuth();
   const [panel, setPanel] = useState<SettingsPanel>(null);
@@ -41,7 +49,18 @@ export default function SettingsWidget({
     setPanel(null);
     setEmailVal(""); setEmailErr(""); setEmailOk(false);
     setNewPw(""); setPwErr(""); setPwOk(false);
+    onClose();
   }
+
+  useEffect(() => {
+    setPanel(null);
+    setEmailVal(""); setEmailErr(""); setEmailOk(false);
+    setNewPw(""); setPwErr(""); setPwOk(false);
+  }, [resetEpoch]);
+
+  useEffect(() => {
+    onPanelChange?.(panel !== null);
+  }, [panel, onPanelChange]);
 
   async function saveEmail() {
     if (emailBusy) return;
@@ -64,83 +83,103 @@ export default function SettingsWidget({
     finally { setPwBusy(false); }
   }
 
-  if (panel === "email") {
-    return (
-      <div className="settings-widget">
-        <div className="settings-icon-row">
-          <input
-            className="settings-input"
-            type="email"
-            value={emailVal}
-            onChange={e => { setEmailVal(e.target.value); setEmailErr(""); setEmailOk(false); }}
-            placeholder="email@example.com"
-            autoFocus
-            onKeyDown={e => e.key === "Enter" && saveEmail()}
-          />
-          <button className="settings-save-sm" onClick={saveEmail} disabled={emailBusy} title="Сохранить">
-            {emailBusy ? "…" : <img className="game-hud-art" src={hudCheckArtUrl} alt="" draggable={false} />}
-          </button>
-          <button className="settings-save-sm settings-close-sm" onClick={close} title="Закрыть">
-            <img className="game-hud-art" src={hudCloseArtUrl} alt="" draggable={false} />
-          </button>
-        </div>
-        {emailErr && <p className="settings-err">{emailErr}</p>}
-        {emailOk && <p className="settings-ok">Сохранено ✓</p>}
-      </div>
-    );
-  }
-
-  if (panel === "password") {
-    return (
-      <div className="settings-widget">
-        <div className="settings-icon-row">
-          <input
-            className="settings-input"
-            type="password"
-            value={newPw}
-            onChange={e => { setNewPw(e.target.value); setPwErr(""); setPwOk(false); }}
-            placeholder="Новый пароль"
-            autoFocus
-            onKeyDown={e => e.key === "Enter" && savePw()}
-          />
-          <button className="settings-save-sm" onClick={savePw} disabled={pwBusy} title="Сохранить">
-            {pwBusy ? "…" : <img className="game-hud-art" src={hudCheckArtUrl} alt="" draggable={false} />}
-          </button>
-          <button className="settings-save-sm settings-close-sm" onClick={close} title="Закрыть">
-            <img className="game-hud-art" src={hudCloseArtUrl} alt="" draggable={false} />
-          </button>
-        </div>
-        {pwErr && <p className="settings-err">{pwErr}</p>}
-        {pwOk && <p className="settings-ok">Сохранено ✓</p>}
-      </div>
-    );
-  }
-
   return (
     <div className="settings-widget">
-      <div className="settings-icon-row">
-        {showDailyReward ? (
-          <button
-            type="button"
-            className="settings-action-btn"
-            data-settings-daily="true"
-            onClick={onOpenDailyReward}
-            title="Ежедневные награды"
-          >
-            <img className="game-hud-art" src={hudBellArtUrl} alt="" draggable={false} />
-            {dailyAvailable ? <HudNoticeOutline /> : null}
-          </button>
-        ) : null}
-        <button className="settings-action-btn" onClick={() => setPanel("email")} title="Почта">
-          <img className="game-hud-art" src={hudMailArtUrl} alt="" draggable={false} />
-        </button>
-        <button className="settings-action-btn" onClick={() => setPanel("password")} title="Пароль">
-          <img className="game-hud-art" src={hudLockArtUrl} alt="" draggable={false} />
-        </button>
-        <button className="settings-action-btn settings-action-logout" onClick={() => logout()} title="Выйти">
-          <img className="game-hud-art" src={hudLogoutArtUrl} alt="" draggable={false} />
-        </button>
-      </div>
+      {panel === "email" ? (
+        <div className="settings-account-form">
+          <div className="settings-icon-row">
+            <input
+              className="settings-input"
+              type="email"
+              value={emailVal}
+              onChange={e => { setEmailVal(e.target.value); setEmailErr(""); setEmailOk(false); }}
+              placeholder="email@example.com"
+              autoFocus
+              onKeyDown={e => e.key === "Enter" && saveEmail()}
+            />
+            <button className="settings-save-sm" onClick={saveEmail} disabled={emailBusy} title="Сохранить">
+              {emailBusy ? "…" : <img className="game-hud-art" src={hudCheckArtUrl} alt="" draggable={false} />}
+            </button>
+            <button className="settings-save-sm settings-close-sm" onClick={close} title="Закрыть">
+              <img className="game-hud-art" src={hudCloseArtUrl} alt="" draggable={false} />
+            </button>
+          </div>
+          {emailErr && <p className="settings-err">{emailErr}</p>}
+          {emailOk && <p className="settings-ok">Сохранено ✓</p>}
+        </div>
+      ) : null}
+      {panel === "password" ? (
+        <div className="settings-account-form">
+          <div className="settings-icon-row">
+            <input
+              className="settings-input"
+              type="password"
+              value={newPw}
+              onChange={e => { setNewPw(e.target.value); setPwErr(""); setPwOk(false); }}
+              placeholder="Новый пароль"
+              autoFocus
+              onKeyDown={e => e.key === "Enter" && savePw()}
+            />
+            <button className="settings-save-sm" onClick={savePw} disabled={pwBusy} title="Сохранить">
+              {pwBusy ? "…" : <img className="game-hud-art" src={hudCheckArtUrl} alt="" draggable={false} />}
+            </button>
+            <button className="settings-save-sm settings-close-sm" onClick={close} title="Закрыть">
+              <img className="game-hud-art" src={hudCloseArtUrl} alt="" draggable={false} />
+            </button>
+          </div>
+          {pwErr && <p className="settings-err">{pwErr}</p>}
+          {pwOk && <p className="settings-ok">Сохранено ✓</p>}
+        </div>
+      ) : null}
+      {showDailyReward ? (
+        <HudIconButton
+          artUrl={hudBellArtUrl}
+          data-settings-daily="true"
+          data-account-notices="true"
+          aria-label="Уведомления"
+          title="Уведомления"
+          notice={dailyAvailable}
+          onClick={() => {
+            close();
+            onOpenDailyReward();
+          }}
+        />
+      ) : null}
+      <HudIconButton
+        artUrl={hudMailArtUrl}
+        data-account-mail="true"
+        aria-label="Почта"
+        title="Почта"
+        onClick={() => {
+          if (panel === "email") {
+            setPanel(null);
+            return;
+          }
+          onOpenForm?.();
+          setPanel("email");
+        }}
+      />
+      <HudIconButton
+        artUrl={hudLockArtUrl}
+        data-account-security="true"
+        aria-label="Безопасность"
+        title="Безопасность"
+        onClick={() => {
+          if (panel === "password") {
+            setPanel(null);
+            return;
+          }
+          onOpenForm?.();
+          setPanel("password");
+        }}
+      />
+      <HudIconButton
+        artUrl={hudLogoutArtUrl}
+        data-account-logout="true"
+        aria-label="Выход из аккаунта"
+        title="Выход из аккаунта"
+        onClick={() => logout()}
+      />
     </div>
   );
 }

@@ -567,9 +567,12 @@ describe("ExcessCleaningTimer display", () => {
       css.indexOf(".game-area.game-area--metelka-play .metelka-play-close"),
       css.indexOf(".metelka-result-overlay"),
     );
-    expect(css).toContain("--metelka-close-inset: 4px");
+    expect(css).toContain("--metelka-close-inset: 2px");
+    expect(css).toContain("--metelka-close-glyph-slack: calc(18px * 3 / 64)");
     expect(closeRule).toContain("top: var(--metelka-close-inset)");
-    expect(closeRule).toContain("right: var(--metelka-close-inset)");
+    expect(closeRule).toContain(
+      "right: calc(var(--metelka-close-inset) - var(--metelka-close-glyph-slack))",
+    );
     expect(closeRule).toContain("width: 44px");
     expect(closeRule).toContain("transform: none");
     expect(closeRule).not.toContain("top: 2px");

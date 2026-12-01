@@ -647,7 +647,7 @@ body:has(.kapitsa-boot-overlay) {
   container-type: inline-size;
   /* Field and every HUD control are one layer. Activity dim overlays are
      siblings at z-index 200; without this context the level badge (245),
-     settings gear (260), book and debug wrench (270) paint above that dim. */
+     settings gear (260), and debug wrench (270) paint above that dim. */
   isolation: isolate;
   touch-action: none;
   /* HUD type (capital / flask timer / Zap / activity seconds) vs field width. */
@@ -1037,7 +1037,9 @@ img.reward-credit-juice-icon,
   user-select: none;
 }
 /* Hit box stays at least 44px. The painted icon keeps --hud-gear-size. */
+.hud-icon-btn::before,
 .game-gear-btn[data-settings-gear="true"]::before,
+.field-account-host .settings-action-btn::before,
 .field-level-guide-btn::before,
 .field-level-rating-btn::before,
 .field-level-history-btn::before,
@@ -1300,19 +1302,56 @@ img.reward-credit-juice-icon,
 }
 /* Utility buttons — vertical middle. Left edge matches the ruble coin,
    which is flush with the left of the capital plaque. */
-.field-level-host {
+/* Both HUD columns. One size, one gap, one inset token.
+   44px hit boxes meet without covering the next icon. */
+.field-level-host,
+.field-account-host {
   position: absolute;
   top: 50%;
-  left: max(var(--hud-inset, 12px), env(safe-area-inset-left, 0px));
   width: var(--hud-gear-size, 32px);
   transform: translateY(-50%);
   z-index: 90;
   display: flex;
   flex-direction: column;
-  align-items: flex-start;
-  /* 44px hit boxes meet without covering the next icon. */
   gap: max(var(--hud-gear-gap, 4px), calc(44px - var(--hud-gear-size, 32px)));
   pointer-events: none;
+}
+.field-level-host {
+  left: max(var(--hud-inset, 12px), env(safe-area-inset-left, 0px));
+  align-items: flex-start;
+}
+.field-account-host {
+  right: max(var(--hud-inset, 12px), env(safe-area-inset-right, 0px));
+  align-items: flex-end;
+}
+.hud-icon-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  width: var(--hud-gear-size, 32px);
+  height: var(--hud-gear-size, 32px);
+  min-width: 0;
+  margin: 0;
+  box-sizing: border-box;
+  padding: 0;
+  flex-shrink: 0;
+  background: none;
+  border: none;
+  border-radius: 0;
+  cursor: pointer;
+  color: #5c3a1a;
+  box-shadow: none;
+  backdrop-filter: none;
+  overflow: visible;
+  pointer-events: auto;
+  transition: opacity 0.12s;
+}
+.field-level-host .hud-icon-btn:active {
+  opacity: 0.9;
+}
+.field-account-host .hud-icon-btn:hover {
+  opacity: 0.92;
 }
 /* Level HUD — top-center of play field. */
 .field-level-badge-stack {
@@ -1433,26 +1472,40 @@ img.reward-credit-juice-icon,
 }
 .field-level-host .field-level-rating-btn,
 .field-level-host .field-level-history-btn,
-.field-level-host .field-level-achievements-btn {
-  width: 100%;
-  min-width: 0;
-  margin: 0;
+.field-level-host .field-level-achievements-btn,
+.field-level-host .field-level-guide-btn {
   pointer-events: auto;
 }
 .field-level-host .game-hud-art {
   object-position: left center;
 }
-/* Handbook sits level with the debug wrench, on the opposite corner. */
-.field-level-guide-btn {
-  position: absolute;
-  left: max(var(--hud-inset, 12px), env(safe-area-inset-left, 0px));
-  bottom: max(var(--hud-inset, 12px), env(safe-area-inset-bottom, 0px));
-  z-index: 270;
-  pointer-events: auto;
+/* The widget must not become a flex item between the host and its buttons. */
+.field-account-host .settings-widget {
+  display: contents;
 }
-/* Phones: lift the corner buttons off the build marks. Desktop stays put. */
+.field-account-host .game-hud-art {
+  object-position: right center;
+}
+.field-account-host .settings-account-form {
+  position: absolute;
+  right: calc(100% + max(var(--hud-gear-gap, 4px), calc(44px - var(--hud-gear-size, 32px))));
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 2;
+  pointer-events: auto;
+  max-width: calc(
+    100cqi
+    - var(--hud-gear-size, 32px)
+    - 2 * max(var(--hud-inset, 12px), env(safe-area-inset-right, 0px))
+    - max(var(--hud-gear-gap, 4px), calc(44px - var(--hud-gear-size, 32px)))
+  );
+}
+.field-account-host .settings-account-form .settings-input {
+  min-width: 0;
+  max-width: 100%;
+}
+/* Phones: lift the debug wrench off the build marks. Desktop stays put. */
 @media (max-width: 900px) {
-  .field-level-guide-btn,
   .game-area [data-dev-panel="true"] {
     bottom: calc(max(var(--hud-inset, 12px), env(safe-area-inset-bottom, 0px)) + 8px);
   }
@@ -6260,6 +6313,7 @@ button.warehouse-energy-cell:disabled {
 .game-area--metelka-cleaning .field-level-badge-stack,
 .game-area--metelka-cleaning .field-capital-total,
 .game-area--metelka-cleaning .game-top-controls,
+.game-area--metelka-cleaning .field-account-host,
 .game-area--metelka-cleaning .game-beta-floating,
 .game-area--metelka-cleaning .session-actions-wrap,
 .game-area--metelka-cleaning .v3-capital-badge,
@@ -6275,10 +6329,13 @@ button.warehouse-energy-cell:disabled {
 .game-area.game-area--metelka-play {
   --metelka-frame: 16px;
   --metelka-hole-radius: 18px;
-  /* Center of the brown corner (band plus the rounded bulge), minus half
-     the 18px drawing. Keeps the light button on the brown with frame
-     visible on every side, and keeps the drawing inside the activity. */
-  --metelka-close-inset: 4px;
+  /* Ink margin to the outer top and right edges of the brown frame.
+     The 58×64 drawing is contained in the 18px box, so it fills the
+     height and leaves (18px * 3 / 64) empty on each side. The right
+     inset is shorter by that letterbox, which moves the cross up and
+     right until both outer margins match. */
+  --metelka-close-inset: 2px;
+  --metelka-close-glyph-slack: calc(18px * 3 / 64);
 }
 .game-area.game-area--metelka-play::after {
   content: "";
@@ -6293,7 +6350,7 @@ button.warehouse-energy-cell:disabled {
    camera. The 44px hit extends inward so overflow does not clip it. */
 .game-area.game-area--metelka-play .metelka-play-close {
   top: var(--metelka-close-inset);
-  right: var(--metelka-close-inset);
+  right: calc(var(--metelka-close-inset) - var(--metelka-close-glyph-slack));
   z-index: 261;
   pointer-events: auto;
 }
@@ -8938,14 +8995,18 @@ body.modal-open {
   transform: none !important;
 }
 
-/* Excess cleaning countdown — above cobwebs, still under the result card. */
+/* Excess cleaning countdown — above cobwebs, still under the result card.
+   0.78 is about 22% smaller and keeps the inner proportions.
+   The top edge sits just inside the brown frame, still on the green. */
 .excess-cleaning-timer {
   position: absolute;
-  top: 54px;
+  /* Zoom scales this offset too. Dividing keeps 10px of green under the frame. */
+  top: calc((var(--metelka-frame, 16px) + 10px) / 0.78);
   left: 50%;
   transform: translateX(-50%);
   z-index: 251;
   pointer-events: none;
+  zoom: 0.78;
 }
 
 .excess-cleaning-timer-capsule {
@@ -10256,6 +10317,7 @@ body.modal-open {
 }
 /* Same specificity as the icon rule above would shrink the notice stroke
    and pin it to the corner. Keep the octagon on the whole plate. */
+.hud-icon-btn .hud-notice-outline svg,
 .settings-action-btn .hud-notice-outline svg,
 .game-gear-btn .hud-notice-outline svg {
   width: 116%;
@@ -12864,6 +12926,9 @@ canvas {
 .game-page-tutorial .game-top-controls {
   z-index: 380;
   pointer-events: auto;
+}
+.game-page-tutorial .field-account-host {
+  z-index: 380;
 }
 .game-page-tutorial .field-debug-host,
 .game-page-tutorial .game-area [data-dev-panel="true"] {
@@ -17176,6 +17241,53 @@ button.v3-capital-badge:focus-visible {
 
   .mini-game-card {
     zoom: 0.78;
+  }
+
+  /* One rule for every management card. A new window joins it by
+     carrying .game-info-card, so it gets this width and zoom with the rest.
+     Lay the card out at 336px and zoom 0.78: the visible card stays 262px
+     and the contents shrink with it. Object windows keep their own zoom.
+     Height caps are divided back by the same zoom, so the visible window
+     does not get shorter. */
+  .game-info-card {
+    width: min(336px, 72vw);
+    max-width: min(336px, 72vw);
+    zoom: 0.78;
+  }
+
+  .streak-widget-modal {
+    max-height: calc(
+      (
+        100dvh
+        - max(12px, env(safe-area-inset-top, 0px))
+        - max(12px, env(safe-area-inset-bottom, 0px))
+      ) / 0.78
+    );
+  }
+
+  .field-guide-modal,
+  .inc-modal,
+  .lb-modal,
+  .lvl-modal {
+    max-height: calc(min(64vh, 500px) / 0.78);
+  }
+
+  .ach-map-modal {
+    height: calc(min(64vh, 500px) / 0.78);
+    max-height: calc(min(64vh, 500px) / 0.78);
+  }
+
+  .field-guide-title {
+    left: 96px;
+    right: 32px;
+    padding: 0;
+    transform: none;
+  }
+
+  .inc-modal-balance-num {
+    white-space: nowrap;
+    overflow-wrap: normal;
+    font-size: 1.45rem;
   }
 }
 

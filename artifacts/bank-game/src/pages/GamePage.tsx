@@ -66,7 +66,7 @@ import {
 import { growthAboveHostBottomPx } from "@/lib/growthAboveCanopy";
 import UndergroundSoilArt from "@/components/v2/UndergroundSoilArt";
 import SettingsWidget from "@/components/SettingsWidget";
-import HudNoticeOutline from "@/components/HudNoticeOutline";
+import HudIconButton from "@/components/HudIconButton";
 import EconomyV2MockLayer from "@/components/v2/EconomyV2MockLayer";
 import RootEnergyLayer from "@/components/v2/RootEnergyLayer";
 import EconomyV3RootSystem, {
@@ -89,7 +89,6 @@ import factoryJuiceCreditArtUrl from "@/assets/factory-juice-collect.webp";
 import creditGearArtUrl from "@/assets/credit-gear-icon.webp";
 import creditCoinArtUrl from "@/assets/credit-coin-icon.webp";
 import capitalTotalBannerUrl from "@/assets/capital-total-banner.webp";
-import settingsGearArtUrl from "@/assets/settings-gear.webp";
 import hudBookArtUrl from "@/assets/hud-book.webp";
 import hudTrophyArtUrl from "@/assets/hud-trophy.webp";
 import hudScrollArtUrl from "@/assets/hud-scroll.webp";
@@ -688,7 +687,8 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
   const [fadeActivities, setFadeActivities] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false); // collapsed by default
   const [historyNotif, setHistoryNotif] = useState(notif ?? false);
-  const [showSettings, setShowSettings] = useState(false);
+  const [accountFormOpen, setAccountFormOpen] = useState(false);
+  const [accountReset, setAccountReset] = useState(0);
   const settingsRef = useRef<HTMLDivElement>(null);
   const autoClaimedOnLoadRef = useRef(false);
   const [levelUpData, setLevelUpData] = useState<{ level: number } | null>(null);
@@ -1405,15 +1405,15 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
   }, [showXpHistory]);
 
   useEffect(() => {
-    if (!showSettings) return;
+    if (!accountFormOpen) return;
     function handleClick(e: MouseEvent) {
       if (settingsRef.current && !settingsRef.current.contains(e.target as Node)) {
-        setShowSettings(false);
+        setAccountReset((n) => n + 1);
       }
     }
     document.addEventListener("mousedown", handleClick);
     return () => document.removeEventListener("mousedown", handleClick);
-  }, [showSettings]);
+  }, [accountFormOpen]);
 
   const [sessionScores, setSessionScores] = useState<{
     water: number;
@@ -2506,7 +2506,7 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
     setShowXpHistory(false);
     setShowAchievements(false);
     setShowLevelModal(false);
-    setShowSettings(false);
+    setAccountReset((n) => n + 1);
   }
   /**
    * Same branches as each window's X. Does not start or finish an activity,
@@ -8699,9 +8699,6 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
               }}
             />
             ) : null}
-            {!metelkaPlayClosed ? (
-              <ExcessCleaningTimer session={game.v2Excess?.session} />
-            ) : null}
             {metelkaFinishError ? (
               <div
                 data-metelka-finish-error="true"
@@ -8983,6 +8980,9 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
         </div>
         </div>
         <div className="field-hud" data-field-hud="true">
+        {!metelkaPlayClosed ? (
+          <ExcessCleaningTimer session={game.v2Excess?.session} />
+        ) : null}
         {excessCleaning && !metelkaPlayClosed ? (
           <button
             type="button"
@@ -8994,71 +8994,40 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
             }}
           />
         ) : null}
-        {/* Settings gear: first tutorial step and the main game. */}
-        <div className="game-top-controls" data-field-settings="true">
-          {showSettings && !tutorialDone ? (
-            <div
-              className="tutorial-settings-catch"
-              onPointerDown={(e) => {
-                e.preventDefault();
-                e.stopPropagation();
-                setShowSettings(false);
-              }}
-            />
-          ) : null}
-          <div ref={settingsRef} className="game-gear-wrap">
-            <button
-              type="button"
-              className="game-gear-btn"
-              data-settings-gear="true"
-            onClick={() => {
-              if (showSettings) {
-                setShowSettings(false);
-                return;
-              }
-              closeDebugPanel();
-              if (tutorialDone) {
-                closeObjectWindowForInterface();
-                closeInterfaceWindows();
-              }
-              setShowSettings(true);
+        {/* Account buttons: first tutorial step and the main game. */}
+        {accountFormOpen && !tutorialDone ? (
+          <div
+            className="tutorial-settings-catch"
+            onPointerDown={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              setAccountReset((n) => n + 1);
             }}
-              title="Настройки"
-            >
-              <img
-                className="game-settings-gear-art"
-                src={settingsGearArtUrl}
-                alt=""
-                draggable={false}
-              />
-              {tutorialDone && visitRewardNotice ? <HudNoticeOutline /> : null}
-            </button>
-            {debugCut ? null : (
-            <AnimatePresence>
-              {showSettings && (
-                <motion.div
-                  className="game-settings-dropdown"
-                  data-settings-dropdown="true"
-                  initial={{ opacity: 0, y: -6, scale: 0.97 }}
-                  animate={{ opacity: 1, y: 0, scale: 1 }}
-                  exit={{ opacity: 0, y: -6, scale: 0.97 }}
-                  transition={{ duration: 0.15 }}
-                >
-                  <SettingsWidget
-                    onClose={() => setShowSettings(false)}
-                    onOpenDailyReward={() => {
-                      closeDebugPanel();
-                      setShowSettings(false);
-                      setShowStreakWidget(true);
-                    }}
-                    dailyAvailable={visitRewardNotice}
-                    showDailyReward={tutorialDone}
-                  />
-                </motion.div>
-              )}
-            </AnimatePresence>
-            )}
-          </div>
+          />
+        ) : null}
+        <div className="field-account-host" data-field-settings="true" ref={settingsRef}>
+          <SettingsWidget
+            onClose={() => setAccountFormOpen(false)}
+            onPanelChange={setAccountFormOpen}
+            onOpenForm={() => {
+              closeDebugPanel();
+              if (!tutorialDone) return;
+              closeObjectWindowForInterface();
+              setShowDepositInfo(false);
+              setShowFieldGuide(false);
+              setShowXpHistory(false);
+              setShowAchievements(false);
+              setShowLevelModal(false);
+            }}
+            resetEpoch={accountReset}
+            onOpenDailyReward={() => {
+              closeDebugPanel();
+              setAccountReset((n) => n + 1);
+              setShowStreakWidget(true);
+            }}
+            dailyAvailable={visitRewardNotice}
+            showDailyReward={tutorialDone}
+          />
         </div>
         {/* Total capital — top-left. Level stays top-center. */}
         {tutorialDone ||
@@ -9151,36 +9120,18 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
             />
           )}
         </div>
-        {tutorialDone || tutorialLeave ? (
-          <button
-            type="button"
-            className={`game-gear-btn field-level-guide-btn${
-              tutorialLeave ? " field-hud-reveal" : ""
-            }`}
-            data-field-guide-btn="true"
-            aria-label="Справочник"
-            title="Справочник"
-            onClick={() => {
-              closeDebugPanel();
-              closeObjectWindowForInterface();
-              closeInterfaceWindows();
-              setShowFieldGuide(true);
-            }}
-          >
-            <img className="game-hud-art" src={hudBookArtUrl} alt="" draggable={false} />
-          </button>
-        ) : null}
         <div className="field-level-host" data-field-level-host="true">
           {tutorialDone || tutorialLeave ? (
             <>
-              <button
-                type="button"
-                className={`game-gear-btn field-level-history-btn${
+              <HudIconButton
+                className={`field-level-history-btn${
                   tutorialLeave ? " field-hud-reveal" : ""
                 }`}
+                artUrl={hudScrollArtUrl}
                 data-field-history-btn="true"
                 aria-label="История начислений"
                 title="История начислений"
+                notice={historyNotif}
                 onClick={() => {
                   closeDebugPanel();
                   closeObjectWindowForInterface();
@@ -9188,15 +9139,12 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
                   setShowDepositInfo(true);
                   setHistoryNotif(false);
                 }}
-              >
-                <img className="game-hud-art" src={hudScrollArtUrl} alt="" draggable={false} />
-                {historyNotif ? <HudNoticeOutline /> : null}
-              </button>
-              <button
-                type="button"
-                className={`game-gear-btn field-level-rating-btn${
+              />
+              <HudIconButton
+                className={`field-level-rating-btn${
                   tutorialLeave ? " field-hud-reveal" : ""
                 }`}
+                artUrl={hudTrophyArtUrl}
                 data-field-rating-btn="true"
                 aria-label="Рейтинг"
                 title="Рейтинг"
@@ -9206,27 +9154,38 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
                   closeInterfaceWindows();
                   setShowXpHistory(true);
                 }}
-              >
-                <img className="game-hud-art" src={hudTrophyArtUrl} alt="" draggable={false} />
-              </button>
-              <button
-                type="button"
-                className={`game-gear-btn field-level-achievements-btn${
+              />
+              <HudIconButton
+                className={`field-level-achievements-btn${
                   tutorialLeave ? " field-hud-reveal" : ""
                 }`}
+                artUrl={hudMedalArtUrl}
                 data-field-achievements-btn="true"
                 aria-label="Достижения"
                 title="Достижения"
+                notice={hasPendingAchievements}
                 onClick={() => {
                   closeDebugPanel();
                   closeObjectWindowForInterface();
                   closeInterfaceWindows();
                   setShowAchievements(true);
                 }}
-              >
-                <img className="game-hud-art" src={hudMedalArtUrl} alt="" draggable={false} />
-                {hasPendingAchievements ? <HudNoticeOutline /> : null}
-              </button>
+              />
+              <HudIconButton
+                className={`field-level-guide-btn${
+                  tutorialLeave ? " field-hud-reveal" : ""
+                }`}
+                artUrl={hudBookArtUrl}
+                data-field-guide-btn="true"
+                aria-label="Справочник"
+                title="Справочник"
+                onClick={() => {
+                  closeDebugPanel();
+                  closeObjectWindowForInterface();
+                  closeInterfaceWindows();
+                  setShowFieldGuide(true);
+                }}
+              />
             </>
           ) : null}
         </div>
@@ -11593,7 +11552,7 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
             onClick={dismissStreakWidget}
           >
             <motion.div
-              className="streak-widget-modal"
+              className="game-info-card streak-widget-modal"
               role="dialog"
               aria-modal="true"
               aria-label="Посещения"
@@ -11821,7 +11780,7 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
             onClick={() => setShowXpHistory(false)}
           >
             <motion.div
-              className="lb-modal"
+              className="game-info-card lb-modal"
               initial={{ y: 32, opacity: 0 }}
               animate={{ y: 0, opacity: 1 }}
               exit={{ y: 32, opacity: 0 }}
@@ -11935,7 +11894,7 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
             }}
           >
             <motion.div
-              className="lvl-modal"
+              className="game-info-card lvl-modal"
               initial={{ y: 32, opacity: 0 }}
               animate={{ y: 0, opacity: 1 }}
               exit={{ y: 32, opacity: 0 }}
@@ -12050,7 +12009,7 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
             onClick={() => setShowDepositInfo(false)}
           >
             <motion.div
-              className="inc-modal"
+              className="game-info-card inc-modal"
               initial={{ y: 32, opacity: 0 }}
               animate={{ y: 0, opacity: 1 }}
               exit={{ y: 32, opacity: 0 }}

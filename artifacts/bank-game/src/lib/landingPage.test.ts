@@ -37,6 +37,21 @@ describe("landing page matches the demo-account screen", () => {
     expect(desktop).toContain("zoom: 0.78");
     expect(desktop).toContain("--game-card-w: min(262px, 56vw)");
     expect(desktop).toContain("--hud-gear-size: clamp(32px, 7.2cqi, 34px)");
+    expect(desktop).toContain(".game-info-card {");
+    expect(desktop).toMatch(
+      /\.game-info-card \{\s*width: min\(336px, 72vw\);\s*max-width: min\(336px, 72vw\);\s*zoom: 0\.78;/,
+    );
+    const game = readFileSync(resolve(root, "pages/GamePage.tsx"), "utf8");
+    expect(game).toContain('className="game-info-card streak-widget-modal"');
+    expect(game).toContain('className="game-info-card inc-modal"');
+    expect(desktop).not.toMatch(/\.streak-widget-modal \{\s*zoom:/);
+    expect(desktop).toContain("max-height: calc(min(64vh, 500px) / 0.78)");
+    const objectZoom = desktop.slice(
+      desktop.indexOf(".warehouse-window,"),
+      desktop.indexOf(".game-area {"),
+    );
+    expect(objectZoom).toContain("zoom: 0.624");
+    expect(objectZoom).not.toContain("zoom: 0.78");
     expect(css).toContain("--field-iso-tree-scale: 1.5");
     expect(css).toContain("--field-world-width: 1920px");
   });

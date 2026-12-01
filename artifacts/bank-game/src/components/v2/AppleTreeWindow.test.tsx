@@ -77,7 +77,7 @@ describe("AppleTreeWindow", () => {
     expect(cssSrc).toContain("overflow-y: auto");
     expect(cssSrc).toMatch(/\.warehouse-window-close::before[\s\S]*?width:\s*55px/);
     expect(cssSrc).toMatch(
-      /\.game-gear-btn\[data-settings-gear="true"\]::before[\s\S]*?width:\s*44px/,
+      /\.field-account-host \.settings-action-btn::before[\s\S]*?width:\s*44px/,
     );
     expect(render()).not.toContain("data-apple-tutorial-rocket");
   });

@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const page = readFileSync(join(here, "../pages/GamePage.tsx"), "utf8");
+const settings = readFileSync(join(here, "../components/SettingsWidget.tsx"), "utf8");
 const css = readFileSync(join(here, "../bank.css"), "utf8");
 const bg = readFileSync(join(here, "../components/GameAreaBg.tsx"), "utf8");
 
@@ -29,11 +30,19 @@ describe("Stage 1 — no top nav; floating gear only", () => {
     expect(page).toContain('from "@/components/SettingsWidget"');
   });
 
-  it("4. gear remains clickable on the play field", () => {
-    expect(page).toContain('data-settings-gear="true"');
+  it("4. account buttons stay on the play field", () => {
+    expect(page).toContain('className="field-account-host"');
     expect(page).toContain('data-field-settings="true"');
-    expect(page).toContain("setShowSettings");
-    expect(page).toContain("game-gear-btn");
+    expect(page).not.toContain('data-settings-gear="true"');
+    expect(page).not.toContain("data-settings-dropdown");
+    expect(settings).toContain('aria-label="Уведомления"');
+    expect(settings).toContain('aria-label="Почта"');
+    expect(settings).toContain('aria-label="Безопасность"');
+    expect(settings).toContain('aria-label="Выход из аккаунта"');
+    expect(page).toContain("<HudIconButton");
+    expect(settings).toContain("<HudIconButton");
+    expect(css).toMatch(/\.hud-icon-btn\s*\{[\s\S]*?width:\s*var\(--hud-gear-size/);
+    expect(css).toMatch(/\.hud-icon-btn\s*\{[\s\S]*?height:\s*var\(--hud-gear-size/);
     // Cream shell, no rim (same language as the eye control).
     expect(css).toMatch(/\.game-gear-btn\s*\{[\s\S]*?border:\s*none/);
     expect(css).toMatch(/\.settings-action-btn\s*\{[\s\S]*?border:\s*none/);

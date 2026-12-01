@@ -609,7 +609,7 @@ export default function AchievementsModal({
       onClick={onClose}
     >
       <motion.div
-        className="ach-map-modal"
+        className="game-info-card ach-map-modal"
         role="dialog"
         aria-modal="true"
         aria-labelledby="ach-map-title"

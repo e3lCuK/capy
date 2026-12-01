@@ -104,22 +104,22 @@ describe("field level host (capital top-left, buttons left and vertically center
       /\.field-level-badge-stack\s*\{[^}]*left:\s*50%/s,
     );
     expect(cssSrc).toMatch(
-      /\.field-level-host\s*\{[^}]*flex-direction:\s*column/s,
+      /\.field-level-host,\s*\.field-account-host\s*\{[^}]*flex-direction:\s*column/s,
     );
     expect(cssSrc).toMatch(
       /\.field-level-host\s*\{[^}]*align-items:\s*flex-start/s,
     );
     expect(cssSrc).toMatch(
-      /\.field-level-host\s*\{[^}]*width:\s*var\(--hud-gear-size/s,
+      /\.field-level-host,\s*\.field-account-host\s*\{[^}]*width:\s*var\(--hud-gear-size/s,
     );
     expect(cssSrc).toMatch(
-      /\.field-level-host\s*\{[^}]*top:\s*50%/s,
+      /\.field-level-host,\s*\.field-account-host\s*\{[^}]*top:\s*50%/s,
     );
     expect(cssSrc).toMatch(
       /\.field-level-host\s*\{[^}]*left:\s*max\(var\(--hud-inset/s,
     );
     expect(cssSrc).toMatch(
-      /\.field-level-host\s*\{[^}]*transform:\s*translateY\(-50%\)/s,
+      /\.field-level-host,\s*\.field-account-host\s*\{[^}]*transform:\s*translateY\(-50%\)/s,
     );
     expect(cssSrc).toMatch(
       /\.field-capital-total\s*\{[^}]*z-index:\s*90/,
@@ -164,12 +164,26 @@ describe("field level host (capital top-left, buttons left and vertically center
     expect(widgetSrc).not.toContain("strokeLinejoin=\"round\"");
   });
 
-  it("settings gear floats on the field (no topbar)", () => {
+  it("account column floats on the field (no topbar)", () => {
     expect(pageSrc).toContain('data-field-settings="true"');
+    expect(pageSrc).toContain('className="field-account-host"');
     expect(pageSrc).not.toContain("data-topbar-settings");
+    expect(pageSrc).not.toContain('data-settings-gear="true"');
+    expect(cssSrc).toMatch(
+      /\.field-level-host,\s*\.field-account-host\s*\{[^}]*top:\s*50%/,
+    );
+    expect(cssSrc).toMatch(
+      /\.field-level-host,\s*\.field-account-host\s*\{[^}]*transform:\s*translateY\(-50%\)/,
+    );
+    expect(cssSrc).toMatch(
+      /\.field-level-host,\s*\.field-account-host\s*\{[^}]*width:\s*var\(--hud-gear-size/,
+    );
+    expect(cssSrc).toMatch(
+      /\.field-level-host,\s*\.field-account-host\s*\{[^}]*gap:\s*max\(var\(--hud-gear-gap/,
+    );
   });
 
-  it("history, rating, and achievements sit in the left column; the guide is bottom-left", () => {
+  it("history, rating, achievements, and the guide sit in the left column", () => {
     expect(pageSrc).toContain('data-field-guide-btn="true"');
     expect(pageSrc).toContain("field-level-guide-btn");
     expect(pageSrc).toContain('aria-label="Справочник"');
@@ -199,17 +213,23 @@ describe("field level host (capital top-left, buttons left and vertically center
     const worldIdx = pageSrc.indexOf('data-field-world="true"');
     const hudIdx = pageSrc.indexOf('data-field-hud="true"');
     expect(guideIdx).toBeGreaterThan(-1);
-    expect(guideIdx).toBeLessThan(hostIdx);
     expect(historyIdx).toBeGreaterThan(hostIdx);
     expect(ratingIdx).toBeGreaterThan(historyIdx);
     expect(achBtnIdx).toBeGreaterThan(ratingIdx);
+    expect(guideIdx).toBeGreaterThan(achBtnIdx);
     expect(vaultIdx).toBeGreaterThan(worldIdx);
     expect(vaultIdx).toBeLessThan(hudIdx);
     expect(achBtnIdx).toBeGreaterThan(hudIdx);
     expect(cssSrc).toMatch(
-      /\.field-level-guide-btn\s*\{[^}]*left:\s*max\(var\(--hud-inset/s,
+      /\.field-level-host,\s*\.field-account-host\s*\{[^}]*top:\s*50%/,
     );
     expect(cssSrc).toMatch(
+      /\.field-level-host,\s*\.field-account-host\s*\{[^}]*transform:\s*translateY\(-50%\)/,
+    );
+    expect(cssSrc).toMatch(
+      /\.field-level-host \.field-level-guide-btn[\s\S]*?pointer-events:\s*auto/,
+    );
+    expect(cssSrc).not.toMatch(
       /\.field-level-guide-btn\s*\{[^}]*bottom:\s*max\(var\(--hud-inset/s,
     );
     expect(cssSrc).toContain(".field-level-achievements-btn");
@@ -219,7 +239,7 @@ describe("field level host (capital top-left, buttons left and vertically center
     expect(cssSrc).toMatch(
       /\.field-level-host \.field-level-achievements-btn[\s\S]*?pointer-events:\s*auto/,
     );
-    expect(pageSrc).toContain("historyNotif ? <HudNoticeOutline />");
+    expect(pageSrc).toContain("notice={historyNotif}");
     expect(cssSrc).toContain(".hud-notice-outline");
     expect(cssSrc).not.toContain(".field-level-history-notif");
     const ratingBtn = pageSrc.slice(
@@ -227,10 +247,7 @@ describe("field level host (capital top-left, buttons left and vertically center
       pageSrc.indexOf('data-field-achievements-btn="true"'),
     );
     expect(ratingBtn).not.toContain("HudNoticeOutline");
-    const guideBtn = pageSrc.slice(
-      pageSrc.indexOf('data-field-guide-btn="true"'),
-      pageSrc.indexOf('data-field-level-host="true"'),
-    );
+    const guideBtn = pageSrc.slice(guideIdx, guideIdx + 700);
     expect(guideBtn).not.toContain("HudNoticeOutline");
     expect(cssSrc).toMatch(/\.game-gear-btn\s*\{[\s\S]*?border:\s*none/);
   });

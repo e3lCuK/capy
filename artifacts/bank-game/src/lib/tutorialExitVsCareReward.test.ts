@@ -85,17 +85,20 @@ describe("tutorial exit vs Care reward animation", () => {
   it("tutorial chrome: gear stays available; sky close / apple / mm / level badges gated", () => {
     expect(pageSrc).toContain("v3-sky-hud-close-btn");
     expect(pageSrc).toContain(
-      "Settings gear: first tutorial step and the main game.",
+      "Account buttons: first tutorial step and the main game.",
     );
     expect(pageSrc).toContain('data-field-settings="true"');
-    const gearHost = pageSrc.indexOf('data-settings-gear="true"');
-    expect(gearHost).toBeGreaterThan(-1);
-    const gearBefore = pageSrc.slice(Math.max(0, gearHost - 600), gearHost);
-    expect(gearBefore).not.toContain("tutorialDone || tutorialLeave");
+    const accountHost = pageSrc.indexOf('className="field-account-host"');
+    expect(accountHost).toBeGreaterThan(-1);
+    const accountBefore = pageSrc.slice(Math.max(0, accountHost - 600), accountHost);
+    expect(accountBefore).not.toContain("tutorialDone || tutorialLeave");
     expect(pageSrc).toContain("showDailyReward={tutorialDone}");
-    expect(pageSrc).toContain(
-      "{tutorialDone && visitRewardNotice ? <HudNoticeOutline /> : null}",
+    expect(pageSrc).toContain("dailyAvailable={visitRewardNotice}");
+    const settingsSrc = readFileSync(
+      join(here, "../components/SettingsWidget.tsx"),
+      "utf8",
     );
+    expect(settingsSrc).toContain("notice={dailyAvailable}");
     expect(pageSrc).toContain("tutorialDone || tutorialShowAppleBadge");
     expect(pageSrc).toContain("data-field-level-host=\"true\"");
     expect(pageSrc).toContain('data-vault-field-host="true"');
