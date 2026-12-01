@@ -31,6 +31,16 @@ describe("landing page matches the demo-account screen", () => {
     expect(page).not.toContain("onClick={onLogin}");
   });
 
+  it("shrinks the desktop start card without scaling the field", () => {
+    const desktop = css.slice(css.indexOf("Desktop letterbox"));
+    expect(desktop).toContain("@media (min-width: 720px) and (min-height: 501px)");
+    expect(desktop).toContain("zoom: 0.78");
+    expect(desktop).toContain("--game-card-w: min(262px, 56vw)");
+    expect(desktop).toContain("--hud-gear-size: clamp(32px, 7.2cqi, 34px)");
+    expect(css).toContain("--field-iso-tree-scale: 1.5");
+    expect(css).toContain("--field-world-width: 1920px");
+  });
+
   it("reuses the grass field without a new texture", () => {
     const field = css.slice(
       css.indexOf(".kapitsa-field-bg {"),

@@ -17149,6 +17149,47 @@ button.v3-capital-badge:focus-visible {
   }
 }
 
+/* Desktop letterbox. The phone layout stays at 1. From a 720×501 window
+   the interface step is 0.78 (about 22% smaller): start cards, the shared
+   card width, object windows, HUD caps, the tutorial dialog, and minigames.
+   The 1920×1080 field and its object scales are not part of this step.
+   Short landscape phones stay on their own 0.612 / 0.82 rules. */
+@media (min-width: 720px) and (min-height: 501px) {
+  :root {
+    --game-card-w: min(262px, 56vw);
+  }
+
+  .kapitsa-stage.onboarding-page .onboarding-center {
+    zoom: 0.78;
+  }
+
+  .warehouse-window,
+  .farm-capital-board {
+    zoom: 0.624;
+  }
+
+  .game-area {
+    --hud-inset: clamp(12px, 2.5cqi, 16px);
+    --hud-gear-size: clamp(32px, 7.2cqi, 34px);
+    --v3-flask-font-size: clamp(7.5px, 1.7cqi, 8px);
+  }
+
+  .mini-game-card {
+    zoom: 0.78;
+  }
+}
+
+/* Wider than the phone tutorial layout, so the 760px cloud rules stay intact. */
+@media (min-width: 761px) and (min-height: 501px) {
+  .game-page {
+    --tutorial-farmer-h: min(40.5vh, 328px);
+  }
+
+  .tutorial-intro-overlay--beside-farmer .tutorial-intro-card {
+    width: min(281px, calc(100vw - var(--tutorial-farmer-inset) - var(--tutorial-farmer-w) - 22px));
+  }
+}
+
 /* Short phone landscape: keep the component width, cap the height.
    The sheet, list, or map already scrolls. Do not set width or zoom. */
 @media (max-width: 900px) and (max-height: 500px) {
