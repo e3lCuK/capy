@@ -8,6 +8,8 @@ export const V3_FACTORY_STAGE_MAX = 5;
 export const V3_FACTORY_PROGRESS_UNIT = 100;
 export const V3_FACTORY_APPLES_PER_CYCLE = 3;
 export const V3_FACTORY_LOAD_BATCH = 3;
+/** Shortest factory water session, in seconds. Same gate as the server. */
+export const V3_FACTORY_T_MIN = 5;
 export const V3_FACTORY_STAGE_LIFETIME = [0, 25, 75, 150, 300] as const;
 export const V3_FACTORY_STAGE_MULTIPLIER = [
   1, 1.25, 1.5, 1.75, 2,

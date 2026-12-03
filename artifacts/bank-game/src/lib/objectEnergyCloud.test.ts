@@ -7,6 +7,10 @@ import FieldIsoTileLayer from "@/components/FieldIsoTileLayer";
 import { dvorishcheColumnLiveSeconds } from "@/components/v2/DvorishcheExcessColumn";
 import type { EconomyV2ExcessState } from "@/lib/api";
 import {
+  factoryCoveredSeconds,
+  V3_FACTORY_T_MIN,
+} from "@/lib/juiceProduction";
+import {
   dvorishcheEnergyCloudParts,
   energyBackedShare,
   OBJECT_ENERGY_OUTLINE_GOLD_SHARE,
@@ -169,6 +173,9 @@ describe("object energy cloud", () => {
     expect(tones).toContain("tree:");
     expect(tones).toContain("warehouse:");
     expect(tones).toContain("factory:");
+    expect(tones).toContain(
+      "factoryCoveredSeconds(factory.loadedApples, factory.stage) >=\n          V3_FACTORY_T_MIN",
+    );
     expect(tones).toContain("dvorishche: resolveYardEnergyOutline(");
     expect(tones).not.toContain("cleaner");
     expect(tones).not.toContain("vault");
@@ -179,6 +186,39 @@ describe("object energy cloud", () => {
     expect(cssSrc).toMatch(
       /\.field-level-badge-stack\s*\{[^}]*z-index:\s*245/,
     );
+  });
+
+  it("shows the factory outline only when apples cover five seconds", () => {
+    const stages = [
+      [1, 0.6],
+      [2, 1.2],
+      [3, 1.8],
+      [4, 2.4],
+      [5, 3],
+    ] as const;
+    const outline = (
+      energySeconds: number,
+      loadedApples: number,
+      stage: (typeof stages)[number][0],
+      rootOrigin?: { backedSeconds?: number; freeSeconds?: number },
+    ) =>
+      factoryCoveredSeconds(loadedApples, stage) >= V3_FACTORY_T_MIN
+        ? resolveObjectEnergyOutline(energySeconds, rootOrigin)
+        : null;
+
+    for (const [stage, apples] of stages) {
+      expect(factoryCoveredSeconds(apples, stage)).toBe(V3_FACTORY_T_MIN);
+      expect(factoryCoveredSeconds(apples - 0.001, stage)).toBeLessThan(
+        V3_FACTORY_T_MIN,
+      );
+      expect(outline(4.99, apples, stage)).toBeNull();
+      expect(outline(5, apples - 0.001, stage)).toBeNull();
+      expect(outline(5, apples, stage)).toBe("red");
+      expect(outline(5, apples, stage, { backedSeconds: 6 })).toBe("gold");
+      expect(outline(5, apples, stage, { backedSeconds: 5, freeSeconds: 5 })).toBe(
+        "red",
+      );
+    }
   });
 
   it("counts yard column energy and the transferred timer once", () => {

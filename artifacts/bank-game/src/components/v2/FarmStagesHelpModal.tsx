@@ -89,12 +89,14 @@ function TreeStagesHelpBody({ mm }: { mm: number }) {
   const nowVisual = growthNow.stage - 1;
   return (
     <>
-      <p className="tree-stage-now" data-tree-stage-now="true">
-        {growthNow.headline}
-      </p>
-      <p className="tree-stage-range flask-help-body">
-        Уход за яблоней приносит яблоки. Стадия увеличивает урожай.
-      </p>
+      <div className="field-guide-card">
+        <p className="tree-stage-now" data-tree-stage-now="true">
+          {growthNow.headline}
+        </p>
+        <p className="tree-stage-range flask-help-body">
+          Уход за яблоней приносит яблоки. Стадия увеличивает урожай.
+        </p>
+      </div>
       <div className="tree-stages-list">
         {TREE_STAGE_HELP_ROWS.map((i) => {
           const isCurrent = nowVisual === i;
@@ -102,7 +104,7 @@ function TreeStagesHelpBody({ mm }: { mm: number }) {
           return (
             <div
               key={i}
-              className={`tree-stage-row${isCurrent ? " tree-stage-row-current" : ""}${!isCurrent && isDone ? " tree-stage-row-done" : ""}`}
+              className={`tree-stage-row field-guide-card${isCurrent ? " tree-stage-row-current" : ""}${!isCurrent && isDone ? " tree-stage-row-done" : ""}`}
             >
               <span className="tree-stage-art" aria-hidden="true" data-tree-stage={i}>
                 <StageObjectIcon src={treeArtUrl} index={i} />
@@ -138,14 +140,16 @@ function WarehouseStagesHelpBody({ capacity }: { capacity: number }) {
   const now = describeCurrentWarehouseStage(capacity);
   return (
     <>
-      <p className="tree-stage-now" data-warehouse-stage-now="true">
-        {now.headline}
-      </p>
-      <p className="tree-stage-range flask-help-body">
-        Уход за складом приносит шестерёнки. Одна шестерёнка добавляет одно
-        место. Яблоки, сок и шестерёнки делят эту ёмкость. Стадия ускоряет
-        получение шестерёнок.
-      </p>
+      <div className="field-guide-card">
+        <p className="tree-stage-now" data-warehouse-stage-now="true">
+          {now.headline}
+        </p>
+        <p className="tree-stage-range flask-help-body">
+          Уход за складом приносит шестерёнки. Одна шестерёнка добавляет одно
+          место. Яблоки, сок и шестерёнки делят эту ёмкость. Стадия ускоряет
+          получение шестерёнок.
+        </p>
+      </div>
       <div className="tree-stages-list">
         {V3_WAREHOUSE_STAGE_TABLE.map((row) => {
           const isCurrent = now.stage === row.stage;
@@ -153,7 +157,7 @@ function WarehouseStagesHelpBody({ capacity }: { capacity: number }) {
           return (
             <div
               key={row.stage}
-              className={`tree-stage-row${isCurrent ? " tree-stage-row-current" : ""}${!isCurrent && isDone ? " tree-stage-row-done" : ""}`}
+              className={`tree-stage-row field-guide-card${isCurrent ? " tree-stage-row-current" : ""}${!isCurrent && isDone ? " tree-stage-row-done" : ""}`}
             >
               <span
                 className="tree-stage-art"
@@ -195,13 +199,15 @@ function FactoryStagesHelpBody({ lifetimeJuice }: { lifetimeJuice: number }) {
   const now = describeCurrentFactoryStage(lifetimeJuice);
   return (
     <>
-      <p className="tree-stage-now" data-factory-stage-now="true">
-        {now.headline}
-      </p>
-      <p className="tree-stage-range flask-help-body">
-        Завод перерабатывает яблоки в сок. Сок хранится на складе. Стадия
-        задаёт загрузку и ускоряет варку.
-      </p>
+      <div className="field-guide-card">
+        <p className="tree-stage-now" data-factory-stage-now="true">
+          {now.headline}
+        </p>
+        <p className="tree-stage-range flask-help-body">
+          Завод перерабатывает яблоки в сок. Сок хранится на складе. Стадия
+          задаёт загрузку и ускоряет варку.
+        </p>
+      </div>
       <div className="tree-stages-list">
         {V3_FACTORY_STAGE_TABLE.map((row) => {
           const isCurrent = now.stage === row.stage;
@@ -209,7 +215,7 @@ function FactoryStagesHelpBody({ lifetimeJuice }: { lifetimeJuice: number }) {
           return (
             <div
               key={row.stage}
-              className={`tree-stage-row${isCurrent ? " tree-stage-row-current" : ""}${!isCurrent && isDone ? " tree-stage-row-done" : ""}`}
+              className={`tree-stage-row field-guide-card${isCurrent ? " tree-stage-row-current" : ""}${!isCurrent && isDone ? " tree-stage-row-done" : ""}`}
             >
               <span
                 className="tree-stage-art"

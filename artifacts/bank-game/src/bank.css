@@ -1520,6 +1520,7 @@ img.reward-credit-juice-icon,
   border-radius: 22px;
   width: var(--game-card-w);
   max-width: var(--game-card-w);
+  min-width: 0;
   max-height: min(64vh, 500px);
   display: flex;
   flex-direction: column;
@@ -6133,30 +6134,43 @@ button.warehouse-energy-cell:disabled {
   border: 2px solid #faedda;
 }
 
-.field-guide-modal .flask-help-row,
-.field-guide-modal .flask-help-row--red,
-.field-guide-modal .flask-help-row--gold,
-.field-guide-modal .flask-help-row--grey {
-  background: #f8e8cf;
-  border: 2px solid #efd3ae;
-  border-radius: 16px;
-  box-shadow:
-    inset 0 2px 0 rgba(255, 250, 240, 0.85),
-    0 2px 0 rgba(214, 176, 130, 0.32);
+/* Shared handbook card. Time rows, stage rows, and text blocks use this once. */
+.field-guide-modal .field-guide-card {
+  background: #fff6e8;
+  border: 1px solid #efd3ae;
+  border-radius: 12px;
+  box-shadow: none;
+  padding: 10px 12px;
+  min-width: 0;
+  max-width: 100%;
 }
 
-.field-guide-modal .flask-help-intervals .tree-stage-row,
+.field-guide-modal .field-guide-sheet,
+.field-guide-modal .field-guide-panels,
+.field-guide-modal .field-guide-panel,
+.field-guide-modal .field-guide-chapter,
+.field-guide-modal .flask-help-panels,
+.field-guide-modal .farm-stages-help-panels {
+  min-width: 0;
+}
+
+.field-guide-modal .flask-help-panel:not(.flask-help-panel--inactive),
+.field-guide-modal .farm-stages-help-panel,
+.field-guide-modal .flask-help-notes,
+.field-guide-modal .tree-stages-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+}
+
+.field-guide-modal .flask-help-notes {
+  margin-top: 8px;
+}
+
 .field-guide-modal .vault-capital-help-panels .tree-stages-list:not(.flask-help-list) .tree-stage-row {
   background: #e7f6d8;
   border: 1px solid #c6e7b4;
-  border-radius: 12px;
-  min-height: 40px;
-  box-shadow: none;
-}
-
-.field-guide-modal .farm-stages-help-panel .tree-stage-row {
-  background: #fff6e8;
-  border: 1px solid #efd3ae;
   border-radius: 12px;
   min-height: 40px;
   box-shadow: none;
@@ -6174,10 +6188,22 @@ button.warehouse-energy-cell:disabled {
 }
 
 .field-guide-modal .tree-stages-list .tree-stage-name,
-.field-guide-modal .tree-stage-now,
-.field-guide-modal .flask-help-intervals-title,
 .field-guide-modal .flask-help-lead {
   color: #543c20;
+}
+
+.field-guide-modal .tree-stage-now,
+.field-guide-modal .flask-help-intervals-title {
+  margin: 0;
+}
+
+.field-guide-modal .field-guide-card .tree-stage-now,
+.field-guide-modal .field-guide-card .flask-help-intervals-title {
+  margin: 0 0 4px;
+}
+
+.field-guide-modal .tree-stage-now + .flask-help-body {
+  margin: 0;
 }
 
 .field-guide-modal .tree-stage-range,
@@ -6187,29 +6213,11 @@ button.warehouse-energy-cell:disabled {
   max-width: 36em;
 }
 
-/* Descriptive copy only. Headings, tabs, and stage figures stay as they are.
-   Segoe UI has no 500, so 600 is the next real step up from regular.
-   A narrow column keeps the text flush left: justifying it opens large gaps. */
-.field-guide-modal .flask-help-copy,
-.field-guide-modal .flask-help-notes,
-.field-guide-modal .farm-stages-help-panels {
-  container-type: inline-size;
-  container-name: guide-copy;
-}
-
 .field-guide-modal .flask-help-body {
   font-weight: 600;
-  text-align: justify;
-  text-align-last: start;
-  hyphens: auto;
-  -webkit-hyphens: auto;
-}
-
-@container guide-copy (max-width: 18rem) {
-  .field-guide-modal .flask-help-body {
-    text-align: start;
-    hyphens: manual;
-  }
+  text-align: start;
+  hyphens: manual;
+  -webkit-hyphens: manual;
 }
 
 .field-guide-modal .flask-help-intervals .tree-stage-badge,
@@ -6221,11 +6229,6 @@ button.warehouse-energy-cell:disabled {
   font-size: 0.86rem;
   font-weight: 800;
   padding: 0;
-}
-
-.field-guide-modal .flask-help-intervals .tree-stage-row {
-  background: #fff6e8;
-  border-color: #efd3ae;
 }
 
 .field-guide-modal .flask-help-intervals .tree-stage-badge {
@@ -6240,16 +6243,25 @@ button.warehouse-energy-cell:disabled {
   color: #8a6840;
 }
 
-.field-guide-modal .flask-help-row .tree-stage-badge {
+.field-guide-modal .flask-help-row .tree-stage-badge,
+.field-guide-modal .flask-help-intervals-title,
+.field-guide-modal .tree-stage-now {
   background: #fff1c9;
   color: #6a3d16;
   border-radius: 99px;
   padding: 2px 8px;
   font-size: 0.72rem;
   font-weight: 800;
+  letter-spacing: normal;
   white-space: normal;
   line-height: 1.25;
   text-align: center;
+}
+
+.field-guide-modal .flask-help-intervals-title,
+.field-guide-modal .tree-stage-now {
+  width: fit-content;
+  max-width: 100%;
 }
 
 .field-guide-modal .tree-stage-progress-wrap {

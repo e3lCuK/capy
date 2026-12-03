@@ -137,7 +137,7 @@ export default function FlaskIncomeHelpModal({
               >
                 <div className="tree-stages-list flask-help-list">
                   <div
-                    className={`tree-stage-row flask-help-row flask-help-row--${t.id}`}
+                    className={`tree-stage-row field-guide-card flask-help-row flask-help-row--${t.id}`}
                   >
                     <span
                       className={`flask-help-cell flask-help-cell--${t.id}`}
@@ -183,7 +183,7 @@ export default function FlaskIncomeHelpModal({
                 </p>
                 <div className="tree-stages-list flask-help-intervals">
                   {intervals.map((row) => (
-                    <div key={row.label} className="tree-stage-row">
+                    <div key={row.label} className="tree-stage-row field-guide-card">
                       <div className="tree-stage-info">
                         <p className="tree-stage-name">{row.label}</p>
                       </div>
@@ -196,7 +196,7 @@ export default function FlaskIncomeHelpModal({
           })}
           <div className="flask-help-notes">
             {FLASK_HELP_NOTES.map((note) => (
-              <div key={note.title}>
+              <div key={note.title} className="field-guide-card">
                 <p className="flask-help-intervals-title">{note.title}</p>
                 <p className="tree-stage-range flask-help-body">{note.body}</p>
               </div>

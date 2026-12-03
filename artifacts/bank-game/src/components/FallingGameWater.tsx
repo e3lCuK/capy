@@ -13,6 +13,12 @@ import {
   WATER_GAME_H,
   waterCanSpawnAt,
 } from "@/lib/minigameSkill";
+import {
+  activityPointerToLogical,
+  applyActivityCanvasQuality,
+  syncActivityCanvasBacking,
+  watchActivityCanvasRatio,
+} from "@/lib/activityCanvasBacking";
 import juiceDropArtUrl from "@/assets/activity-juice-drop.webp";
 import juiceHourglassArtUrl from "@/assets/warehouse-hourglass-red.webp";
 import juiceBarArtUrl from "@/assets/activity-juice-bar.webp";
@@ -126,8 +132,9 @@ export default function FallingGameWater({
     const canvas = canvasRef.current;
     const rect = canvas?.getBoundingClientRect();
     if (!rect || !canvas || rect.width <= 0) return;
-    const sx = canvas.width / rect.width;
-    barX.current = clampBar((e.clientX - rect.left) * sx);
+    barX.current = clampBar(
+      activityPointerToLogical(e.clientX, rect.left, rect.width, W),
+    );
   }, []);
 
   const onTouchMove = useCallback((e: TouchEvent) => {
@@ -135,8 +142,9 @@ export default function FallingGameWater({
     const canvas = canvasRef.current;
     const rect = canvas?.getBoundingClientRect();
     if (!rect || !canvas || rect.width <= 0) return;
-    const sx = canvas.width / rect.width;
-    barX.current = clampBar((e.touches[0].clientX - rect.left) * sx);
+    barX.current = clampBar(
+      activityPointerToLogical(e.touches[0].clientX, rect.left, rect.width, W),
+    );
   }, []);
 
   useEffect(() => {
@@ -148,6 +156,15 @@ export default function FallingGameWater({
 
     const canvas: HTMLCanvasElement = canvasEl;
     const ctx: CanvasRenderingContext2D = ctxEl;
+    const view = { scaleX: 1, scaleY: W / H, pending: true };
+    const requestResize = () => {
+      view.pending = true;
+    };
+    const resizeObserver = new ResizeObserver(requestResize);
+    resizeObserver.observe(canvas);
+    const stopRatioWatch = watchActivityCanvasRatio(requestResize);
+    window.addEventListener("resize", requestResize);
+    window.visualViewport?.addEventListener("resize", requestResize);
 
     const cfg = CONFIGS[type];
     const dropImg = new Image();
@@ -237,7 +254,19 @@ export default function FallingGameWater({
         if (d.y - DROP_R > H) { d.active = false; }
       }
 
-      ctx.setTransform(1, 0, 0, W / H, 0, 0);
+      if (view.pending) {
+        const next = syncActivityCanvasBacking(
+          canvas,
+          ctx,
+          W,
+          H,
+          window.devicePixelRatio || 1,
+        );
+        view.scaleX = next.scaleX;
+        view.scaleY = next.scaleY;
+        view.pending = !next.ready;
+      }
+      applyActivityCanvasQuality(ctx, view.scaleX, view.scaleY);
       ctx.clearRect(0, 0, W, H);
       ctx.fillStyle = type === "water" ? JUICE_FIELD : cfg.bg;
       ctx.fillRect(0, 0, W, H);
@@ -287,6 +316,10 @@ export default function FallingGameWater({
 
     return () => {
       cancelAnimationFrame(rafId);
+      resizeObserver.disconnect();
+      stopRatioWatch();
+      window.removeEventListener("resize", requestResize);
+      window.visualViewport?.removeEventListener("resize", requestResize);
       canvas.removeEventListener("touchstart", onTouchMove);
       canvas.removeEventListener("touchmove", onTouchMove);
       canvas.style.cursor = "default";

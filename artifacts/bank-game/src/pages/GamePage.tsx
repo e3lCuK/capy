@@ -306,6 +306,7 @@ import {
   displayJuiceProgressPercent,
   factoryCoveredSeconds,
   formatFactoryCharge,
+  V3_FACTORY_T_MIN,
   formatFactoryError,
   parseFactoryPublic,
 } from "@/lib/juiceProduction";
@@ -8210,11 +8211,15 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
           game.v3Roots?.roots?.fertilizer?.origin,
           game.v3Roots?.reserves?.fertilizer?.origin,
         ),
-        factory: resolveObjectEnergyOutline(
-          objectEnergyStockSeconds(factoryRootSeconds, waterReserveSeconds),
-          game.v3Roots?.roots?.water?.origin,
-          game.v3Roots?.reserves?.water?.origin,
-        ),
+        factory:
+          factoryCoveredSeconds(factory.loadedApples, factory.stage) >=
+          V3_FACTORY_T_MIN
+            ? resolveObjectEnergyOutline(
+                objectEnergyStockSeconds(factoryRootSeconds, waterReserveSeconds),
+                game.v3Roots?.roots?.water?.origin,
+                game.v3Roots?.reserves?.water?.origin,
+              )
+            : null,
         dvorishche: resolveYardEnergyOutline(
           objectEnergyStockSeconds(
             yardEnergyCloud.cellSeconds,

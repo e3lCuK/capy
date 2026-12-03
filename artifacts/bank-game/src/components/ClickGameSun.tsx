@@ -1,4 +1,10 @@
 import { useEffect, useRef, useState } from "react";
+import {
+  activityPointerToLogical,
+  applyActivityCanvasQuality,
+  syncActivityCanvasBacking,
+  watchActivityCanvasRatio,
+} from "@/lib/activityCanvasBacking";
 import { minigameSkillPercent, targetSunsForDuration } from "@/lib/minigameSkill";
 import sunCatchArtUrl from "@/assets/activity-sun-icon.webp";
 import sunHourglassArtUrl from "@/assets/activity-sun-hourglass.webp";
@@ -76,6 +82,15 @@ export default function ClickGameSun({ onComplete, bonusSeconds = 0, durationSec
     const context: CanvasRenderingContext2D = ctx;
     const sunImg = new Image();
     sunImg.src = sunCatchArtUrl;
+    const view = { scaleX: 1, scaleY: 1, pending: true };
+    const requestResize = () => {
+      view.pending = true;
+    };
+    const resizeObserver = new ResizeObserver(requestResize);
+    resizeObserver.observe(canvas);
+    const stopRatioWatch = watchActivityCanvasRatio(requestResize);
+    window.addEventListener("resize", requestResize);
+    window.visualViewport?.addEventListener("resize", requestResize);
 
     canvas.style.cursor = "none";
 
@@ -110,11 +125,9 @@ export default function ClickGameSun({ onComplete, bonusSeconds = 0, durationSec
 
     function toCanvasPoint(clientX: number, clientY: number) {
       const rect = canvas.getBoundingClientRect();
-      const sx = rect.width > 0 ? canvas.width / rect.width : 1;
-      const sy = rect.height > 0 ? canvas.height / rect.height : 1;
       return {
-        x: (clientX - rect.left) * sx,
-        y: (clientY - rect.top) * sy,
+        x: activityPointerToLogical(clientX, rect.left, rect.width, W),
+        y: activityPointerToLogical(clientY, rect.top, rect.height, H),
       };
     }
 
@@ -189,6 +202,20 @@ export default function ClickGameSun({ onComplete, bonusSeconds = 0, durationSec
         return;
       }
 
+      if (view.pending) {
+        const next = syncActivityCanvasBacking(
+          canvas,
+          context,
+          W,
+          H,
+          window.devicePixelRatio || 1,
+        );
+        view.scaleX = next.scaleX;
+        view.scaleY = next.scaleY;
+        view.pending = !next.ready;
+      }
+      applyActivityCanvasQuality(context, view.scaleX, view.scaleY);
+
       context.clearRect(0, 0, W, H);
       context.fillStyle = SUN_FIELD;
       context.fillRect(0, 0, W, H);
@@ -252,6 +279,10 @@ export default function ClickGameSun({ onComplete, bonusSeconds = 0, durationSec
 
     return () => {
       cancelAnimationFrame(rafId);
+      resizeObserver.disconnect();
+      stopRatioWatch();
+      window.removeEventListener("resize", requestResize);
+      window.visualViewport?.removeEventListener("resize", requestResize);
 
       canvas.removeEventListener("pointerdown", handlePointer);
       canvas.removeEventListener("mousemove", handleMouseMove);
