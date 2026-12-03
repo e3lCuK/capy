@@ -45,20 +45,17 @@ describe("achievements live on a field button, not in the level modal", () => {
     expect(cssSrc).toContain(".hud-notice-outline");
     expect(cssSrc).not.toContain(".ach-fire-dot");
     expect(cssSrc).toMatch(
-      /\.settings-action-btn \.hud-notice-outline svg,\s*\.game-gear-btn \.hud-notice-outline svg\s*\{[^}]*width:\s*116%/s,
+      /\.hud-notice-outline\s*\{[^}]*width:\s*25%/,
     );
     expect(cssSrc).toMatch(
-      /\.hud-notice-outline svg\s*\{[^}]*animation:\s*tut-warehouse-line-pulse var\(--tutorial-line-duration\) ease-in-out infinite/,
+      /\.hud-notice-outline\s*\{[^}]*animation:\s*tut-warehouse-line-pulse var\(--tutorial-line-duration\) ease-in-out infinite/,
     );
     expect(cssSrc).toMatch(
-      /\.hud-notice-outline svg\s*\{[^}]*transform:\s*none/,
+      /\.hud-notice-outline\s*\{[^}]*pointer-events:\s*none/,
     );
-    expect(cssSrc).toMatch(
-      /\.hud-notice-outline polygon\s*\{[^}]*stroke:\s*#ef2020/,
-    );
-    expect(cssSrc).toMatch(
-      /\.hud-notice-outline polygon\s*\{[^}]*stroke-width:\s*var\(--tutorial-line-width\)/,
-    );
+    expect(cssSrc).not.toMatch(/\.hud-notice-outline polygon/);
+    const noticeSrc = readFileSync(resolve(root, "components/HudNoticeOutline.tsx"), "utf8");
+    expect(noticeSrc).toContain("hud-notice-dot.webp");
     expect(cssSrc).toContain(
       ".game-gear-btn:has(.tutorial-zoom-frame, .tutorial-vault-line, .tutorial-inset-frame) .hud-notice-outline",
     );
@@ -67,9 +64,6 @@ describe("achievements live on a field button, not in the level modal", () => {
     expect(settingsSrc).toContain("notice={dailyAvailable}");
     expect(settingsSrc).not.toContain("settings-bell-dot");
     expect(cssSrc).toContain(".settings-action-btn > svg");
-    expect(cssSrc).toMatch(
-      /\.settings-action-btn \.hud-notice-outline svg,\s*\.game-gear-btn \.hud-notice-outline svg\s*\{[^}]*width:\s*116%/s,
-    );
     expect(cssSrc).toContain(".nav-notif-dot");
     expect(cssSrc).toContain(".history-notif-dot");
   });

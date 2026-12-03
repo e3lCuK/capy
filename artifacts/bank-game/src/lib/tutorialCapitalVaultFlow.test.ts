@@ -201,7 +201,7 @@ describe("tutorial capital vault / plant sprout", () => {
     );
     expect(cssSrc).not.toMatch(/\.field-stub-vault-frame polygon\s*\{[^}]*stroke-dasharray/s);
     expect(buildStubSrc).toContain('viewBox="0 0 1024 682"');
-    expect(buildStubSrc).toContain("517,2 475,22 98,268");
+    expect(buildStubSrc).toContain("507,122 936,340 938,371");
     expect(buildStubSrc).toContain("style={stubLotFieldArtImageStyle()}");
     expect(buildStubSrc).not.toContain('points="48,2 94,24 48,46 2,24"');
     expect(buildStubSrc).not.toContain('strokeDasharray="5 3.5"');

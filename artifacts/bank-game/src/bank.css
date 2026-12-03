@@ -1662,37 +1662,27 @@ img.reward-credit-juice-icon,
   position: relative;
 }
 /* Notice on a HUD plate. Same opacity breath as Max's tutorial line.
-   This box is the stroke centerline: half a stroke outside the button,
-   so the whole line sits off the plate. The svg viewBox pads 8 units
-   around the 100-unit octagon; 116% / -8% puts that octagon on this box
-   and keeps the stroke inside the viewport. */
+   The glossy dot is a quarter of the plate and hangs just past the
+   top-right corner. It does not take clicks or change the plate size. */
 .hud-notice-outline {
   position: absolute;
-  inset: calc(var(--tutorial-line-width) / -2);
   z-index: 2;
-  overflow: visible;
+  top: -7%;
+  right: -7%;
+  width: 25%;
+  aspect-ratio: 1;
+  margin: 0;
+  padding: 0;
   pointer-events: none;
-}
-.hud-notice-outline svg {
-  position: absolute;
-  width: 116%;
-  height: 116%;
-  left: -8%;
-  top: -8%;
-  overflow: visible;
-  pointer-events: none;
-  /* Icon halo on .game-gear-btn svg is a 1px white drop-shadow. It is not for this stroke. */
-  filter: none;
   animation: tut-warehouse-line-pulse var(--tutorial-line-duration) ease-in-out infinite;
-  transform: none;
 }
-.hud-notice-outline polygon {
-  fill: none;
-  stroke: #ef2020;
-  stroke-width: var(--tutorial-line-width);
-  stroke-linejoin: round;
-  stroke-linecap: round;
-  vector-effect: non-scaling-stroke;
+.hud-notice-dot {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  pointer-events: none;
+  user-select: none;
 }
 .game-gear-btn:has(.tutorial-zoom-frame, .tutorial-vault-line, .tutorial-inset-frame) .hud-notice-outline {
   display: none;
@@ -2655,8 +2645,8 @@ button.field-stub-host--hit {
   height: 100%;
   overflow: visible;
   pointer-events: none;
-  /* Face center of stub-lot-field.webp (512, 334) in the 1024×682 box. */
-  transform-origin: 50% 48.9736%;
+  /* Face center of stub-lot-field.webp (512, 346) in the 1024×682 box. */
+  transform-origin: 50% 50.7331%;
   animation: tut-diamond-edge-pulse 1.15s ease-in-out infinite;
 }
 @keyframes tut-diamond-edge-pulse {
@@ -3454,6 +3444,7 @@ button.field-stub-host--hit {
   to { opacity: 0; }
 }
 .field-build-progress-track,
+.field-build-progress-frame,
 .field-build-progress-hammer {
   position: absolute;
   left: 0;
@@ -5903,6 +5894,21 @@ button.warehouse-energy-cell:disabled {
   word-break: normal;
 }
 
+.flask-help-copy .flask-help-body + .flask-help-body {
+  margin-top: 6px;
+}
+
+.flask-help-notes {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 14px;
+}
+
+.tree-stage-now + .flask-help-body {
+  margin: -4px 0 10px;
+}
+
 .flask-help-badge--red {
   background: #f3d6cc;
   color: #9f3d2a;
@@ -6181,6 +6187,31 @@ button.warehouse-energy-cell:disabled {
   max-width: 36em;
 }
 
+/* Descriptive copy only. Headings, tabs, and stage figures stay as they are.
+   Segoe UI has no 500, so 600 is the next real step up from regular.
+   A narrow column keeps the text flush left: justifying it opens large gaps. */
+.field-guide-modal .flask-help-copy,
+.field-guide-modal .flask-help-notes,
+.field-guide-modal .farm-stages-help-panels {
+  container-type: inline-size;
+  container-name: guide-copy;
+}
+
+.field-guide-modal .flask-help-body {
+  font-weight: 600;
+  text-align: justify;
+  text-align-last: start;
+  hyphens: auto;
+  -webkit-hyphens: auto;
+}
+
+@container guide-copy (max-width: 18rem) {
+  .field-guide-modal .flask-help-body {
+    text-align: start;
+    hyphens: manual;
+  }
+}
+
 .field-guide-modal .flask-help-intervals .tree-stage-badge,
 .field-guide-modal .vault-capital-help-panels .tree-stages-list:not(.flask-help-list) .tree-stage-badge,
 .field-guide-modal .farm-stages-help-panel .tree-stage-badge {
@@ -6216,6 +6247,9 @@ button.warehouse-energy-cell:disabled {
   padding: 2px 8px;
   font-size: 0.72rem;
   font-weight: 800;
+  white-space: normal;
+  line-height: 1.25;
+  text-align: center;
 }
 
 .field-guide-modal .tree-stage-progress-wrap {
@@ -10314,17 +10348,6 @@ body.modal-open {
   width: var(--hud-gear-icon, 14px);
   height: var(--hud-gear-icon, 14px);
   filter: drop-shadow(0 1px 0 rgba(255, 255, 255, 0.55));
-}
-/* Same specificity as the icon rule above would shrink the notice stroke
-   and pin it to the corner. Keep the octagon on the whole plate. */
-.hud-icon-btn .hud-notice-outline svg,
-.settings-action-btn .hud-notice-outline svg,
-.game-gear-btn .hud-notice-outline svg {
-  width: 116%;
-  height: 116%;
-  left: -8%;
-  top: -8%;
-  filter: none;
 }
 
 .settings-action-btn:hover {

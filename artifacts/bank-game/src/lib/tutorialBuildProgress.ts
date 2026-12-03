@@ -22,9 +22,9 @@ export const TUTORIAL_BUILD_FILL_MS = 3000;
 export const TUTORIAL_BUILD_REVEAL_MS = 2600;
 
 /**
- * Construction canvas. The stone and the lock are the locked stub.
- * The trough is painted on that same floor, so the pad does not turn
- * when the bar replaces the lock lot.
+ * Construction canvas. The stone, the lock and the border are the locked
+ * stub. The trough, the fill and the hammer are overlays on that picture,
+ * so the pad does not move when construction starts.
  */
 export const BUILD_LOT_ASSET = {
   nativeWidth: STUB_LOT_FIELD_ASSET.nativeWidth,
@@ -84,13 +84,13 @@ export function tutorialBuildHoldsAdvance(phase: TutorialBuildPhase): boolean {
   return phase === "constructing" || phase === "revealing";
 }
 
-/** Full construction canvas. The orange trough is the only part that grows. */
+/** Full construction canvas. The orange fill is the only part that grows. */
 export const BUILD_BAR_CANVAS = { w: 1024, h: 682 } as const;
-/** Inner trough of the capsule, in source pixels. */
-export const BUILD_BAR_INNER = { x: 296, y: 408, w: 425, h: 31 } as const;
+/** Inner well of the new trough, in pixels of the locked-stub canvas. */
+export const BUILD_BAR_INNER = { x: 304, y: 412, w: 412, h: 30 } as const;
 /**
- * Left edge of the hammer head in the source, as a fraction of the trough.
- * Shift 0 keeps the hammer where it was drawn, on that edge.
+ * Left edge of the hammer head on the stub canvas.
+ * Shift 0 keeps the hammer where it was drawn, on the end of the gold.
  */
 export const BUILD_BAR_SOURCE_EDGE = (510 - BUILD_BAR_INNER.x) / BUILD_BAR_INNER.w;
 

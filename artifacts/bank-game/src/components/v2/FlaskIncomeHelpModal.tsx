@@ -10,6 +10,7 @@ import lightningGrayUrl from "@/assets/energy-lightning-gray.webp";
 import lightningRedUrl from "@/assets/energy-lightning-red.webp";
 import lightningGoldUrl from "@/assets/warehouse-lightning.webp";
 import {
+  FLASK_HELP_NOTES,
   FLASK_INCOME_HELP_TABS,
   goldFlaskIntervalRows,
   greyFlaskIntervalRows,
@@ -165,9 +166,14 @@ export default function FlaskIncomeHelpModal({
                           {t.badge}
                         </span>
                       </div>
-                      <p className="tree-stage-range flask-help-body">
-                        {t.body}
-                      </p>
+                      {t.body.split("\n\n").map((paragraph) => (
+                        <p
+                          key={paragraph}
+                          className="tree-stage-range flask-help-body"
+                        >
+                          {paragraph}
+                        </p>
+                      ))}
                     </div>
                   </div>
                 </div>
@@ -188,6 +194,14 @@ export default function FlaskIncomeHelpModal({
               </div>
             );
           })}
+          <div className="flask-help-notes">
+            {FLASK_HELP_NOTES.map((note) => (
+              <div key={note.title}>
+                <p className="flask-help-intervals-title">{note.title}</p>
+                <p className="tree-stage-range flask-help-body">{note.body}</p>
+              </div>
+            ))}
+          </div>
         </div>
     </>
   );

@@ -68,6 +68,31 @@ export function clampDvorishcheMetelkaReserve(
   return Math.min(reserve, live);
 }
 
+export type YardSecondsView = {
+  /** «Накоплено» — seconds the player already moved onto the button. */
+  collectedSeconds: number;
+  /** Seconds still sitting in the yard cells. */
+  columnSeconds: number;
+};
+
+/**
+ * The collected pile is spent when a Metelka attempt uses it.
+ * The server may still report the same visible T afterwards, because one
+ * paid snapshot does not always drop the ledger below the next preset.
+ * Those spent seconds must leave the bar. Whatever the ledger still has
+ * stays on the column, including seconds that were never collected.
+ */
+export function yardViewAfterCollectedSpend(input: {
+  collectedSeconds: number;
+  liveSecondsAfter: number;
+}): YardSecondsView {
+  const live = Math.max(0, Math.floor(Number(input.liveSecondsAfter) || 0));
+  return {
+    collectedSeconds: 0,
+    columnSeconds: live,
+  };
+}
+
 export function persistDvorishcheYardUi(next: DvorishcheYardUiState): void {
   const state: DvorishcheYardUiState = {
     reserveSeconds: Math.max(0, Math.floor(Number(next.reserveSeconds) || 0)),

@@ -9,6 +9,7 @@ import { X } from "lucide-react";
 import treeArtUrl from "@/assets/apple-tree-stage1-bare.webp";
 import warehouseArtUrl from "@/assets/warehouse-field.webp";
 import factoryArtUrl from "@/assets/factory-field.webp";
+import { V3_APPLE_STAGE_MULTIPLIER } from "@/lib/appleProduction";
 import { TREE_STAGE_NAMES } from "@/lib/engine";
 import {
   describeCurrentTreeGrowth,
@@ -48,6 +49,21 @@ const TREE_STAGE_HELP_ROWS = [0, 1, 2, 3, 4] as const;
 /** Five stages, a small step so a later row is only a little larger. */
 const STAGE_ICON_PX = [28, 31, 34, 37, 40] as const;
 
+function formatStageFactor(value: number): string {
+  if (Number.isInteger(value)) return `×${value}`;
+  const text = value.toFixed(2).replace(/0+$/, "").replace(".", ",");
+  return `×${text}`;
+}
+
+function appleLoadLabel(count: number): string {
+  const n = Math.abs(count) % 100;
+  const last = n % 10;
+  if (n > 10 && n < 20) return `${count} яблок`;
+  if (last > 1 && last < 5) return `${count} яблока`;
+  if (last === 1) return `${count} яблоко`;
+  return `${count} яблок`;
+}
+
 function stageIconPx(index: number): number {
   const i = Math.max(0, Math.min(STAGE_ICON_PX.length - 1, index));
   return STAGE_ICON_PX[i] ?? STAGE_ICON_PX[0];
@@ -76,6 +92,9 @@ function TreeStagesHelpBody({ mm }: { mm: number }) {
       <p className="tree-stage-now" data-tree-stage-now="true">
         {growthNow.headline}
       </p>
+      <p className="tree-stage-range flask-help-body">
+        Уход за яблоней приносит яблоки. Стадия увеличивает урожай.
+      </p>
       <div className="tree-stages-list">
         {TREE_STAGE_HELP_ROWS.map((i) => {
           const isCurrent = nowVisual === i;
@@ -91,6 +110,9 @@ function TreeStagesHelpBody({ mm }: { mm: number }) {
               <div className="tree-stage-info">
                 <p className="tree-stage-name">Стадия {TREE_STAGE_NAMES[i]}</p>
                 <p className="tree-stage-range">{treeStageRangeLabel(i)}</p>
+                <p className="tree-stage-range">
+                  урожай {formatStageFactor(V3_APPLE_STAGE_MULTIPLIER[i])}
+                </p>
                 {isCurrent ? (
                   <div className="tree-stage-progress-wrap">
                     <div
@@ -119,6 +141,11 @@ function WarehouseStagesHelpBody({ capacity }: { capacity: number }) {
       <p className="tree-stage-now" data-warehouse-stage-now="true">
         {now.headline}
       </p>
+      <p className="tree-stage-range flask-help-body">
+        Уход за складом приносит шестерёнки. Одна шестерёнка добавляет одно
+        место. Яблоки, сок и шестерёнки делят эту ёмкость. Стадия ускоряет
+        получение шестерёнок.
+      </p>
       <div className="tree-stages-list">
         {V3_WAREHOUSE_STAGE_TABLE.map((row) => {
           const isCurrent = now.stage === row.stage;
@@ -138,7 +165,10 @@ function WarehouseStagesHelpBody({ capacity }: { capacity: number }) {
               <div className="tree-stage-info">
                 <p className="tree-stage-name">Стадия {row.name}</p>
                 <p className="tree-stage-range">
-                  {warehouseStageRangeLabel(row.stage)}
+                  места: {warehouseStageRangeLabel(row.stage)}
+                </p>
+                <p className="tree-stage-range">
+                  шестерёнки {formatStageFactor(row.multiplier)}
                 </p>
                 {isCurrent ? (
                   <div className="tree-stage-progress-wrap">
@@ -168,6 +198,10 @@ function FactoryStagesHelpBody({ lifetimeJuice }: { lifetimeJuice: number }) {
       <p className="tree-stage-now" data-factory-stage-now="true">
         {now.headline}
       </p>
+      <p className="tree-stage-range flask-help-body">
+        Завод перерабатывает яблоки в сок. Сок хранится на складе. Стадия
+        задаёт загрузку и ускоряет варку.
+      </p>
       <div className="tree-stages-list">
         {V3_FACTORY_STAGE_TABLE.map((row) => {
           const isCurrent = now.stage === row.stage;
@@ -187,7 +221,10 @@ function FactoryStagesHelpBody({ lifetimeJuice }: { lifetimeJuice: number }) {
               <div className="tree-stage-info">
                 <p className="tree-stage-name">Стадия {row.name}</p>
                 <p className="tree-stage-range">
-                  {factoryStageRangeLabel(row.stage)}
+                  сок: {factoryStageRangeLabel(row.stage)}
+                </p>
+                <p className="tree-stage-range">
+                  загрузка {appleLoadLabel(row.maxLoad)}
                 </p>
                 {isCurrent ? (
                   <div className="tree-stage-progress-wrap">

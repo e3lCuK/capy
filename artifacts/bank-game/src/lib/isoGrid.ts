@@ -36,8 +36,8 @@ export const GRID_CELL_FACE_ASPECT = ISO_TILE_HEIGHT / ISO_TILE_WIDTH;
 
 /**
  * Top-face aspect of true-isometric (30°) tile rasters (height / width).
- * iso-tile.webp and stub-lot-field.webp are drawn in that projection.
- * The play grid is 2:1 dimetric, so those rasters must be scaled in Y
+ * iso-tile.webp is drawn in that projection.
+ * The play grid is 2:1 dimetric, so that raster must be scaled in Y
  * — never rotated — to share the cell diagonals.
  */
 export const TRUE_ISO_FACE_ASPECT = 1 / Math.sqrt(3);

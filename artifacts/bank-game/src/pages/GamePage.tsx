@@ -312,7 +312,6 @@ import {
 import FieldObjectCapital from "@/components/v2/FieldObjectCapital";
 import {
   dvorishcheEnergyCloudParts,
-  energyFormedWithCapital,
   objectEnergyStockSeconds,
   resolveObjectEnergyOutline,
   resolveYardEnergyOutline,
@@ -2617,6 +2616,11 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
     reserveSeconds: metelkaReserveSeconds,
     elapsedMs: excessLiveElapsedMs,
   });
+  const yardUncollectedSeconds = dvorishcheColumnRemainingSeconds(
+    game.v2Excess,
+    metelkaReserveSeconds,
+    excessLiveElapsedMs,
+  );
   function transferTutorialYardCell(seconds: number): boolean {
     const pool = tutorialYardCellSecondsRef.current;
     if (pool == null || actionLoading) return false;
@@ -3078,6 +3082,23 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
     null,
   );
 
+  /**
+   * Seconds moved onto «Накоплено» are client-only. A Metelka attempt spends
+   * that pile; the server deducts its snapshot on finish and does not echo
+   * the bar. Drop it here so the yard matches a reload.
+   */
+  function clearSpentMetelkaCollectedSeconds() {
+    metelkaReserveSecondsRef.current = 0;
+    metelkaDisplaySecondsRef.current = 0;
+    setMetelkaReserveSeconds(0);
+    setMetelkaDisplaySeconds(0);
+    const stored = loadDvorishcheYardUi();
+    persistDvorishcheYardUi({
+      reserveSeconds: 0,
+      fieldMode: stored.fieldMode,
+    });
+  }
+
   const excessFinishGuardRef = useRef(
     createExcessFinishGuard(async (sessionKey) => {
       const liveKey = excessSessionFinishKey(
@@ -3124,6 +3145,7 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
             force: true,
           });
         }
+        clearSpentMetelkaCollectedSeconds();
         commitState({
           ...nextState,
           balances: {
@@ -3401,9 +3423,7 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
    * Seconds already put on «Убраться» stay spent.
    */
   function spendTutorialYardAttempt() {
-    metelkaReserveSecondsRef.current = 0;
-    setMetelkaReserveSeconds(0);
-    setMetelkaDisplaySeconds(0);
+    clearSpentMetelkaCollectedSeconds();
   }
 
   async function handleCloseMetelka() {
@@ -5200,6 +5220,7 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
           v2Excess: normalizeV2Excess(res.excess),
         }),
       );
+      clearSpentMetelkaCollectedSeconds();
     } catch (err: any) {
       const code = err?.code != null ? String(err.code) : "";
       if (
@@ -8178,27 +8199,21 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
     ? {
         tree: resolveObjectEnergyOutline(
           objectEnergyStockSeconds(sunRootSeconds, sunReserveSeconds),
-          energyFormedWithCapital(
-            game.v3Roots?.roots?.sun?.origin,
-            game.v3Roots?.reserves?.sun?.origin,
-          ),
+          game.v3Roots?.roots?.sun?.origin,
+          game.v3Roots?.reserves?.sun?.origin,
         ),
         warehouse: resolveObjectEnergyOutline(
           objectEnergyStockSeconds(
             fertilizerRootSeconds,
             fertilizerReserveSeconds,
           ),
-          energyFormedWithCapital(
-            game.v3Roots?.roots?.fertilizer?.origin,
-            game.v3Roots?.reserves?.fertilizer?.origin,
-          ),
+          game.v3Roots?.roots?.fertilizer?.origin,
+          game.v3Roots?.reserves?.fertilizer?.origin,
         ),
         factory: resolveObjectEnergyOutline(
           objectEnergyStockSeconds(factoryRootSeconds, waterReserveSeconds),
-          energyFormedWithCapital(
-            game.v3Roots?.roots?.water?.origin,
-            game.v3Roots?.reserves?.water?.origin,
-          ),
+          game.v3Roots?.roots?.water?.origin,
+          game.v3Roots?.reserves?.water?.origin,
         ),
         dvorishche: resolveYardEnergyOutline(
           objectEnergyStockSeconds(
@@ -8632,74 +8647,7 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
             coin={renderFactoryRewardTokens()}
           />
         )}
-        {excessCleaning && (
-          <>
-            {!metelkaPlayClosed ? (
-            <ExcessCleaningWebLayer
-              session={game.v2Excess?.session}
-              clearsEnabled={!excessResultPending && !metelkaFinishError}
-              onClearInFlightChange={(count) => {
-                excessFinishGuardRef.current.setClearInFlight(count);
-              }}
-              onRewardFloats={(floats) => {
-                pushMetelkaRewardFloats(floats);
-              }}
-              onWebReward={(reward) => {
-                // Record-only clear (v2): progress only — no XP/money UI or local credit.
-                if (
-                  reward.rewardDelta?.kind === "progress" ||
-                  reward.kind === "progress"
-                ) {
-                  return;
-                }
-                // Legacy clear paths may still sync XP / balances.
-                const next = applyEconomyV2ExcessDebugToState(stateRef.current, {
-                  playerXp: reward.playerXp,
-                  playerLevel: reward.playerLevel,
-                });
-                commitState({
-                  ...next,
-                  balances: {
-                    ...stateRef.current.balances,
-                    balance: reward.balances.balance,
-                    earned: reward.balances.earned,
-                  },
-                });
-                if (reward.xpGained > 0) {
-                  setXpGainAmount(reward.xpGained);
-                }
-                const credited = asPositiveRewardAmount(
-                  reward.moneyGained ||
-                    reward.rewardDelta?.baseIncomeAmount ||
-                    0,
-                );
-                if (credited > 0) {
-                  playCoinIncomeFeedback(credited);
-                }
-              }}
-              onExcessApplied={(excess) => {
-                if (
-                  excessCancelHoldRef.current ||
-                  metelkaPlayerCloseRef.current
-                ) {
-                  return;
-                }
-                const normalized = normalizeV2Excess(excess);
-                commitState(
-                  applyEconomyV2ExcessDebugToState(stateRef.current, {
-                    v2Excess: normalized,
-                  }),
-                );
-                if (normalized.session?.active !== true) {
-                  excessFinishGuardRef.current.reset();
-                  setMetelkaFinishError(null);
-                  return;
-                }
-                requestMetelkaFinishFromState(normalized);
-              }}
-            />
-            ) : null}
-            {metelkaFinishError ? (
+        {excessCleaning && metelkaFinishError ? (
               <div
                 data-metelka-finish-error="true"
                 style={{
@@ -8740,8 +8688,6 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
                 </div>
               </div>
             ) : null}
-          </>
-        )}
         <MetelkaRewardFloatHost floats={metelkaRewardFloats} />
         {/* Brown soil only for legacy v2 underground scene. */}
         {useUndergroundRootsScene && !useV3RootsUi && (
@@ -8978,6 +8924,72 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
         <IsoGridOverlay />
         <MountainDebugOverlay cameraX={fieldCameraX} cameraY={fieldCameraY} />
         </div>
+        {/* Outside the camera scale: percentages stay on the green field. */}
+        {excessCleaning && !metelkaPlayClosed ? (
+          <ExcessCleaningWebLayer
+            session={game.v2Excess?.session}
+            clearsEnabled={!excessResultPending && !metelkaFinishError}
+            onClearInFlightChange={(count) => {
+              excessFinishGuardRef.current.setClearInFlight(count);
+            }}
+            onRewardFloats={(floats) => {
+              pushMetelkaRewardFloats(floats);
+            }}
+            onWebReward={(reward) => {
+              // Record-only clear (v2): progress only — no XP/money UI or local credit.
+              if (
+                reward.rewardDelta?.kind === "progress" ||
+                reward.kind === "progress"
+              ) {
+                return;
+              }
+              // Legacy clear paths may still sync XP / balances.
+              const next = applyEconomyV2ExcessDebugToState(stateRef.current, {
+                playerXp: reward.playerXp,
+                playerLevel: reward.playerLevel,
+              });
+              commitState({
+                ...next,
+                balances: {
+                  ...stateRef.current.balances,
+                  balance: reward.balances.balance,
+                  earned: reward.balances.earned,
+                },
+              });
+              if (reward.xpGained > 0) {
+                setXpGainAmount(reward.xpGained);
+              }
+              const credited = asPositiveRewardAmount(
+                reward.moneyGained ||
+                  reward.rewardDelta?.baseIncomeAmount ||
+                  0,
+              );
+              if (credited > 0) {
+                playCoinIncomeFeedback(credited);
+              }
+            }}
+            onExcessApplied={(excess) => {
+              if (
+                excessCancelHoldRef.current ||
+                metelkaPlayerCloseRef.current
+              ) {
+                return;
+              }
+              const normalized = normalizeV2Excess(excess);
+              commitState(
+                applyEconomyV2ExcessDebugToState(stateRef.current, {
+                  v2Excess: normalized,
+                }),
+              );
+              if (normalized.session?.active !== true) {
+                excessFinishGuardRef.current.reset();
+                setMetelkaFinishError(null);
+                return;
+              }
+              requestMetelkaFinishFromState(normalized);
+            }}
+          />
+        ) : null}
         </div>
         <div className="field-hud" data-field-hud="true">
         {!metelkaPlayClosed ? (
@@ -9265,11 +9277,7 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
                 (tutorialYardCellSeconds != null &&
                   tutorialYardCellSeconds >= 1) ||
                 canTransferDvorishcheExcess({
-                  remainingSeconds: dvorishcheColumnRemainingSeconds(
-                    game.v2Excess,
-                    metelkaReserveSeconds,
-                    excessLiveElapsedMs,
-                  ),
+                  remainingSeconds: yardUncollectedSeconds,
                   cleaning: excessCleaning,
                   busy: actionLoading,
                 })
@@ -9609,11 +9617,7 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
                   transferring={excessTransferring}
                   elapsedMs={excessLiveElapsedMs}
                   transferEnabled={canTransferDvorishcheExcess({
-                    remainingSeconds: dvorishcheColumnRemainingSeconds(
-                      game.v2Excess,
-                      metelkaReserveSeconds,
-                      excessLiveElapsedMs,
-                    ),
+                    remainingSeconds: yardUncollectedSeconds,
                     transferring: excessTransferring,
                     cleaning: excessCleaning,
                     busy: actionLoading,

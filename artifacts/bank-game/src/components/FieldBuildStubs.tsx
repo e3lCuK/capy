@@ -13,12 +13,11 @@ import { stubLotFieldArtImageStyle } from "@/lib/stubLotFieldArt";
 const BUILD_STUB_IDS = ["tree", "factory", "warehouse", "dvorishche", "vault"] as const;
 
 /**
- * Outer edge of stub-lot-field.webp (1024×682), just outside the stones
- * and the lock sign. Same box and transform as the sprite, so the line
- * follows the pad instead of the 2:1 cell diamond.
+ * Outer stone tips of stub-lot-field.webp (1024×682). Same box as the
+ * sprite, so the line follows the pad.
  */
 const STUB_LOT_OUTLINE =
-  "517,2 475,22 98,268 44,306 32,332 33,368 48,388 473,680 543,681 550,677 964,397 983,381 992,361 990,323 974,303 632,77 595,51 578,33 528,3";
+  "507,122 936,340 938,371 512,579 86,372 87,341 500,126";
 
 function LotPulseButton({
   label,

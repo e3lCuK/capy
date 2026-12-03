@@ -242,6 +242,22 @@ describe("ExcessCleaningWebLayer", () => {
     expect(page).toContain("onExcessApplied={(excess)");
   });
 
+  it("places the web layer on the unscaled field", () => {
+    const scaleClose = page.indexOf(
+      '<MountainDebugOverlay cameraX={fieldCameraX} cameraY={fieldCameraY} />',
+    );
+    const layerAt = page.indexOf("<ExcessCleaningWebLayer");
+    const worldClose = page.indexOf(
+      '<div className="field-hud" data-field-hud="true">',
+    );
+    expect(scaleClose).toBeGreaterThan(0);
+    expect(layerAt).toBeGreaterThan(scaleClose);
+    expect(worldClose).toBeGreaterThan(layerAt);
+    const between = page.slice(scaleClose, layerAt);
+    expect(between).toContain("</div>");
+    expect(between).not.toContain("field-world-scale");
+  });
+
   it("api posts webId body", async () => {
     const { api } = await import("@/lib/api");
     const fetchMock = vi.fn(async (_url: string, _init?: RequestInit) => ({

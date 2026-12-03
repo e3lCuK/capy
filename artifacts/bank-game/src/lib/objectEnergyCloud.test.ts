@@ -8,7 +8,8 @@ import { dvorishcheColumnLiveSeconds } from "@/components/v2/DvorishcheExcessCol
 import type { EconomyV2ExcessState } from "@/lib/api";
 import {
   dvorishcheEnergyCloudParts,
-  energyFormedWithCapital,
+  energyBackedShare,
+  OBJECT_ENERGY_OUTLINE_GOLD_SHARE,
   OBJECT_ENERGY_OUTLINE_MIN_SECONDS,
   objectEnergyCloudFillRatio,
   objectEnergyCloudVisible,
@@ -32,17 +33,25 @@ describe("object energy cloud", () => {
     expect(objectEnergyCloudVisible(5, 25)).toBe(true);
     expect(objectEnergyCloudVisible(6, 10)).toBe(true);
     expect(objectEnergyCloudVisible(0, 0)).toBe(false);
-    expect(resolveObjectEnergyOutline(4.99, true)).toBeNull();
+    expect(
+      resolveObjectEnergyOutline(4.99, { freeSeconds: 0, backedSeconds: 10 }),
+    ).toBeNull();
     expect(resolveObjectEnergyOutline(5)).toBe("red");
-    expect(resolveObjectEnergyOutline(6, false)).toBe("red");
-    expect(resolveObjectEnergyOutline(6, true)).toBe("gold");
+    expect(resolveObjectEnergyOutline(6, { freeSeconds: 6, backedSeconds: 0 })).toBe(
+      "red",
+    );
+    expect(resolveObjectEnergyOutline(6, { freeSeconds: 0, backedSeconds: 6 })).toBe(
+      "gold",
+    );
     expect(resolveYardEnergyOutline(4.99)).toBeNull();
     expect(resolveYardEnergyOutline(6)).toBe("gray");
-    expect(energyFormedWithCapital({ backedSeconds: 0 }, { backedSeconds: 0 })).toBe(
-      false,
+    expect(OBJECT_ENERGY_OUTLINE_GOLD_SHARE).toBe(0.5);
+    expect(energyBackedShare({ freeSeconds: 10, backedSeconds: 0 }, undefined)).toBe(
+      0,
     );
-    expect(energyFormedWithCapital({ backedSeconds: 2 }, undefined)).toBe(true);
-    expect(energyFormedWithCapital(undefined, { backedSeconds: 1 })).toBe(true);
+    expect(
+      energyBackedShare({ freeSeconds: 4, backedSeconds: 6 }, { freeSeconds: 0, backedSeconds: 0 }),
+    ).toBeCloseTo(0.6);
   });
 
   it("fills to the day's available maximum, not the 25s scale", () => {
@@ -148,11 +157,14 @@ describe("object energy cloud", () => {
     );
     expect(tones).not.toContain("farmCapital.");
     expect(tones).not.toContain("presetSeconds");
+    expect(tones).not.toContain("energyFormedWithCapital");
+    expect(tones).toContain("roots?.sun?.origin");
+    expect(tones).toContain("reserves?.sun?.origin");
     expect(tones).toContain("roots?.fertilizer?.origin");
     expect(tones).toContain("reserves?.fertilizer?.origin");
-    expect(tones.slice(tones.indexOf("dvorishche:"))).not.toContain(
-      "energyFormedWithCapital",
-    );
+    expect(tones).toContain("roots?.water?.origin");
+    expect(tones).toContain("reserves?.water?.origin");
+    expect(tones.slice(tones.indexOf("dvorishche:"))).not.toContain(".origin");
     expect(tones).toContain("tutorialDone");
     expect(tones).toContain("tree:");
     expect(tones).toContain("warehouse:");
@@ -249,9 +261,33 @@ describe("object energy cloud", () => {
     expect(html).not.toContain("object-energy-cloud");
   });
 
-  it("paints gold only when the object has capital", () => {
-    expect(objectEnergyOutlineTone(true)).toBe("gold");
-    expect(objectEnergyOutlineTone(false)).toBe("red");
+  it("paints gold only when backed energy is more than half the stock", () => {
+    expect(objectEnergyOutlineTone(1)).toBe("gold");
+    expect(objectEnergyOutlineTone(0.5)).toBe("red");
+    expect(objectEnergyOutlineTone(0.5001)).toBe("gold");
+    expect(objectEnergyOutlineTone(0)).toBe("red");
+    expect(
+      resolveObjectEnergyOutline(10, { freeSeconds: 5, backedSeconds: 5 }),
+    ).toBe("red");
+    expect(
+      resolveObjectEnergyOutline(10, { freeSeconds: 4, backedSeconds: 6 }),
+    ).toBe("gold");
+    expect(
+      resolveObjectEnergyOutline(
+        21,
+        { freeSeconds: 20, backedSeconds: 0 },
+        { freeSeconds: 0, backedSeconds: 1 },
+      ),
+    ).toBe("red");
+    expect(
+      resolveObjectEnergyOutline(
+        10,
+        { freeSeconds: 2, backedSeconds: 3 },
+        { freeSeconds: 2, backedSeconds: 3 },
+      ),
+    ).toBe("gold");
+    expect(helperSrc).not.toContain("farmCapital");
+    expect(helperSrc).not.toContain("investedAmount");
     const gold = renderToStaticMarkup(
       createElement(FieldIsoTileLayer, {
         energyTones: { tree: "gold", warehouse: "red" },

@@ -17,15 +17,13 @@ import {
   STUB_REMOVE_RATIO,
   buildFieldStubSeats,
 } from "@/lib/fieldStubs";
-import { FIELD_PLATFORM_LIFT_PX, GRID_ALIGN_SCALE_X } from "@/lib/isoGrid";
+import { FIELD_PLATFORM_LIFT_PX } from "@/lib/isoGrid";
 import { isCellActive } from "@/lib/isoActiveZone";
 import { setIsoGridVisible } from "@/lib/isoGridDebug";
 import {
-  STUB_LOT_ALIGN_ROTATE_DEG,
   STUB_LOT_DISPLAY_SIZE,
   STUB_LOT_FIELD_ASSET,
   stubLotFieldArtImageStyle,
-  stubLotFieldArtScale,
 } from "@/lib/stubLotFieldArt";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -70,17 +68,15 @@ describe("active-zone locked-lot stubs", () => {
   it("plants the diamond center on the shared 2×2 grid face", () => {
     expect(STUB_LOT_DISPLAY_SIZE).toEqual([96, 48]);
     const style = stubLotFieldArtImageStyle();
-    const scale =
-      48 / (STUB_LOT_FIELD_ASSET.bodyWidth / Math.sqrt(3));
-    expect(STUB_LOT_FIELD_ASSET.baseY).toBe(334);
+    const scale = STUB_LOT_DISPLAY_SIZE[0] / STUB_LOT_FIELD_ASSET.bodyWidth;
+    expect(STUB_LOT_FIELD_ASSET.baseY).toBe(346);
+    expect(STUB_LOT_FIELD_ASSET.bodyWidth).toBe(858);
     expect(Number(style.left) + STUB_LOT_FIELD_ASSET.baseX * scale).toBeCloseTo(
       0,
       5,
     );
-    expect(STUB_LOT_ALIGN_ROTATE_DEG).toBe(-2);
-    expect(style.transform).toBe(
-      `rotate(${STUB_LOT_ALIGN_ROTATE_DEG}deg) scaleX(${GRID_ALIGN_SCALE_X})`,
-    );
+    expect(style.transform).toBeUndefined();
+    expect(style.transformOrigin).toBeUndefined();
     expect(style.clipPath).toBeUndefined();
     expect(Number(style.bottom)).toBeCloseTo(
       -(STUB_LOT_FIELD_ASSET.nativeHeight * scale -
@@ -106,9 +102,10 @@ describe("active-zone locked-lot stubs", () => {
     expect(html).toContain('data-field-stub-layer="true"');
     expect(html).toContain("stub-lot-field.webp");
     expect(html).toContain('data-grid-platform="true"');
-    expect(html).toContain("scaleX(");
-    expect(html).toContain(`rotate(${STUB_LOT_ALIGN_ROTATE_DEG}deg)`);
+    expect(html).not.toContain("scaleX(");
+    expect(html).not.toContain("rotate(");
     expect(html).not.toContain("scaleY(");
+    expect(html).not.toContain("skew(");
     expect(html).not.toContain("clip-path");
     expect(html.match(/data-field-stub="true"/g)?.length).toBe(
       FIELD_STUB_SEATS.length,

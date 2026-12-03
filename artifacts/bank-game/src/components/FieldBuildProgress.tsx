@@ -1,7 +1,12 @@
-import baseUrl from "@/assets/build-lot-base.webp";
 import fillUrl from "@/assets/build-lot-fill.webp";
+import frameUrl from "@/assets/build-lot-frame.webp";
 import hammerUrl from "@/assets/build-lot-hammer.webp";
 import stubLotUrl from "@/assets/stub-lot-field.webp";
+
+/** Same bindings the construction <img> elements use, so the boot preload hits the cache. */
+export const FIELD_BUILD_FRAME_BOOT_URL = frameUrl;
+export const FIELD_BUILD_FILL_BOOT_URL = fillUrl;
+export const FIELD_BUILD_HAMMER_BOOT_URL = hammerUrl;
 import { stubLotFieldArtImageStyle } from "@/lib/stubLotFieldArt";
 import {
   BUILD_BAR_CANVAS,
@@ -16,8 +21,8 @@ import {
 
 /**
  * One construction lot for every tutorial build.
- * The tile, lock and empty trough stay still. The orange trough is clipped
- * from empty to full, and the hammer rides that edge.
+ * The locked stub stays put. The empty trough fades in on top of it,
+ * the gold fill is clipped from empty to full, and the hammer rides that edge.
  */
 export default function FieldBuildProgress({
   id,
@@ -66,7 +71,8 @@ export default function FieldBuildProgress({
         />
       ) : null}
       <div className="field-build-progress-art" style={art}>
-        <img className="field-build-progress-track" src={baseUrl} alt="" draggable={false} />
+        <img className="field-build-progress-track" src={stubLotUrl} alt="" draggable={false} />
+        <img className="field-build-progress-frame" src={frameUrl} alt="" draggable={false} />
         <div
           className="field-build-progress-fill"
           data-build-progress-fill="true"

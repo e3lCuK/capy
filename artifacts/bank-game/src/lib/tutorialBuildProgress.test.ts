@@ -112,9 +112,11 @@ describe("tutorial build progress", () => {
       createElement(FieldBuildProgress, { id: "vault", progress: 0.5 }),
     );
     expect(html).toContain('data-field-build-progress="vault"');
-    expect(html).toContain('src="/src/assets/build-lot-base.webp"');
+    expect(html).toContain('src="/src/assets/stub-lot-field.webp"');
+    expect(html).toContain('src="/src/assets/build-lot-frame.webp"');
     expect(html).toContain('src="/src/assets/build-lot-fill.webp"');
     expect(html).toContain('src="/src/assets/build-lot-hammer.webp"');
+    expect(html).not.toContain("build-lot-base.webp");
     expect(html).toContain('data-build-progress-fill="true"');
     expect(html).not.toContain("build-progress-track.png");
     expect(html).not.toContain("build-progress-fill.png");
@@ -129,9 +131,9 @@ describe("tutorial build progress", () => {
 
   it("plants the construction pad with the locked stub's angle and seat", () => {
     expect(buildLotArtStyle()).toEqual(stubLotFieldArtImageStyle());
-    expect(BUILD_LOT_ASSET.faceWidth).toBe(909);
+    expect(BUILD_LOT_ASSET.faceWidth).toBe(858);
     expect(BUILD_LOT_ASSET.faceCenterX).toBe(512);
-    expect(BUILD_LOT_ASSET.faceCenterY).toBe(334);
+    expect(BUILD_LOT_ASSET.faceCenterY).toBe(346);
   });
 
   it("plants the same construction art on every lot, at the stub's cell", () => {
@@ -152,7 +154,9 @@ describe("tutorial build progress", () => {
       expect(html).toContain(`var(--field-iso-${id}-bottom)`);
       expect(html).toContain(`width:${art.width}`);
       expect(html).toContain(`height:${art.height}`);
-      expect(html).toContain('src="/src/assets/build-lot-base.webp"');
+      expect(html).toContain('src="/src/assets/stub-lot-field.webp"');
+      expect(html).toContain('src="/src/assets/build-lot-frame.webp"');
+      expect(html).not.toContain("build-lot-base.webp");
       expect(html).not.toContain("build-progress-track.png");
     }
   });

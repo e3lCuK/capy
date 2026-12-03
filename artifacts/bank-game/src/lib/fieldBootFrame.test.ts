@@ -6,6 +6,11 @@ import { WAREHOUSE_FIELD_BOOT_URL } from "@/components/AppleBasket";
 import { DVORISHCHE_FIELD_BOOT_URL } from "@/components/Dvorishche";
 import { FACTORY_FIELD_BOOT_URL } from "@/components/Factory";
 import { FIELD_BUILD_STUB_BOOT_URL } from "@/components/FieldBuildStubs";
+import {
+  FIELD_BUILD_FILL_BOOT_URL,
+  FIELD_BUILD_FRAME_BOOT_URL,
+  FIELD_BUILD_HAMMER_BOOT_URL,
+} from "@/components/FieldBuildProgress";
 import { FIELD_STUB_BOOT_URL } from "@/components/FieldStubLots";
 import { WORLD_GROUND_BOOT_URL } from "@/components/GameAreaBg";
 import { ISO_TILE_BOOT_URL } from "@/components/IsoTilePlatform";
@@ -38,6 +43,10 @@ describe("field boot art selection", () => {
     expect(new Set(urls).size).toBe(urls.length);
     expect(includesUrl(urls, WORLD_GROUND_BOOT_URL)).toBe(true);
     expect(includesUrl(urls, FIELD_STUB_BOOT_URL)).toBe(true);
+    expect(includesUrl(urls, FIELD_BUILD_FRAME_BOOT_URL)).toBe(true);
+    expect(includesUrl(urls, FIELD_BUILD_FILL_BOOT_URL)).toBe(true);
+    expect(includesUrl(urls, FIELD_BUILD_HAMMER_BOOT_URL)).toBe(true);
+    expect(urls.filter((url) => url === FIELD_STUB_BOOT_URL)).toHaveLength(1);
     expect(includesUrl(urls, ISO_TILE_BOOT_URL)).toBe(true);
     expect(includesUrl(urls, WAREHOUSE_FIELD_BOOT_URL)).toBe(true);
     expect(includesUrl(urls, FACTORY_FIELD_BOOT_URL)).toBe(true);
@@ -62,6 +71,9 @@ describe("field boot art selection", () => {
     );
     expect(includesUrl(urls, WORLD_GROUND_BOOT_URL)).toBe(true);
     expect(includesUrl(urls, FIELD_STUB_BOOT_URL)).toBe(true);
+    expect(includesUrl(urls, FIELD_BUILD_FRAME_BOOT_URL)).toBe(true);
+    expect(includesUrl(urls, FIELD_BUILD_FILL_BOOT_URL)).toBe(true);
+    expect(includesUrl(urls, FIELD_BUILD_HAMMER_BOOT_URL)).toBe(true);
     expect(includesUrl(urls, WAREHOUSE_FIELD_BOOT_URL)).toBe(false);
     expect(includesUrl(urls, FACTORY_FIELD_BOOT_URL)).toBe(false);
     expect(includesUrl(urls, VAULT_FIELD_BOOT_URL)).toBe(false);

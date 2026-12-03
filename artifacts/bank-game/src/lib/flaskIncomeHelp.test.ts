@@ -70,12 +70,13 @@ describe("flask income help modal", () => {
     expect(helpSrc).toContain('title: "Избыток"');
     expect(helpSrc).toContain("Ускоренное производство");
     expect(helpSrc).toContain("ускоряет накопление энергии");
-    expect(helpSrc).toContain("Производство работает с быстрее.");
-    expect(helpSrc).toContain("базовое время");
-    expect(helpSrc).toContain("сократить накопления энергии и ускорить производство");
-    expect(helpSrc).toContain("игровом объекте");
-    expect(helpSrc).toContain("приносят меньше дохода");
-    expect(helpSrc).toContain("Соберите избыток Метёлкой.");
+    expect(helpSrc).toContain("денежное вознаграждение");
+    expect(helpSrc).toContain("не приносит денежного вознаграждения");
+    expect(helpSrc).toContain("только в сейфе");
+    expect(helpSrc).toContain("доступна от 5 секунд");
+    expect(helpSrc).not.toContain("100 тыс.");
+    expect(helpSrc).not.toContain("1 млн");
+    expect(helpSrc).not.toContain("Производство работает с быстрее.");
     expect(helpSrc).toContain('tabLabel: "Без капитала"');
     expect(helpSrc).toContain('tabLabel: "С капиталом"');
     expect(helpSrc).toContain('tabLabel: "Избыток"');
@@ -104,14 +105,18 @@ describe("flask income help modal", () => {
     const t6Wait = formatFlaskWaitLabel(wallSecondsToFormVisibleT(6));
     expect(grey.find((r) => r.label === "6 с")?.wait).toBe(t6Wait);
     const gold = goldFlaskIntervalRows();
-    expect(gold.map((r) => r.label)).toEqual([
-      "0 ₽",
-      "1 тыс.",
-      "10 тыс.",
-      "100 тыс.",
-      "1 млн",
+    expect(gold.map((r) => r.label.replace(/\s/g, " "))).toEqual([
+      "1 000 ₽",
+      "2 000 ₽",
+      "5 000 ₽",
+      "10 000 ₽",
     ]);
-    expect(gold.some((r) => r.wait === "12 мин")).toBe(true);
+    expect(gold.map((r) => r.wait)).toEqual([
+      "≈ 16 мин",
+      "≈ 14 мин",
+      "≈ 13 мин",
+      "12 мин",
+    ]);
   });
 
   it("initialTab selects the matching panel", () => {
@@ -132,7 +137,10 @@ describe("flask income help modal", () => {
       /id="flask-help-tab-production"[^>]*aria-selected="false"/,
     );
     expect(greyHtml).not.toContain('id="flask-help-tab-red"');
-    expect(greyHtml).toContain("Метёлкой");
+    expect(greyHtml).toContain("Метёлку");
+    expect(greyHtml).toContain("от 5 секунд");
+    expect(greyHtml).toContain("10 000 ₽");
+    expect(greyHtml).not.toContain("100 тыс.");
 
     const redHtml = renderToStaticMarkup(
       createElement(FlaskIncomeHelpModal, {

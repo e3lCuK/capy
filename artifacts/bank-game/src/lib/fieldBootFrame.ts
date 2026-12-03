@@ -17,6 +17,11 @@ import { WAREHOUSE_FIELD_BOOT_URL } from "@/components/AppleBasket";
 import { DVORISHCHE_FIELD_BOOT_URL } from "@/components/Dvorishche";
 import { FACTORY_FIELD_BOOT_URL } from "@/components/Factory";
 import { FIELD_BUILD_STUB_BOOT_URL } from "@/components/FieldBuildStubs";
+import {
+  FIELD_BUILD_FILL_BOOT_URL,
+  FIELD_BUILD_FRAME_BOOT_URL,
+  FIELD_BUILD_HAMMER_BOOT_URL,
+} from "@/components/FieldBuildProgress";
 import { FIELD_FENCE_BOOT_URL } from "@/components/FieldFences";
 import { FIELD_GRASS_BOOT_URL } from "@/components/FieldGrass";
 import { FIELD_GROVE_BOOT_URLS } from "@/components/FieldGroveTrees";
@@ -80,6 +85,9 @@ const SCENERY_URLS = [
   PIER_BOOT_URL,
   FIELD_STUB_BOOT_URL,
   FIELD_BUILD_STUB_BOOT_URL,
+  FIELD_BUILD_FRAME_BOOT_URL,
+  FIELD_BUILD_FILL_BOOT_URL,
+  FIELD_BUILD_HAMMER_BOOT_URL,
   ...Object.values(FIELD_ROCK_BOOT_URLS),
   ...Object.values(FIELD_GROVE_BOOT_URLS),
 ];

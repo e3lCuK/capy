@@ -58,6 +58,7 @@ export default function FieldGuideModal({
         transition={{ duration: 0.22 }}
         onClick={(e) => e.stopPropagation()}
         role="dialog"
+        lang="ru"
         aria-modal="true"
         aria-labelledby="field-guide-title"
       >

@@ -1,20 +1,13 @@
 /**
  * Locked-lot stub raster — decorative empty plots in the active zone.
- * Pad is 30° art. Plant from the diamond's left–right axis, then scaleX
- * onto the 2×2 / 2:1 cell. Never scaleY — that squashes the lock.
+ * The drawing is already in the field's 2:1 view. Plant it with one
+ * uniform scale from the pad's left–right center. No rotate, skew, or
+ * scaleX/scaleY: the lock stays upright and the picture keeps its proportions.
  */
 
 import type { CSSProperties } from "react";
-import {
-  fieldRasterScale,
-  type FieldRasterAssetLayout,
-} from "@/lib/fieldRasterArt";
-import {
-  GRID_ALIGN_SCALE_X,
-  TRUE_ISO_FACE_ASPECT,
-  gridPlatformArtStyle,
-  gridPlatformFaceSize,
-} from "@/lib/isoGrid";
+import type { FieldRasterAssetLayout } from "@/lib/fieldRasterArt";
+import { FIELD_PLATFORM_LIFT_PX, gridPlatformFaceSize } from "@/lib/isoGrid";
 
 /** Target face width for the decorative 2×2 stub sprite. */
 export const STUB_LOT_DISPLAY_SIZE = [
@@ -22,54 +15,38 @@ export const STUB_LOT_DISPLAY_SIZE = [
   gridPlatformFaceSize(2, 2).height,
 ] as const;
 
-/** CSS rotate is clockwise-positive. Nudge the pad onto the grid axes. */
-export const STUB_LOT_ALIGN_ROTATE_DEG = -2;
-
 export type StubLotFieldAssetLayout = FieldRasterAssetLayout;
 
 export const STUB_LOT_FIELD_ASSET: StubLotFieldAssetLayout = {
   nativeWidth: 1024,
   nativeHeight: 682,
-  contentHeight: 643,
-  bodyWidth: 909,
-  /** Horizontal diagonal of the pad (left/right cube tips), not the lock. */
+  contentHeight: 458,
+  /** Left stone tip to right stone tip of stub-lot-field.webp. */
+  bodyWidth: 858,
+  /** Center of that left–right axis, shared with the construction pad. */
   baseX: 512,
-  baseY: 334,
+  baseY: 346,
 };
-
-export function stubLotFieldArtScale(): number {
-  return fieldRasterScale(STUB_LOT_DISPLAY_SIZE[0], STUB_LOT_FIELD_ASSET);
-}
 
 /**
  * Visible left–right span of the stub diamond in field pixels.
- * Same uniform scale, scaleX and −2° nudge as the stub sprite.
- * The PNG's transparent margin is not included.
+ * The picture's transparent margin is not included.
  */
 export function stubLotDiamondWidth(): number {
-  const { bodyWidth } = STUB_LOT_FIELD_ASSET;
-  const scale =
-    STUB_LOT_DISPLAY_SIZE[1] / (bodyWidth * TRUE_ISO_FACE_ASPECT);
-  const aligned = bodyWidth * scale * GRID_ALIGN_SCALE_X;
-  const radians = (STUB_LOT_ALIGN_ROTATE_DEG * Math.PI) / 180;
-  return aligned * Math.cos(radians);
+  return STUB_LOT_DISPLAY_SIZE[0];
 }
 
 export function stubLotFieldArtImageStyle(): CSSProperties {
-  const style = gridPlatformArtStyle(
-    {
-      nativeWidth: STUB_LOT_FIELD_ASSET.nativeWidth,
-      nativeHeight: STUB_LOT_FIELD_ASSET.nativeHeight,
-      faceWidth: STUB_LOT_FIELD_ASSET.bodyWidth,
-      faceCenterX: STUB_LOT_FIELD_ASSET.baseX,
-      faceCenterY: STUB_LOT_FIELD_ASSET.baseY,
-    },
-    2,
-    2,
-    "x",
-  );
+  const { nativeWidth, nativeHeight, bodyWidth, baseX, baseY } = STUB_LOT_FIELD_ASSET;
+  const scale = STUB_LOT_DISPLAY_SIZE[0] / bodyWidth;
+  const width = nativeWidth * scale;
+  const height = nativeHeight * scale;
+  const originX = baseX * scale;
+  const originY = baseY * scale;
   return {
-    ...style,
-    transform: `rotate(${STUB_LOT_ALIGN_ROTATE_DEG}deg) ${style.transform}`,
+    width,
+    height,
+    left: -originX,
+    bottom: -(height - originY) + FIELD_PLATFORM_LIFT_PX,
   };
 }

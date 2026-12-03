@@ -1,23 +1,10 @@
 /**
- * Red notice stroke for a HUD plate button.
- * The plates are chamfered squares. The pulse is Max's tutorial line.
- * The viewBox has room around the octagon so the stroke stays inside the svg;
- * CSS places that octagon half a stroke outside the button.
+ * Glossy red notice on a HUD plate button.
+ * The pulse is the same opacity breath as Max's tutorial line.
+ * The dot sits on the top-right corner and does not take clicks.
  */
 
-/** Corner cut of hud-medal / scroll / trophy / book, as a share of the plate. */
-const PLATE_CHAMFER = 18;
-
-const PLATE_OUTLINE = [
-  `${PLATE_CHAMFER},0`,
-  `${100 - PLATE_CHAMFER},0`,
-  `100,${PLATE_CHAMFER}`,
-  `100,${100 - PLATE_CHAMFER}`,
-  `${100 - PLATE_CHAMFER},100`,
-  `${PLATE_CHAMFER},100`,
-  `0,${100 - PLATE_CHAMFER}`,
-  `0,${PLATE_CHAMFER}`,
-].join(" ");
+import dotUrl from "@/assets/hud-notice-dot.webp";
 
 export default function HudNoticeOutline() {
   return (
@@ -26,9 +13,7 @@ export default function HudNoticeOutline() {
       data-hud-notice-outline="true"
       aria-hidden="true"
     >
-      <svg viewBox="-8 -8 116 116" preserveAspectRatio="none">
-        <polygon points={PLATE_OUTLINE} />
-      </svg>
+      <img className="hud-notice-dot" src={dotUrl} alt="" draggable={false} />
     </span>
   );
 }

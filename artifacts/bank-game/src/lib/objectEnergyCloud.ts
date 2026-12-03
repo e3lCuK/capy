@@ -1,46 +1,63 @@
 /**
  * Stored-energy notice on a field object.
- * The stroke appears at 5 seconds on every object. Capital does not
- * gate it. Seconds formed with capital are gold; free seconds stay red.
+ * The stroke appears at 5 seconds on every object. Its color follows the
+ * stored mix: gold only when capital-backed seconds are more than half
+ * of that stock. Current capital on the object does not recolor it.
  * The yard is gray either way. The day's preset is only the fill ceiling.
  */
 
 import type { EconomyV2ExcessState, EconomyV3RootsState } from "@/lib/api";
 import { dvorishcheColumnLiveSeconds } from "@/components/v2/DvorishcheExcessColumn";
 
-/** Gold with capital, red without it. The yard is always gray. */
+/** Gold, red, or the yard's gray. */
 export type EnergyOutlineTone = "gold" | "red" | "gray";
 
 /** Five seconds of stored energy. The same bar for every field object. */
 export const OBJECT_ENERGY_OUTLINE_MIN_SECONDS = 5;
 
-/** Capital on the object selects gold. An empty capital balance stays red. */
-export function objectEnergyOutlineTone(hasCapital: boolean): EnergyOutlineTone {
-  return hasCapital ? "gold" : "red";
+/**
+ * Gold requires a strict majority of capital-backed seconds.
+ * Half, or less, stays red.
+ */
+export const OBJECT_ENERGY_OUTLINE_GOLD_SHARE = 0.5;
+
+export type EnergyOriginSeconds = {
+  freeSeconds?: number;
+  backedSeconds?: number;
+} | null | undefined;
+
+/** Share of stored seconds that were formed with capital. Missing origin is 0. */
+export function energyBackedShare(
+  rootOrigin: EnergyOriginSeconds,
+  reserveOrigin: EnergyOriginSeconds,
+): number {
+  const free =
+    positiveSeconds(rootOrigin?.freeSeconds) +
+    positiveSeconds(reserveOrigin?.freeSeconds);
+  const backed =
+    positiveSeconds(rootOrigin?.backedSeconds) +
+    positiveSeconds(reserveOrigin?.backedSeconds);
+  const total = free + backed;
+  if (total <= 0) return 0;
+  return backed / total;
+}
+
+/** Gold above half backed. At half, and below, the stroke stays red. */
+export function objectEnergyOutlineTone(backedShare: number): EnergyOutlineTone {
+  return backedShare > OBJECT_ENERGY_OUTLINE_GOLD_SHARE ? "gold" : "red";
 }
 
 /**
- * Red at 5 seconds of free energy. Gold when any of those seconds were
- * formed with capital. The live preset does not hide the stroke.
+ * Hidden below 5 seconds. Otherwise gold or red from the stored mix
+ * of the cell and the reserve. The live preset does not hide the stroke.
  */
 export function resolveObjectEnergyOutline(
   energySeconds: number,
-  formedWithCapital = false,
+  rootOrigin?: EnergyOriginSeconds,
+  reserveOrigin?: EnergyOriginSeconds,
 ): EnergyOutlineTone | null {
   if (!objectEnergyOutlineVisible(energySeconds)) return null;
-  return objectEnergyOutlineTone(formedWithCapital);
-}
-
-/** True when the cell or the reserve still holds capital-backed seconds. */
-export function energyFormedWithCapital(
-  rootOrigin: { backedSeconds?: number } | null | undefined,
-  reserveOrigin: { backedSeconds?: number } | null | undefined,
-): boolean {
-  return (
-    positiveSeconds(rootOrigin?.backedSeconds) +
-    positiveSeconds(reserveOrigin?.backedSeconds) >
-    0
-  );
+  return objectEnergyOutlineTone(energyBackedShare(rootOrigin, reserveOrigin));
 }
 
 /**
