@@ -86,7 +86,11 @@ import TreeRewardToken from "@/components/v2/TreeRewardToken";
 import factoryJuiceArtUrl from "@/assets/factory-juice-icon.webp";
 import tutorialFarmerUrl from "@/assets/tutorial-farmer.webp";
 import factoryJuiceCreditArtUrl from "@/assets/factory-juice-collect.webp";
-import creditGearArtUrl from "@/assets/credit-gear-icon.webp";
+import { recoverProductionProgressFraction } from "@/components/v2/ProductionProgressGain";
+import {
+  productionFinishFreshness,
+  resolveOpenProductionProgress,
+} from "@/lib/productionProgressPresentation";
 import creditCoinArtUrl from "@/assets/credit-coin-icon.webp";
 import capitalTotalBannerUrl from "@/assets/capital-total-banner.webp";
 import hudBookArtUrl from "@/assets/hud-book.webp";
@@ -172,8 +176,14 @@ import {
   shouldRequestExcessFinish,
 } from "@/lib/excessCleaningCountdown";
 import { createExcessFinishGuard } from "@/lib/excessFinishGuard";
-import { deriveExcessLiveFields } from "@/lib/excessEconomyDerive";
-import { isExcessResultAvailable } from "@/lib/excessResultUi";
+import {
+  deriveExcessLiveFields,
+  V2_EXCESS_PRESET_MAX,
+} from "@/lib/excessEconomyDerive";
+import {
+  isExcessResultAvailable,
+  shouldOpenMetelkaResultOverlay,
+} from "@/lib/excessResultUi";
 import {
   DEBUG_WATER_V2_PRESET_SEC,
   ENABLE_ECONOMY_V2_CARE,
@@ -190,6 +200,8 @@ import {
   applyEconomyV3FromServerGame,
   applyEconomyV3RootsToState,
   economyV3DebugReadout,
+  economyV3SnapshotSupersedes,
+  economyV3StateRevision,
   isV3CareCycleHoldingExcess,
   isV3CapitalBackedExcessReady,
   isV3KindSharedPoolFull,
@@ -278,9 +290,7 @@ import DvorishcheWindow from "@/components/v2/DvorishcheWindow";
 import {
   applyWarehouseToState,
   displayGearProgressPercent,
-  formatFieldCollectCredit,
   formatPlainCredit,
-  formatWarehouseGearAwardLabel,
   REWARD_CREDIT_FLOAT,
   inferWarehouseGearAward,
   parseWarehouseGearAward,
@@ -311,9 +321,12 @@ import {
   parseFactoryPublic,
 } from "@/lib/juiceProduction";
 import FieldObjectCapital from "@/components/v2/FieldObjectCapital";
+import FieldObjectEnergyCloudLayer from "@/components/FieldObjectEnergyCloudLayer";
 import {
   dvorishcheEnergyCloudParts,
+  objectEnergyCloudFillRatio,
   objectEnergyStockSeconds,
+  resolveObjectEnergyFillMaxSeconds,
   resolveObjectEnergyOutline,
   resolveYardEnergyOutline,
 } from "@/lib/objectEnergyCloud";
@@ -357,6 +370,11 @@ import {
   saveFieldRewardCollected,
 } from "@/lib/fieldRewardTokens";
 import { pulseMetelkaReceive } from "@/lib/v3TransferFlight";
+import {
+  acceptDebugExcessCellSeconds,
+  splitDebugCellCollect,
+  yardCellSeconds,
+} from "@/lib/debugExcessCellStage";
 import {
   shouldFreezeV3FlaskClock,
   V3_ROOT_WAIT_HANDOFF_PROTECT_MS,
@@ -764,8 +782,17 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
     remainder: number;
     /** Progress points of a leftover-only sun claim. 0 when a whole apple was stored. */
     progressAwardPercent: number;
+    /** Awarded share of one apple, including a completed cycle. */
+    progressGainFraction: number;
   } | null>(null);
   const appleFractionalAwardPercentRef = useRef(0);
+  const appleProgressGainFractionRef = useRef(0);
+  const appleProgressGainTokenRef = useRef(0);
+  /** One finish shows the progress label once. Acknowledge must not replay it. */
+  const appleProgressGainShownRef = useRef(false);
+  const gearProgressGainShownRef = useRef(false);
+  const juiceProgressGainShownRef = useRef(false);
+  const juiceProgressGainTokenRef = useRef(0);
   const juiceProgressAwardRef = useRef(0);
   const appleStoreLinesRef = useRef<string[]>([]);
   const juiceStoreLinesRef = useRef<string[]>([]);
@@ -852,6 +879,10 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
   const [excessTransferHoldSeconds, setExcessTransferHoldSeconds] = useState(0);
   const metelkaReserveSecondsRef = useRef(0);
   metelkaReserveSecondsRef.current = metelkaReserveSeconds;
+  /** Debug seconds waiting in the yard cells. The bar does not include them. */
+  const [debugStagedCellSeconds, setDebugStagedCellSeconds] = useState(0);
+  const debugStagedCellSecondsRef = useRef(0);
+  debugStagedCellSecondsRef.current = debugStagedCellSeconds;
   const [tutorialYardCellSeconds, setTutorialYardCellSeconds] = useState<
     number | null
   >(() => loadTutorialYardCellSeconds());
@@ -1283,14 +1314,9 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
   showFactoryJuiceTokenRef.current = showFactoryJuiceToken;
   /** Keep roof left/right offsets after the other token is collected. */
   const [warehouseGearAward, setWarehouseGearAward] = useState(0);
-  const [warehouseGearGainPopup, setWarehouseGearGainPopup] = useState(0);
-  const [warehouseGearGainAnchor, setWarehouseGearGainAnchor] = useState<{
-    x: number;
-    y: number;
-    beside?: boolean;
-    /** Closed sky, warehouse: pin the credit above the roof. */
-    above?: boolean;
-  } | null>(null);
+  const [appleProgressGain, setAppleProgressGain] = useState(0);
+  const [gearProgressGain, setGearProgressGain] = useState(0);
+  const [juiceProgressGain, setJuiceProgressGain] = useState(0);
   const warehouseGearCollectedRef = useRef(false);
   const factoryJuiceCollectedRef = useRef(true);
   const factoryJuiceAwardRef = useRef(0);
@@ -1480,6 +1506,15 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
     notifyEconomyV2DebugSnapshot();
   }
 
+  /** False when this v3 snapshot committed before the one already stored. */
+  function energySnapshotIsCurrent(
+    state: UserState,
+    incoming: UserState["game"]["v3Roots"],
+  ): boolean {
+    if (incoming == null) return true;
+    return economyV3SnapshotSupersedes(state.game.v3Roots, incoming);
+  }
+
   // Care-UI flags for debug energy apply (exit post-care) — refs so bridge registers once.
   const debugCareUiRef = useRef({
     tutorialDone,
@@ -1595,10 +1630,39 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
           excessFinishGuardRef.current.invalidate(prevKey);
         }
         commitState(next);
+        if ((Number(next.game.v2Excess?.excessSeconds) || 0) <= 0) {
+          debugStagedCellSecondsRef.current = 0;
+          setDebugStagedCellSeconds(0);
+        }
         if (nextSession?.active !== true) {
           excessFinishGuardRef.current.reset();
           setMetelkaFinishError(null);
         }
+      },
+      onDebugExcessCellsAdded: (seconds) => {
+        const excess = stateRef.current.game.v2Excess;
+        if (excess?.session?.active === true) return;
+        const live = dvorishcheColumnLiveSeconds(
+          excess,
+          Math.max(0, Number(excess?.excessElapsedMs) || 0),
+        );
+        const natural = Math.max(
+          0,
+          live - Math.floor(metelkaReserveSecondsRef.current),
+        );
+        const accept = acceptDebugExcessCellSeconds({
+          naturalRemaining: natural,
+          alreadyStaged: debugStagedCellSecondsRef.current,
+          incoming: seconds,
+        });
+        if (accept < 1) return;
+        const nextStaged = debugStagedCellSecondsRef.current + accept;
+        debugStagedCellSecondsRef.current = nextStaged;
+        setDebugStagedCellSeconds(nextStaged);
+      },
+      onDebugExcessCellsReset: () => {
+        debugStagedCellSecondsRef.current = 0;
+        setDebugStagedCellSeconds(0);
       },
       onV3RootsApplied: (v3Roots) => {
         commitState(
@@ -2617,11 +2681,15 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
     reserveSeconds: metelkaReserveSeconds,
     elapsedMs: excessLiveElapsedMs,
   });
-  const yardUncollectedSeconds = dvorishcheColumnRemainingSeconds(
-    game.v2Excess,
-    metelkaReserveSeconds,
-    excessLiveElapsedMs,
-  );
+  const yardUncollectedSeconds = yardCellSeconds({
+    naturalRemaining: dvorishcheColumnRemainingSeconds(
+      game.v2Excess,
+      metelkaReserveSeconds,
+      excessLiveElapsedMs,
+    ),
+    staged:
+      game.v2Excess?.session?.active === true ? 0 : debugStagedCellSeconds,
+  });
   function transferTutorialYardCell(seconds: number): boolean {
     const pool = tutorialYardCellSecondsRef.current;
     if (pool == null || actionLoading) return false;
@@ -2651,14 +2719,20 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
     }
     const excess = stateRef.current.game.v2Excess;
     const reserve = metelkaReserveSecondsRef.current;
-    const remaining = dvorishcheColumnRemainingSeconds(
+    const naturalRemaining = dvorishcheColumnRemainingSeconds(
       excess,
       reserve,
       excessLiveElapsedMs,
     );
+    const stagedNow =
+      excess?.session?.active === true ? 0 : debugStagedCellSecondsRef.current;
+    const available = yardCellSeconds({
+      naturalRemaining,
+      staged: stagedNow,
+    });
     if (
       !canTransferDvorishcheExcess({
-        remainingSeconds: remaining,
+        remainingSeconds: available,
         cleaning: isExcessCleaningMode(excess),
         busy: actionLoading,
       })
@@ -2668,14 +2742,17 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
     const requested = Math.floor(Number(seconds));
     const take =
       Number.isFinite(requested) && requested >= 1
-        ? Math.min(remaining, requested)
-        : remaining;
+        ? Math.min(available, requested)
+        : available;
     if (take < 1) return false;
-    const live = dvorishcheColumnLiveSeconds(
-      excess,
-      excessLiveElapsedMs,
-    );
-    const nextReserve = Math.min(live, reserve + take);
+    const split = splitDebugCellCollect({
+      naturalRemaining,
+      staged: stagedNow,
+      take,
+    });
+    const nextReserve = reserve + split.fromNatural + split.fromStaged;
+    debugStagedCellSecondsRef.current = split.nextStaged;
+    setDebugStagedCellSeconds(split.nextStaged);
     metelkaReserveSecondsRef.current = nextReserve;
     // Always fly `+X с` like Care roots — even under reduced
     // motion the cream pill still sits above Metelka.
@@ -2930,17 +3007,19 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
         seconds,
         preserveFertilizerRow,
       );
-      let next = applyEconomyV3RootsToState(stateRef.current, res.v3Roots);
-      if (res.excess != null) {
-        next = {
-          ...next,
-          game: {
-            ...next.game,
-            v2Excess: normalizeV2Excess(res.excess),
-          },
-        };
-      }
-      commitState(next);
+      const next = applyEconomyV3RootsToState(stateRef.current, res.v3Roots);
+      if (next === stateRef.current) return;
+      commitState(
+        res.excess == null
+          ? next
+          : {
+              ...next,
+              game: {
+                ...next.game,
+                v2Excess: normalizeV2Excess(res.excess),
+              },
+            },
+      );
     } finally {
       warehouseCellCollectRef.current = false;
     }
@@ -3001,17 +3080,19 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
         tutorialTreeBuilt &&
         appleSpeechIndex === 2
       ));
-      let next = applyEconomyV3RootsToState(stateRef.current, res.v3Roots);
-      if (res.excess != null) {
-        next = {
-          ...next,
-          game: {
-            ...next.game,
-            v2Excess: normalizeV2Excess(res.excess),
-          },
-        };
-      }
-      commitState(next);
+      const next = applyEconomyV3RootsToState(stateRef.current, res.v3Roots);
+      if (next === stateRef.current) return;
+      commitState(
+        res.excess == null
+          ? next
+          : {
+              ...next,
+              game: {
+                ...next.game,
+                v2Excess: normalizeV2Excess(res.excess),
+              },
+            },
+      );
     } finally {
       appleCellCollectRef.current = false;
     }
@@ -3022,17 +3103,19 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
     factoryCellCollectRef.current = true;
     try {
       const res = await api.transferV3RootSegment("water", seconds);
-      let next = applyEconomyV3RootsToState(stateRef.current, res.v3Roots);
-      if (res.excess != null) {
-        next = {
-          ...next,
-          game: {
-            ...next.game,
-            v2Excess: normalizeV2Excess(res.excess),
-          },
-        };
-      }
-      commitState(next);
+      const next = applyEconomyV3RootsToState(stateRef.current, res.v3Roots);
+      if (next === stateRef.current) return;
+      commitState(
+        res.excess == null
+          ? next
+          : {
+              ...next,
+              game: {
+                ...next.game,
+                v2Excess: normalizeV2Excess(res.excess),
+              },
+            },
+      );
     } finally {
       factoryCellCollectRef.current = false;
     }
@@ -3246,17 +3329,16 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
     );
     if (metelkaResultDismissed) setMetelkaResultDismissed(false);
   }
-  const metelkaRewardReady = isMetelkaPendingClaimable(game.metelkaPendingReward);
-  const metelkaResultOpen =
-    !excessSessionActive &&
-    sawMetelkaSessionRef.current &&
-    !metelkaResultDismissed &&
-    metelkaResultVersion !== 1 &&
-    (metelkaResultAvailable || metelkaRewardReady);
-  const tutorialMetelkaCover =
-    excessCleaning ||
-    metelkaResultOpen ||
-    (sawMetelkaSessionRef.current && !metelkaResultDismissed);
+  const metelkaResultOpen = shouldOpenMetelkaResultOverlay({
+    sessionActive: excessSessionActive,
+    sawSession: sawMetelkaSessionRef.current,
+    dismissed: metelkaResultDismissed,
+    resultVersion: metelkaResultVersion,
+    resultAvailable: isExcessResultAvailable(game.v2Excess),
+  });
+  // Hide Max only while cleaning or while a legacy result card is up.
+  // A settled pending reward must not keep the last line invisible.
+  const tutorialMetelkaCover = excessCleaning || metelkaResultOpen;
   const tutorialActivityCover =
     activeMinigame != null || tutorialMetelkaCover || tutorialGearLaunching;
   function dismissMetelkaResult() {
@@ -4460,8 +4542,9 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
     setIncomePopupAnchor(null);
     setIncomeUiHold(false);
     setShowApplePopup(false);
-    setWarehouseGearGainPopup(0);
-    setWarehouseGearGainAnchor(null);
+    setAppleProgressGain(0);
+    setGearProgressGain(0);
+    setJuiceProgressGain(0);
     setJuiceGainPopup(0);
     setJuiceGainAnchor(null);
   }
@@ -4481,8 +4564,7 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
         clearTimeout(warehouseGearGainTimerRef.current);
         warehouseGearGainTimerRef.current = null;
       }
-      setWarehouseGearGainPopup(0);
-      setWarehouseGearGainAnchor(null);
+      setGearProgressGain(0);
     }
     if (kind !== "apple") {
       if (appleCreditTimerRef.current) {
@@ -4490,6 +4572,7 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
         appleCreditTimerRef.current = null;
       }
       setShowApplePopup(false);
+      setAppleProgressGain(0);
     }
     if (kind !== "juice") {
       if (juiceCreditTimerRef.current) {
@@ -4498,6 +4581,7 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
       }
       setJuiceGainPopup(0);
       setJuiceGainAnchor(null);
+      setJuiceProgressGain(0);
     }
     if (kind !== "coin") {
       setShowIncomePopup(false);
@@ -4587,12 +4671,6 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
     const next = measureTreeCreditAnchor();
     if (next) setApplePopupAnchor(next);
   }, [showApplePopup, applePopupCount]);
-
-  useLayoutEffect(() => {
-    if (!(warehouseGearGainPopup > 0)) return;
-    const next = measureIncomePopupAnchor("gear");
-    if (next) setWarehouseGearGainAnchor(next);
-  }, [warehouseGearGainPopup]);
 
   useLayoutEffect(() => {
     if (!(juiceGainPopup > 0)) return;
@@ -4754,14 +4832,9 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
       if (left > 0) {
         applesCreditedThisWaveRef.current += left;
         showAppleCredit(left, 1200);
+        showAppleProgressGainOnce(1200);
       } else if (applePresentationOnlyRef.current) {
-        const label = formatFieldCollectCredit(
-          appleFractionalAwardPercentRef.current / 100,
-        );
-        if (label) {
-          appleStoreLinesRef.current = [label];
-          showAppleCredit(0, 1200);
-        }
+        showAppleProgressGainOnce(1200);
       }
       // If all apples now collected (golden was clicked first), hide overlay
       if (next.length === appleCountRef.current) {
@@ -4912,9 +4985,15 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
       if (!data.exists || !data.game) return;
       const keepLocalExcess =
         excessSeqAtStart !== readEconomyV2ExcessDebugMutationSeq();
-      const nextExcess = keepLocalExcess
-        ? stateRef.current.game.v2Excess
-        : normalizeV2Excess(data.game.v2Excess);
+      const incomingRoots = normalizeEconomyV3RootsSnapshot(data.game.v3Roots);
+      const energyFresh = energySnapshotIsCurrent(
+        stateRef.current,
+        incomingRoots,
+      );
+      const nextExcess =
+        keepLocalExcess || !energyFresh
+          ? stateRef.current.game.v2Excess
+          : normalizeV2Excess(data.game.v2Excess);
       // v3 exclusive: apply v3Roots + excess (Metelka). Skip v2Care / v1 session.
       if (
         isEconomyV3GameCycleEnabled(data.game.v3Roots) ||
@@ -4972,9 +5051,26 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
       // Debug reset/add won the race: keep local excess, still refresh v3 roots.
       const keepLocalExcess =
         excessSeqAtStart !== readEconomyV2ExcessDebugMutationSeq();
-      const nextExcess = keepLocalExcess
-        ? stateRef.current.game.v2Excess
-        : normalizeV2Excess(serverGame.v2Excess);
+      const localNow = stateRef.current;
+      let rootsForApply = normalizeEconomyV3RootsSnapshot(serverGame.v3Roots);
+      if (!tutorialDoneRef.current && localNow.game.v3Roots && rootsForApply) {
+        rootsForApply = mergeTutorialRootsPreserveFill(
+          localNow.game.v3Roots,
+          rootsForApply,
+        );
+      }
+      if (
+        rootsForApply &&
+        (serverGame.tutorialDone !== false || tutorialDone) &&
+        shouldClearStaleV3CareUiAfterTutorial(rootsForApply)
+      ) {
+        rootsForApply = clearV3CareUiAfterTutorial(rootsForApply);
+      }
+      const energyFresh = energySnapshotIsCurrent(localNow, rootsForApply);
+      const nextExcess =
+        keepLocalExcess || !energyFresh
+          ? localNow.game.v2Excess
+          : normalizeV2Excess(serverGame.v2Excess);
       if (
         isEconomyV3GameCycleEnabled(serverGame.v3Roots) ||
         isEconomyV3GameCycleEnabled(stateRef.current.game.v3Roots)
@@ -5068,32 +5164,10 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
             setDisplayGrowthMM(next.game.treeGrowthMM ?? 0);
           }
         }
-        let synced = applyEconomyV3FromServerGame(next, serverGame);
-        // During staged tutorial fill, keep fuller local root cells so a poll
-        // cannot snap water/sun/fertilizer back to empty mid-sequence.
-        if (
-          !tutorialDoneRef.current &&
-          local.game.v3Roots &&
-          synced.game.v3Roots
-        ) {
-          synced = applyEconomyV3RootsToState(
-            synced,
-            mergeTutorialRootsPreserveFill(
-              local.game.v3Roots,
-              synced.game.v3Roots,
-            ),
-          );
-        }
-        // Poll must not re-apply tutorial Care checkmarks and hide "0 с".
-        if (
-          (serverGame.tutorialDone !== false || tutorialDone) &&
-          shouldClearStaleV3CareUiAfterTutorial(synced.game.v3Roots)
-        ) {
-          synced = applyEconomyV3RootsToState(
-            synced,
-            clearV3CareUiAfterTutorial(synced.game.v3Roots),
-          );
-        }
+        const synced = applyEconomyV3FromServerGame(next, {
+          ...serverGame,
+          v3Roots: rootsForApply,
+        });
         if (syncedPlayerXp === (Number(local.game.playerXP) || 0)) {
           prevLevelRef.current = Math.max(
             prevLevelRef.current,
@@ -5230,10 +5304,20 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
       ) {
         try {
           const data = await api.getState();
-          if (data.game?.v2Excess) {
-            let next = applyEconomyV2ExcessDebugToState(stateRef.current, {
-              v2Excess: normalizeV2Excess(data.game.v2Excess),
-            });
+          if (data.game?.v2Excess || data.game?.v3Roots) {
+            const incomingRoots = normalizeEconomyV3RootsSnapshot(
+              data.game.v3Roots,
+            );
+            const energyFresh = energySnapshotIsCurrent(
+              stateRef.current,
+              incomingRoots,
+            );
+            const next =
+              energyFresh && data.game.v2Excess
+                ? applyEconomyV2ExcessDebugToState(stateRef.current, {
+                    v2Excess: normalizeV2Excess(data.game.v2Excess),
+                  })
+                : stateRef.current;
             commitState(applyEconomyV3FromServerGame(next, data.game));
           }
         } catch {
@@ -5455,6 +5539,13 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
         opts?.fixedTutorialReward === true,
       );
       const cur = stateRef.current;
+      const finishFreshness = productionFinishFreshness(
+        economyV3StateRevision(cur.game.v3Roots),
+        economyV3StateRevision(finished.v3Roots),
+      );
+      if (finishFreshness === "stale") {
+        return true;
+      }
       let next: UserState = applyEconomyV3RootsToState(cur, finished.v3Roots);
       // Income is pending until coin claimAll — do not bump balance / history here.
       // Water / fertilizer XP + object anim wait for the shovel «Уход».
@@ -5478,6 +5569,7 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
         };
       }
       const prevGearProgress = parseWarehousePublic(cur.game.warehouse).gearProgress;
+      const prevJuiceProgress = parseFactoryPublic(cur.game.factory).juiceProgress;
       if (finished.tutorialWarehouseLessonAt) {
         next = {
           ...next,
@@ -5490,10 +5582,32 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
       if (finished.warehouse) {
         next = applyWarehouseToState(next, finished.warehouse);
         if (activity === "fertilizer") {
+          const gearsStored = Math.max(
+            0,
+            Math.floor(Number(finished.gearsAwarded) || 0),
+          );
           const gearMoved =
-            Math.floor(Number(finished.gearsAwarded) || 0) > 0 ||
-            Number(finished.gearProgressAwarded) > 0;
+            gearsStored > 0 || Number(finished.gearProgressAwarded) > 0;
           gearProgressHoldRef.current = gearMoved;
+          if (finishFreshness === "new") {
+            gearProgressGainShownRef.current = false;
+          }
+          const gearDecision = resolveOpenProductionProgress({
+            before: prevGearProgress,
+            after: finished.warehouse.gearProgress,
+            stored: gearsStored,
+            discarded: 0,
+            gainAlreadyShown: gearProgressGainShownRef.current,
+          });
+          if (gearDecision.publishRemainder != null) {
+            gearProgressHoldRef.current = false;
+            setDisplayedGearProgress(
+              displayGearProgressPercent(gearDecision.publishRemainder),
+            );
+          }
+          if (gearDecision.showGainNow) {
+            armGearProgressGain(gearDecision.gainFraction);
+          }
         }
       }
       if (finished.factory) {
@@ -5543,6 +5657,11 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
             progressAfter: nextAppleProgress,
             wholeApples: storedApples,
           }),
+          progressGainFraction: recoverProductionProgressFraction({
+            before: appleProgressBeforeFinish,
+            after: nextAppleProgress,
+            whole: storedApples + discardedApples,
+          }),
         };
         deferTreeGrowthUntilSpectacleRef.current = true;
         next = {
@@ -5559,11 +5678,29 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
           nextAppleProgress > 0
             ? { value: nextAppleProgress, untilMs: Date.now() + 15_000 }
             : null;
-        if (appleSprites > 0) {
+        if (finishFreshness === "new") {
+          appleProgressGainShownRef.current = false;
+        }
+        const appleDecision = resolveOpenProductionProgress({
+          before: appleProgressBeforeFinish,
+          after: nextAppleProgress,
+          stored: storedApples,
+          discarded: discardedApples,
+          gainAlreadyShown: appleProgressGainShownRef.current,
+        });
+        appleProgressGainFractionRef.current = appleDecision.gainFraction;
+        if (appleSprites > 0 && appleDecision.publishRemainder == null) {
           appleProgressUiHoldRef.current = true;
         } else {
           appleProgressUiHoldRef.current = false;
-          setAppleProgress(displayAppleProgressPercent(nextAppleProgress));
+          setAppleProgress(
+            displayAppleProgressPercent(
+              appleDecision.publishRemainder ?? nextAppleProgress,
+            ),
+          );
+        }
+        if (appleDecision.showGainNow) {
+          showAppleProgressGainOnce(2200);
         }
       }
       if (finished.alreadyCompleted === true) {
@@ -5589,10 +5726,32 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
           0,
           Number(finished.juiceProgressAwarded) || 0,
         );
+        if (finishFreshness === "new") {
+          juiceProgressGainShownRef.current = false;
+        }
+        const juiceDecision = resolveOpenProductionProgress({
+          before: prevJuiceProgress,
+          after: finished.factory
+            ? Number(finished.factory.juiceProgress) || 0
+            : prevJuiceProgress,
+          stored: juiceWhole,
+          discarded: juiceLost,
+          gainAlreadyShown: juiceProgressGainShownRef.current,
+        });
+        if (juiceDecision.publishRemainder != null) {
+          setDisplayedJuiceProgress(
+            displayJuiceProgressPercent(juiceDecision.publishRemainder),
+          );
+        }
+        if (juiceDecision.showGainNow) {
+          armJuiceProgressGain(juiceDecision.gainFraction);
+        }
       }
       if (
         activity === "water" &&
-        (juiceWhole > 0 || (Number(finished.juiceProgressAwarded) || 0) > 0)
+        (juiceWhole > 0 ||
+          juiceLost > 0 ||
+          (Number(finished.juiceProgressAwarded) || 0) > 0)
       ) {
         juiceProgressHoldRef.current = true;
       }
@@ -5652,7 +5811,11 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
           juiceStoreLinesRef.current = [];
           productionPayoutRef.current = null;
           sunPayoutRef.current = null;
-        } else if (saved && saved.activity === activity) {
+        } else if (
+          saved &&
+          saved.activity === activity &&
+          !careRewardPresentedRef.current
+        ) {
           fillRewardRefsFromCareResult(saved, appleProgressBeforeFinish);
           const session = finished.v3Roots.careSession;
           v3RecoveredSessionRef.current = `await-acknowledge:${session.activity}:${session.startedAt ?? ""}:${session.status}:${session.finishedAt ?? ""}`;
@@ -5729,6 +5892,11 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
           progressBefore: appleProgressBefore,
           progressAfter: result.progress.apple,
           wholeApples: stored,
+        }),
+        progressGainFraction: recoverProductionProgressFraction({
+          before: appleProgressBefore,
+          after: result.progress.apple,
+          whole: stored + discarded,
         }),
       };
       productionPayoutRef.current = null;
@@ -5811,6 +5979,10 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
     sunPayoutRef.current = null;
     appleFractionalAwardPercentRef.current =
       payout.storedApples > 0 ? 0 : payout.progressAwardPercent;
+    appleProgressGainFractionRef.current = Math.max(
+      0,
+      Number(payout.progressGainFraction) || 0,
+    );
     const cur = stateRef.current;
     const currentMm = Math.max(0, Math.floor(Number(cur.game.treeGrowthMM) || 0));
     const mmDelta = payout.mm;
@@ -5841,6 +6013,7 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
     };
     if (payout.storedApples === 0 && payout.discardedApples > 0) {
       showAppleCredit(0, 2200);
+      showAppleProgressGainOnce(2200);
     }
     setSessionScores(scores);
     handleGoToRewards(scores);
@@ -5867,9 +6040,20 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
     let playSunRewards = false;
     try {
       const ack = await api.acknowledgeV3CareActivity(activity);
-      commitState(
-        applyEconomyV3RootsToState(stateRef.current, ack.v3Roots),
-      );
+      const before = stateRef.current;
+      const next = applyEconomyV3RootsToState(before, ack.v3Roots);
+      const applied = next !== before;
+      if (applied) commitState(next);
+      const liveSession = (applied ? next : stateRef.current).game.v3Roots
+        ?.careSession;
+      const stillThisCompleted =
+        liveSession?.status === "completed" && liveSession.activity === activity;
+      // Clear the local lock only once a confirmed snapshot shows this
+      // session is gone. A newer snapshot that already freed it counts.
+      if (stillThisCompleted) {
+        setV3PendingAck(activity);
+        return;
+      }
       setV3PendingAck(null);
       careResultRef.current = null;
       careRewardPresentedRef.current = false;
@@ -5878,6 +6062,7 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
       // The live window already played the snapshot. Tutorial still starts
       // its own reward before this call and does not reach this branch.
       if (
+        applied &&
         !presented &&
         tutorialDone &&
         (activity === "water" || activity === "fertilizer")
@@ -5885,6 +6070,7 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
         handleGoToProductionRewards();
       }
       if (
+        applied &&
         !presented &&
         activity === "sun" &&
         tutorialDone &&
@@ -6706,6 +6892,56 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
     });
   }
 
+  function showAppleProgressGain(ms: number) {
+    const fraction = appleProgressGainFractionRef.current;
+    const token = appleProgressGainTokenRef.current + 1;
+    appleProgressGainTokenRef.current = token;
+    if (!(fraction > 0)) {
+      setAppleProgressGain(0);
+      return;
+    }
+    setAppleProgressGain(fraction);
+    window.setTimeout(() => {
+      if (appleProgressGainTokenRef.current !== token) return;
+      setAppleProgressGain(0);
+    }, ms);
+  }
+
+  /** Partial and lost awards paint the label at finish. A later click or «Уход» must not start it again. */
+  function showAppleProgressGainOnce(ms: number) {
+    if (appleProgressGainShownRef.current) return;
+    if (!(appleProgressGainFractionRef.current > 0)) return;
+    appleProgressGainShownRef.current = true;
+    showAppleProgressGain(ms);
+  }
+
+  function armGearProgressGain(fraction: number) {
+    if (gearProgressGainShownRef.current) return;
+    if (!(fraction > 0)) return;
+    gearProgressGainShownRef.current = true;
+    setGearProgressGain(fraction);
+    if (warehouseGearGainTimerRef.current) {
+      clearTimeout(warehouseGearGainTimerRef.current);
+    }
+    warehouseGearGainTimerRef.current = setTimeout(() => {
+      warehouseGearGainTimerRef.current = null;
+      setGearProgressGain(0);
+    }, WAREHOUSE_GEAR_GAIN_MS);
+  }
+
+  function armJuiceProgressGain(fraction: number) {
+    if (juiceProgressGainShownRef.current) return;
+    if (!(fraction > 0)) return;
+    juiceProgressGainShownRef.current = true;
+    setJuiceProgressGain(fraction);
+    const token = juiceProgressGainTokenRef.current + 1;
+    juiceProgressGainTokenRef.current = token;
+    window.setTimeout(() => {
+      if (juiceProgressGainTokenRef.current !== token) return;
+      setJuiceProgressGain(0);
+    }, WAREHOUSE_GEAR_GAIN_MS);
+  }
+
   function showAppleCredit(count: number, ms: number) {
     const lines =
       appleStoreLinesRef.current.length > 0
@@ -6734,17 +6970,18 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
     const gained = parseWarehouseGearAward(amount);
     if (!(gained > 0)) return;
     const generation = beginRewardCredit("gear");
-    setWarehouseGearGainAnchor(measureIncomePopupAnchor());
-    setWarehouseGearGainPopup(gained);
+    if (!gearProgressGainShownRef.current) {
+      gearProgressGainShownRef.current = true;
+      setGearProgressGain(gained);
+    }
     if (warehouseGearGainTimerRef.current) {
       clearTimeout(warehouseGearGainTimerRef.current);
     }
-      warehouseGearGainTimerRef.current = setTimeout(() => {
+    warehouseGearGainTimerRef.current = setTimeout(() => {
       warehouseGearGainTimerRef.current = null;
       if (rewardCreditPlaybackRef.current.generation !== generation) return;
       if (!retireRewardCredit(generation)) return;
-      setWarehouseGearGainPopup(0);
-      setWarehouseGearGainAnchor(null);
+      setGearProgressGain(0);
       finishCareRewardView();
     }, WAREHOUSE_GEAR_GAIN_MS);
   }
@@ -6819,16 +7056,21 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
             }).lines
           : [];
     juiceStoreLinesRef.current = [];
-    const fractionalLabel =
-      amount <= 0 && storedLines.length === 0
-        ? formatFieldCollectCredit(juiceProgressAwardRef.current)
-        : "";
-    const lines = fractionalLabel ? [fractionalLabel] : storedLines;
-    if (lines.length > 0) {
+    const progressFraction = Math.max(
+      0,
+      Number(juiceProgressAwardRef.current) || 0,
+    );
+    if (storedLines.length > 0 || progressFraction > 0) {
       const generation = beginRewardCredit("juice");
-      setJuiceRewardLines(lines);
-      setJuiceGainAnchor(measureFactoryJuiceCreditAnchor());
-      setJuiceGainPopup(amount > 0 ? amount : juiceProgressAwardRef.current);
+      if (progressFraction > 0 && !juiceProgressGainShownRef.current) {
+        juiceProgressGainShownRef.current = true;
+        setJuiceProgressGain(progressFraction);
+      }
+      if (storedLines.length > 0) {
+        setJuiceRewardLines(storedLines);
+        setJuiceGainAnchor(measureFactoryJuiceCreditAnchor());
+        setJuiceGainPopup(amount > 0 ? amount : progressFraction);
+      }
       if (juiceCreditTimerRef.current) {
         clearTimeout(juiceCreditTimerRef.current);
       }
@@ -6839,6 +7081,7 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
         setJuiceGainPopup(0);
         setJuiceRewardLines([]);
         setJuiceGainAnchor(null);
+        setJuiceProgressGain(0);
         finishCareRewardView();
       }, WAREHOUSE_GEAR_GAIN_MS);
     }
@@ -8222,7 +8465,10 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
             : null,
         dvorishche: resolveYardEnergyOutline(
           objectEnergyStockSeconds(
-            yardEnergyCloud.cellSeconds,
+            yardEnergyCloud.cellSeconds +
+              (game.v2Excess?.session?.active === true
+                ? 0
+                : debugStagedCellSeconds),
             yardEnergyCloud.reserveSeconds,
           ),
         ),
@@ -8230,6 +8476,29 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
     : undefined;
   // Cells show root energy. «Накоплено» shows the reserve after a cell click.
   const warehouseRoots = game.v3Roots;
+  const objectEnergyFillMaxSeconds = resolveObjectEnergyFillMaxSeconds(game.v3Roots);
+  const energyCloudFills = {
+    tree: objectEnergyCloudFillRatio(
+      objectEnergyStockSeconds(sunRootSeconds, sunReserveSeconds),
+      objectEnergyFillMaxSeconds,
+    ),
+    warehouse: objectEnergyCloudFillRatio(
+      objectEnergyStockSeconds(fertilizerRootSeconds, fertilizerReserveSeconds),
+      objectEnergyFillMaxSeconds,
+    ),
+    factory: objectEnergyCloudFillRatio(
+      objectEnergyStockSeconds(factoryRootSeconds, waterReserveSeconds),
+      objectEnergyFillMaxSeconds,
+    ),
+    dvorishche: objectEnergyCloudFillRatio(
+      objectEnergyStockSeconds(
+        yardEnergyCloud.cellSeconds +
+          (game.v2Excess?.session?.active === true ? 0 : debugStagedCellSeconds),
+        yardEnergyCloud.reserveSeconds,
+      ),
+      V2_EXCESS_PRESET_MAX,
+    ),
+  };
   const careWindowBusy = v3CareBusy || actionLoading;
   const warehouseActivate = resolveV3CareWindowActivate({
     activity: "fertilizer",
@@ -8417,7 +8686,6 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
           stillHighlightIds={
             tutorialHighlights.rocketPad ? [tutorialHighlights.rocketPad] : []
           }
-          energyTones={energyOutlineTones}
           revealIds={[
             ...(vaultAppear ? (["vault"] as const) : []),
             ...(warehouseAppear ? (["warehouse"] as const) : []),
@@ -8442,6 +8710,42 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
               ? { dvorishche: dvorishcheAppearStyle }
               : {}),
           }}
+        />
+        <FieldObjectEnergyCloudLayer
+          hiddenIds={[
+            ...buildStubIds,
+            ...(tutorialBuild?.phase === "constructing" ? [tutorialBuild.id] : []),
+          ]}
+          clouds={
+            energyOutlineTones
+              ? {
+                  tree: energyOutlineTones.tree
+                    ? {
+                        tone: energyOutlineTones.tree,
+                        fillRatio: energyCloudFills.tree,
+                      }
+                    : null,
+                  warehouse: energyOutlineTones.warehouse
+                    ? {
+                        tone: energyOutlineTones.warehouse,
+                        fillRatio: energyCloudFills.warehouse,
+                      }
+                    : null,
+                  factory: energyOutlineTones.factory
+                    ? {
+                        tone: energyOutlineTones.factory,
+                        fillRatio: energyCloudFills.factory,
+                      }
+                    : null,
+                  dvorishche: energyOutlineTones.dvorishche
+                    ? {
+                        tone: energyOutlineTones.dvorishche,
+                        fillRatio: energyCloudFills.dvorishche,
+                      }
+                    : null,
+                }
+              : undefined
+          }
         />
         <FieldGrass />
         <FieldLogs />
@@ -9272,6 +9576,7 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
               }}
               excess={game.v2Excess}
               reserveSeconds={metelkaReserveSeconds}
+              stagedCellSeconds={debugStagedCellSeconds}
               accumulatedSeconds={
                 excessCleaning ? 0 : metelkaDisplaySeconds
               }
@@ -9339,6 +9644,7 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
               tutorialBoost={tutorialFactoryAccel ? "ready" : null}
               onTutorialBoost={handleTutorialFactoryBoost}
               juiceProgress={displayedJuiceProgress}
+              progressGain={juiceProgressGain}
               juicePulse={juiceProgressPulse}
               juiceGain={juiceGainPopup}
               juiceRewardLines={juiceRewardLines}
@@ -9380,6 +9686,7 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
               rootSeconds={sunRootSeconds}
               reserveSeconds={sunReserveSeconds}
               appleProgress={appleProgress}
+              progressGain={appleProgressGain}
               applePulse={appleProgressPulse}
               tutorialCycle={tutorialTreeBuilt}
               tutorialBoost={tutorialAppleAccel ? "ready" : null}
@@ -9444,6 +9751,7 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
               onTutorialBoost={handleTutorialWarehouseBoost}
               onCollectCell={handleCollectWarehouseEnergyCell}
               gearProgressPercent={displayedGearProgress}
+              progressGain={gearProgressGain}
               gearPulse={gearProgressPulse}
               capacityGain={warehouseCapacityGain}
               activateDisabled={warehouseActivate.disabled}
@@ -9618,6 +9926,7 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
                 <DvorishcheExcessColumn
                   excess={game.v2Excess}
                   reserveSeconds={metelkaReserveSeconds}
+                  stagedCellSeconds={debugStagedCellSeconds}
                   holdSeconds={excessTransferHoldSeconds}
                   transferring={excessTransferring}
                   elapsedMs={excessLiveElapsedMs}
@@ -9651,24 +9960,27 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
                     !tutorialDone && useV3 && local
                       ? mergeTutorialRootsPreserveFill(local, v3Roots)
                       : v3Roots;
-                  let nextState = applyEconomyV3RootsToState(
+                  const nextState = applyEconomyV3RootsToState(
                     stateRef.current,
                     nextRoots,
                   );
-                  if (meta?.excess != null) {
-                    nextState = {
-                      ...nextState,
-                      game: {
-                        ...nextState.game,
-                        v2Excess: normalizeV2Excess(
-                          meta.excess != null && typeof meta.excess === "object"
-                            ? (meta.excess as EconomyV2ExcessState)
-                            : null,
-                        ),
-                      },
-                    };
-                  }
-                  commitState(nextState);
+                  if (nextState === stateRef.current) return;
+                  const withExcess =
+                    meta?.excess == null
+                      ? nextState
+                      : {
+                          ...nextState,
+                          game: {
+                            ...nextState.game,
+                            v2Excess: normalizeV2Excess(
+                              meta.excess != null &&
+                                typeof meta.excess === "object"
+                                ? (meta.excess as EconomyV2ExcessState)
+                                : null,
+                            ),
+                          },
+                        };
+                  commitState(withExcess);
                   // ordinaryFull / shared-pool max may flip excess; refresh SoT.
                   // Skip during tutorial — a stale poll must not snap 10s siblings to 5s.
                   if (
@@ -9814,34 +10126,6 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
                 <WarehouseGearIcon size={16} />
               </span>
             </div>
-            <span className="v3-sky-warehouse-gear-gain-slot">
-              <AnimatePresence key={rewardCreditEpoch}>
-                {warehouseGearGainPopup > 0 &&
-                !skyHudClosed &&
-                rewardCreditKind === "gear" ? (
-                  <motion.div
-                    key={`warehouse-gear-gain-${warehouseGearGainPopup}`}
-                    className="apple-basket-popup v3-sky-warehouse-gear-gain reward-credit-plain"
-                    data-v3-sky-warehouse-gear-gain="true"
-                    data-gear-award-words={formatWarehouseGearAwardLabel(warehouseGearGainPopup)}
-                    initial={REWARD_CREDIT_FLOAT.initial}
-                    animate={REWARD_CREDIT_FLOAT.animate}
-                    exit={REWARD_CREDIT_FLOAT.exit}
-                    transition={REWARD_CREDIT_FLOAT.transition}
-                  >
-                    <span className="apple-popup-label reward-credit-gear-label">
-                      <img
-                        className="reward-credit-gear-icon"
-                        src={creditGearArtUrl}
-                        alt=""
-                        draggable={false}
-                      />
-                      {formatFieldCollectCredit(warehouseGearGainPopup)}
-                    </span>
-                  </motion.div>
-                ) : null}
-              </AnimatePresence>
-            </span>
           </div>
           <div
             hidden={viewMode !== "factory"}
@@ -9882,6 +10166,7 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
             <span className="v3-sky-warehouse-gear-gain-slot">
               <AnimatePresence key={rewardCreditEpoch}>
                 {juiceGainPopup > 0 &&
+                juiceRewardLines.length > 0 &&
                 !skyHudClosed &&
                 rewardCreditKind === "juice" ? (
                   <motion.div
@@ -9901,10 +10186,7 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
                         draggable={false}
                       />
                       <span className="warehouse-resource-credit">
-                        {(juiceRewardLines.length > 0
-                          ? juiceRewardLines
-                          : [formatFieldCollectCredit(juiceGainPopup)]
-                        ).map((line) => (
+                        {juiceRewardLines.map((line) => (
                           <span key={line}>{line}</span>
                         ))}
                       </span>
@@ -11467,36 +11749,9 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
             </motion.div>
               );
             })()}
-          {rewardCoinHost === "warehouse" &&
-          warehouseGearGainPopup > 0 &&
-          rewardCreditKind === "gear" ? (
-            <motion.div
-              key={`field-warehouse-gear-gain-${warehouseGearGainPopup}`}
-              className="field-income-popup field-income-popup--ported field-income-popup--above reward-credit-plain reward-credit-plain--gear"
-              data-field-warehouse-gear-gain="true"
-              style={
-                warehouseGearGainAnchor
-                  ? ({
-                      ["--income-popup-x" as string]: `${warehouseGearGainAnchor.x}px`,
-                      ["--income-popup-y" as string]: `${warehouseGearGainAnchor.y}px`,
-                    } as CSSProperties)
-                  : undefined
-              }
-              {...REWARD_CREDIT_FLOAT}
-            >
-              <span className="income-popup-label reward-credit-gear-label">
-                <img
-                  className="reward-credit-gear-icon"
-                  src={creditGearArtUrl}
-                  alt=""
-                  draggable={false}
-                />
-                {formatFieldCollectCredit(warehouseGearGainPopup)}
-              </span>
-            </motion.div>
-          ) : null}
           {rewardCoinHost === "factory" &&
           juiceGainPopup > 0 &&
+          juiceRewardLines.length > 0 &&
           rewardCreditKind === "juice" ? (
             <motion.div
               key={`field-factory-juice-gain-${juiceGainPopup}`}
@@ -11520,10 +11775,7 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
                   draggable={false}
                 />
                 <span className="warehouse-resource-credit">
-                  {(juiceRewardLines.length > 0
-                    ? juiceRewardLines
-                    : [formatFieldCollectCredit(juiceGainPopup)]
-                  ).map((line) => (
+                  {juiceRewardLines.map((line) => (
                     <span key={line}>{line}</span>
                   ))}
                 </span>

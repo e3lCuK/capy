@@ -316,6 +316,12 @@ export interface EconomyV3MetelkaCycleState {
 /** Public `game.v3Roots` when Economy v3 is enabled. */
 export interface EconomyV3RootsState {
   enabled: true;
+  /**
+   * Monotonic order of the server write this snapshot came from.
+   * Independent of `generation.anchorAt`. Normalize always sets it;
+   * a missing value means the snapshot was stored before versioning.
+   */
+  stateRevision?: number;
   dailyCapSeconds: number;
   /** Same as dailyCapSeconds — shared base preset (5…25). */
   basePresetSeconds?: number;

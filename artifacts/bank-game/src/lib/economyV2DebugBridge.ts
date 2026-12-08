@@ -71,6 +71,13 @@ export type EconomyV2DebugBridge = {
   /** Apply fresh Economy v3 roots snapshot from debug mutate (no F5). */
   onV3RootsApplied: (v3Roots: import("@/lib/api").EconomyV3RootsState) => void;
   /**
+   * Seconds from addPresetSeconds that the column did not already show.
+   * They enter the yard cells. The progress bar moves only on a later collect.
+   */
+  onDebugExcessCellsAdded?: (seconds: number) => void;
+  /** Drop staged debug cell seconds (excess reset). */
+  onDebugExcessCellsReset?: () => void;
+  /**
    * Soft-apply debug +XP so GamePage can play LevelUpAnimation.
    * Must NOT full-reload — remount resets prevLevelRef to the new level.
    */

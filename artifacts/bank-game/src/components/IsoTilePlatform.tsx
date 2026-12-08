@@ -16,7 +16,6 @@ import {
 } from "@/lib/isoTilePlatform";
 import { ISO_TILE_ANCHOR_DEBUG } from "@/lib/objectGroundAnchors";
 import type { FieldIsoObjectId } from "@/lib/fieldIsoObjects";
-import type { EnergyOutlineTone } from "@/lib/objectEnergyCloud";
 
 function AnchorDebug({ objectId }: { objectId: FieldIsoObjectId }) {
   const tile = tileCenterInBox(objectId);
@@ -69,18 +68,12 @@ export default function IsoTilePlatform({
   objectId,
   highlight = false,
   stillHighlight = false,
-  energyTone = null,
 }: {
   objectId: FieldIsoObjectId;
   /** White edge pulse on this pad. Used for the built vault on tutorial stage 4. */
   highlight?: boolean;
   /** Same stone edge, opacity only. The rocket speech keeps the pad still. */
   stillHighlight?: boolean;
-  /**
-   * Stored-energy notice. Same stone edge as the tutorial stroke.
-   * A tutorial stroke on this pad wins, so the two lines never stack.
-   */
-  energyTone?: EnergyOutlineTone | null;
 }) {
   const footprint = isoTileFootprint(objectId);
   const anchor = isoObjectAnchor(objectId);
@@ -123,18 +116,6 @@ export default function IsoTilePlatform({
         <span
           className="iso-tile-outline"
           data-tutorial-vault-hint="true"
-          aria-hidden="true"
-          style={style}
-        >
-          <svg viewBox="0 0 950 606" preserveAspectRatio="none">
-            <polygon points={ISO_TILE_OUTLINE} />
-          </svg>
-        </span>
-      ) : energyTone ? (
-        <span
-          className="iso-tile-outline iso-tile-outline--energy"
-          data-energy-outline="true"
-          data-energy-tone={energyTone}
           aria-hidden="true"
           style={style}
         >

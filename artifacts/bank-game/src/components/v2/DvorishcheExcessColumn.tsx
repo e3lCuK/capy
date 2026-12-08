@@ -123,6 +123,8 @@ type Props = {
   transferEnabled?: boolean;
   /** Live financial elapsed — same clock as the grey flask. */
   elapsedMs?: number;
+  /** Debug seconds waiting in the cells, not yet on the progress bar. */
+  stagedCellSeconds?: number;
   onTransfer?: () => void;
   onTransferComplete?: () => void;
 };
@@ -134,19 +136,32 @@ export default function DvorishcheExcessColumn({
   transferring = false,
   transferEnabled = false,
   elapsedMs = 0,
+  stagedCellSeconds = 0,
   onTransfer,
   onTransferComplete,
 }: Props) {
-  const fillRatio = dvorishcheExcessColumnFillRatio(excess, {
-    reserveSeconds,
-    holdSeconds: transferring ? holdSeconds : 0,
-    elapsedMs,
-  });
-  const remaining = dvorishcheColumnRemainingSeconds(
+  const naturalRemaining = dvorishcheColumnRemainingSeconds(
     excess,
     reserveSeconds,
     elapsedMs,
   );
+  const staged =
+    excess?.session?.active === true
+      ? 0
+      : Math.max(0, Math.floor(Number(stagedCellSeconds) || 0));
+  const remaining = Math.min(
+    V3_VISUAL_SCALE_SECONDS,
+    naturalRemaining + staged,
+  );
+  const heldFill = dvorishcheExcessColumnFillRatio(excess, {
+    reserveSeconds,
+    holdSeconds: transferring ? holdSeconds : 0,
+    elapsedMs,
+  });
+  const fillRatio =
+    transferring && Number(holdSeconds) > 0
+      ? heldFill
+      : Math.min(1, Math.max(0, remaining / V3_VISUAL_SCALE_SECONDS));
   const clickable =
     transferEnabled === true && !transferring && remaining >= 1;
   const stemState = transferring

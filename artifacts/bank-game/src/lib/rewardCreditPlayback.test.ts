@@ -85,7 +85,7 @@ describe("reward credit wiring", () => {
     }
     expect(pageSrc).toContain("key={rewardCreditEpoch}");
     expect(pageSrc).toContain("rewardCreditKind === \"coin\"");
-    expect(pageSrc).toContain("rewardCreditKind === \"gear\"");
+    expect(pageSrc).toContain("progressGain={gearProgressGain}");
     expect(pageSrc).toContain("rewardCreditKind === \"apple\"");
     expect(pageSrc).toContain("rewardCreditKind === \"juice\"");
   });

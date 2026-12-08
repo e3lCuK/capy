@@ -5,6 +5,7 @@
  */
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import ProductionProgressGain from "@/components/v2/ProductionProgressGain";
 import {
   resolveEnergyGuide,
   resolveTutorialActivateFrame,
@@ -35,10 +36,13 @@ import {
 import { V3_CARE_PLAYABLE_MIN_SECONDS } from "@/lib/v3CareClient";
 import { WAREHOUSE_FULL_WARNING } from "@/lib/warehouseOverflow";
 import {
+  armWarehouseEnergyCollectGuard,
   emptyWarehouseEnergyCells,
+  idleWarehouseEnergyCollectGuard,
   packWarehouseEnergyCells,
   reconcileWarehouseEnergyCells,
   sumWarehouseEnergyCells,
+  type WarehouseEnergyCollectGuard,
 } from "@/lib/warehouseEnergyCells";
 
 function smoothAppleBoostSlots(seconds: number): number[] {
@@ -62,6 +66,8 @@ type Props = {
   reserveSeconds: number;
   /** Apple leftover, 0–100, from the live apple-progress state. */
   appleProgress: number;
+  /** Last sun action's awarded share of one apple. 0 hides the gain. */
+  progressGain?: number;
   /** Brief flash when the fallen apple is collected. */
   applePulse?: boolean;
   activateDisabled?: boolean;
@@ -111,6 +117,7 @@ export default function AppleTreeWindow({
   rootSeconds,
   reserveSeconds,
   appleProgress,
+  progressGain = 0,
   applePulse = false,
   activateDisabled,
   activateAction = "start",
@@ -151,6 +158,9 @@ export default function AppleTreeWindow({
   const slotsRef = useRef<number[] | null>(null);
   const holesRef = useRef<boolean[] | null>(null);
   const serverSeenRef = useRef<number | null>(null);
+  const collectGuardRef = useRef<WarehouseEnergyCollectGuard>(
+    idleWarehouseEnergyCollectGuard(),
+  );
   if (slotsRef.current == null || holesRef.current == null) {
     const seeded = Math.max(0, Math.floor(cellSeconds));
     slotsRef.current = packWarehouseEnergyCells(seeded);
@@ -190,11 +200,19 @@ export default function AppleTreeWindow({
     if (server === 0 && (serverSeenRef.current ?? 0) === 0) return;
     const current = slotsRef.current ?? emptyWarehouseEnergyCells();
     const holes = holesRef.current ?? current.map(() => false);
-    const next = reconcileWarehouseEnergyCells(current, server, holes);
-    slotsRef.current = next;
+    const previousGuard = collectGuardRef.current;
+    const reconciled = reconcileWarehouseEnergyCells(
+      current,
+      server,
+      holes,
+      serverSeenRef.current,
+      previousGuard,
+    );
+    slotsRef.current = reconciled.slots;
     holesRef.current = holes;
-    serverSeenRef.current = server;
-    setEnergySlots(next);
+    serverSeenRef.current = reconciled.acknowledgedServer;
+    collectGuardRef.current = reconciled.guard;
+    setEnergySlots(reconciled.slots);
   }, [cellSeconds]);
   const accumulated = Math.min(
     V3_VISUAL_SCALE_SECONDS,
@@ -341,6 +359,7 @@ export default function AppleTreeWindow({
                         const prevSlots = slotsRef.current;
                         const prevHoles = holesRef.current;
                         const prevSeen = serverSeenRef.current;
+                        const prevGuard = collectGuardRef.current;
                         boostPlayingRef.current = true;
                         setBoostPlaying(true);
                         setBoostPending(true);
@@ -384,11 +403,14 @@ export default function AppleTreeWindow({
                               slotsRef.current ?? emptyWarehouseEnergyCells(),
                               serverNow,
                               holes,
+                              serverSeenRef.current,
+                              collectGuardRef.current,
                             );
-                            slotsRef.current = synced;
+                            slotsRef.current = synced.slots;
                             holesRef.current = holes;
-                            serverSeenRef.current = serverNow;
-                            setEnergySlots(synced);
+                            serverSeenRef.current = synced.acknowledgedServer;
+                            collectGuardRef.current = synced.guard;
+                            setEnergySlots(synced.slots);
                           }
                         };
                         boostFrameRef.current = requestAnimationFrame(paint);
@@ -408,6 +430,7 @@ export default function AppleTreeWindow({
                             slotsRef.current = prevSlots;
                             holesRef.current = prevHoles;
                             serverSeenRef.current = prevSeen;
+                            collectGuardRef.current = prevGuard;
                             setEnergySlots(prevSlots ?? emptyWarehouseEnergyCells());
                             if (tutorialCycle) {
                               unfreezeTutorialTreeClock();
@@ -503,22 +526,33 @@ export default function AppleTreeWindow({
                         disabled={collectingIndex === i}
                         onClick={() => {
                           if (collectingIndex != null || !onCollectCell) return;
-                          const previous = energySlots.slice();
+                          const previous = (slotsRef.current ?? energySlots).slice();
+                          const collected = Math.floor(previous[i] ?? 0);
+                          if (collected < 1) return;
+                          const prevSeen = serverSeenRef.current;
+                          const prevGuard = collectGuardRef.current;
                           const next = previous.slice();
                           next[i] = 0;
                           if (holesRef.current) holesRef.current[i] = true;
                           slotsRef.current = next;
+                          collectGuardRef.current = armWarehouseEnergyCollectGuard(
+                            prevGuard,
+                            prevSeen,
+                            collected,
+                          );
                           setEnergySlots(next);
                           setCollectingIndex(i);
-                          credit.push(seconds);
-                          void Promise.resolve(onCollectCell(seconds))
+                          credit.push(collected);
+                          void Promise.resolve(onCollectCell(collected))
                             .then(() => {
-                              credit.settle(true, seconds);
+                              credit.settle(true, collected);
                             })
                             .catch(() => {
-                              credit.settle(false, seconds);
+                              credit.settle(false, collected);
                               if (holesRef.current) holesRef.current[i] = false;
                               slotsRef.current = previous;
+                              serverSeenRef.current = prevSeen;
+                              collectGuardRef.current = prevGuard;
                               setEnergySlots(previous);
                             })
                             .finally(() => setCollectingIndex(null));
@@ -611,10 +645,11 @@ export default function AppleTreeWindow({
                   />
                 </div>
                 <p
-                  className="warehouse-window-bar-label"
+                  className="warehouse-window-bar-label production-progress-readout"
                   data-apple-progress-label="true"
                 >
-                  {appleShown} / 100
+                  <span>{appleShown} / 100</span>
+                  <ProductionProgressGain fraction={progressGain} />
                 </p>
               </div>
             </article>

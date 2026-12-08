@@ -11,10 +11,6 @@ import {
 const here = dirname(fileURLToPath(import.meta.url));
 const pageSrc = readFileSync(join(here, "../pages/GamePage.tsx"), "utf8");
 const vaultSrc = readFileSync(join(here, "../components/VaultWidget.tsx"), "utf8");
-const modalSrc = readFileSync(
-  join(here, "../components/v2/VaultCapitalHelpModal.tsx"),
-  "utf8",
-);
 
 describe("vault capital energy-wait help", () => {
   it("T(K) landmarks: 0 → 60 мин, 10k → 12 мин, 100k → ~9 мин", () => {
@@ -28,7 +24,7 @@ describe("vault capital energy-wait help", () => {
     ]);
   });
 
-  it("field guide opens vault help; modal has Время / Элементы tabs like tree stages", () => {
+  it("field guide is the help entry; the old vault modal is not mounted", () => {
     expect(vaultSrc).not.toContain("onHelpClick");
     expect(vaultSrc).not.toContain("vault-badge--help");
     expect(vaultSrc).not.toContain("canOpenHelp");
@@ -41,20 +37,5 @@ describe("vault capital energy-wait help", () => {
     expect(pageSrc).toContain("setShowFieldGuide(true)");
     expect(pageSrc).toContain("flaskTab={resolveFlaskIncomeHelpTone");
     expect(pageSrc).not.toContain("VaultCapitalHelpModal");
-    expect(modalSrc).toContain('id="vault-capital-help-title"');
-    expect(modalSrc).toContain("Скорость производства");
-    expect(modalSrc).not.toContain('label: "Хранение"');
-    expect(modalSrc).not.toContain("vault-capital-help-tabs");
-    expect(modalSrc).toContain("tree-stages-list");
-    expect(modalSrc).toContain("tree-stage-row");
-    expect(modalSrc).toContain("tree-stage-badge");
-    expect(modalSrc).toContain("formatEnergyWaitMinutes");
-    expect(modalSrc).toContain("VAULT_CAPITAL_CURVE_MARKS");
-    expect(modalSrc).toContain("vault-capital-help-panels");
-    expect(modalSrc).not.toMatch(/^\s*hidden=\{/m);
-    expect(modalSrc).not.toMatch(/\nhidden=\{/);
-    expect(modalSrc).toContain("vault-capital-help-modal");
-    expect(modalSrc).not.toContain("vaultEnergyWaitCurvePoints");
-    expect(modalSrc).not.toContain("CurveChart");
   });
 });

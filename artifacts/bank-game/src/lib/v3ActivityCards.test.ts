@@ -21,10 +21,6 @@ const fillSrc = readFileSync(
   join(here, "../components/v2/V3ActivityReserveFill.tsx"),
   "utf8",
 );
-const meterSrc = readFileSync(
-  join(here, "../components/v2/V3ActivityReserveMeter.tsx"),
-  "utf8",
-);
 
 function baseV3(
   overrides: {
@@ -386,18 +382,16 @@ describe("GamePage wiring (7G reserves + 7H start)", () => {
     );
   });
 
-  it("production UI has no five reserve cells; legacy meter file remains", () => {
+  it("production UI has no five reserve cells", () => {
     expect(pageSrc).not.toContain("v3-activity-reserve-segment");
     expect(pageSrc).not.toContain("v3ActivitySegmentFill");
+    expect(pageSrc).not.toContain("V3ActivityReserveMeter");
     expect(fillSrc).toContain("data-v3-activity-reserve-fill");
     expect(cssSrc).toMatch(
       /\.v3-activity-reserve-fill\s*\{[\s\S]*?pointer-events:\s*none/,
     );
     expect(fillSrc).not.toContain("api.");
     expect(fillSrc).not.toContain("handleStartSession");
-    // Legacy segment meter kept on disk for rollback/tests — not mounted.
-    expect(meterSrc).toContain("v3ActivitySegmentFill");
-    expect(meterSrc).toContain("V3_SEGMENT_COUNT");
   });
 });
 

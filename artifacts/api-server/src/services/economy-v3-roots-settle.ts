@@ -34,6 +34,7 @@ import {
   V3_EFFECTIVE_CAPACITY_MAX,
 } from "./economy-v3-effective-capacity";
 import { isEconomyV3RootsEnabled } from "./economy-v3-feature";
+import { attachV3StateRevision } from "./economy-v3-state-revision";
 import {
   buildEconomyV3RootsPublicState,
   clampReserveSeconds,
@@ -587,6 +588,8 @@ export async function settleEconomyV3RootsInTransaction(
     v2_excess_elapsed_ms: settled.excessElapsedMs,
     v2_excess_base_income: nextExcessBaseIncome,
   });
+
+  await attachV3StateRevision(client, userId, lockedRow);
 
   const snapshot = buildEconomyV3RootsPublicState(lockedRow, {
     capital: resolvedCapital,

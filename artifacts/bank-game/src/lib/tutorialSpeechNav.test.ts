@@ -140,6 +140,15 @@ describe("tutorial speech navigation", () => {
     expect(tutorialForwardLocked(at(23, { metelkaClaimBlocked: true }))).toBe(true);
   });
 
+  it("blocks the last line only while a Metelka reward is still unclaimed", () => {
+    const blocked = at(23, { metelkaClaimBlocked: true });
+    expect(tutorialForwardLocked(blocked)).toBe(true);
+    expect(tutorialManualForward(blocked)).toBeNull();
+    const clear = at(23, { metelkaClaimBlocked: false });
+    expect(tutorialForwardLocked(clear)).toBe(false);
+    expect(tutorialManualForward(clear)).toEqual({ kind: "finish" });
+  });
+
   it("advances one step after each confirmed action", () => {
     expect(tutorialAutoMove(at(3, { vaultPlaced: true }))).toEqual({
       kind: "farmer",

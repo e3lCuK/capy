@@ -357,6 +357,7 @@ describe("tutorial place", () => {
     expect(pageSrc).toContain("finishV3FarmTutorial");
     expect(pageSrc).toContain("revealTutorialFarmCompleteSpeech");
     expect(pageSrc).toContain("V3_TUTORIAL_FARM_COMPLETE_INDEX");
+    expect(pageSrc).toContain("loadTutorialYardRewardClaimed()");
     expect(pageSrc).toContain("startTutorialDvorishcheMetelka");
     expect(pageSrc).toContain("saveTutorialYardCellSeconds(25)");
     const yardWindow = readSource(

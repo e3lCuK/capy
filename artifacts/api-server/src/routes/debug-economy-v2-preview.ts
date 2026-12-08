@@ -1,6 +1,7 @@
 import type { Router } from "express";
 import { pool } from "@workspace/db";
 import { calculateEconomyV2Preview } from "../services/economy-v2-preview";
+import { areDebugRoutesEnabled } from "./debug-enabled";
 
 function requireAuth(req: any, res: any, next: any) {
   const userId = req.session?.userId;
@@ -11,10 +12,12 @@ function requireAuth(req: any, res: any, next: any) {
 
 /**
  * Local-only read-only preview for economy v2.
- * Register behind ENABLE_DEBUG_ROUTES in routes/index.ts - not wired yet.
+ * Registered from routes/index.ts when debug routes are enabled.
  * GET /api/game/debug/economy-v2-preview
  */
 export function registerDebugEconomyV2PreviewRoute(router: Router) {
+  if (!areDebugRoutesEnabled()) return;
+
   router.get("/game/debug/economy-v2-preview", requireAuth, async (req: any, res) => {
     const userId = req.userId as string;
 

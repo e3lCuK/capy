@@ -24,6 +24,7 @@ import {
   type EconomyV3RootsPublicState,
   type EconomyV3RootsRow,
 } from "./economy-v3-roots";
+import { attachV3StateRevision } from "./economy-v3-state-revision";
 import type { EconomyV3DbClient } from "./economy-v3-roots-settle";
 import { tutorialSunRewardRecordedBeforeClaim } from "./economy-v3-tutorial-pure";
 import {
@@ -261,6 +262,7 @@ export async function claimEconomyV3CareCycle(
       locked.v3_care_cycle_claimed_base_income = 0;
       locked.v3_care_cycle_claimed_bonus_income = 0;
       locked.v3_care_cycle_claimed_total_income = 0;
+      await attachV3StateRevision(client, userId, locked);
       await client.query("COMMIT");
       return {
         claimed: true,
@@ -436,6 +438,7 @@ export async function claimEconomyV3CareCycle(
       }
     }
 
+    await attachV3StateRevision(client, userId, locked);
     await client.query("COMMIT");
 
     // Tutorial: return real XP for the LevelWidget flash; keep growth/income demo-only.

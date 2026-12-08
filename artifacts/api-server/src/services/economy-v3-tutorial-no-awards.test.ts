@@ -171,7 +171,10 @@ describe("tutorial does not persist real economy awards", () => {
       0.8,
       NOW + 1,
     );
-    expect(result.income.total).toBeGreaterThan(0); // preview calculated
+    // Water during the tutorial pays skill income only after the factory
+    // lesson is armed. This finish has no such right, so the preview is zero
+    // and nothing is written to pending.
+    expect(result.income.total).toBe(0);
     expect(result.pendingBaseReward).toBe(0);
     expect(result.pendingBonusReward).toBe(0);
     expect(result.balances.balance).toBe(100000);

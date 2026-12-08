@@ -14,10 +14,6 @@ import {
 const here = dirname(fileURLToPath(import.meta.url));
 const sunSrc = readFileSync(join(here, "../components/ClickGameSun.tsx"), "utf8");
 const waterSrc = readFileSync(join(here, "../components/FallingGameWater.tsx"), "utf8");
-const fertilizerSrc = readFileSync(
-  join(here, "../components/ClickGameFertilizer.tsx"),
-  "utf8",
-);
 const gearsSrc = readFileSync(
   join(here, "../components/FertilizerMatchGame.tsx"),
   "utf8",
@@ -318,7 +314,6 @@ describe("sun and drop activities use the backing store", () => {
     expect(waterSrc).not.toContain("ctx.setTransform(1, 0, 0, W / H, 0, 0)");
     expect(waterSrc).toContain("d.y += DROP_SPEED * dt");
 
-    expect(fertilizerSrc).not.toContain("activityCanvasBacking");
     expect(gearsSrc).not.toContain("activityCanvasBacking");
   });
 });

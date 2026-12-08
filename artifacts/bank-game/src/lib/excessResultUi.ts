@@ -13,6 +13,25 @@ export function isExcessResultAvailable(
   if (ver === 2) return false;
   return true;
 }
+
+/**
+ * The «Отщищено» card is the legacy result only.
+ * A current finish settles in the request and leaves a claimable pending
+ * reward. That reward is the yard «Уход» or the coin, not this card.
+ * Opening the card here covers those controls and leaves the last tutorial
+ * arrow locked with nothing labeled to press.
+ */
+export function shouldOpenMetelkaResultOverlay(input: {
+  sessionActive: boolean;
+  sawSession: boolean;
+  dismissed: boolean;
+  resultVersion: number | null;
+  resultAvailable: boolean;
+}): boolean {
+  if (input.sessionActive || !input.sawSession || input.dismissed) return false;
+  if (input.resultVersion === 1) return false;
+  return input.resultAvailable && input.resultVersion !== 2;
+}
 /** Skill fraction → whole percent string, e.g. 0.5 → "50%". */
 export function formatExcessSkillPercent(skill: number | null | undefined): string {
   const n = Number(skill);

@@ -88,12 +88,6 @@ describe("flask income help modal", () => {
     expect(modalSrc).toContain("flask-help-copy");
     expect(modalSrc).toContain("flask-help-modal");
     expect(modalSrc).toContain("flask-help-tabs");
-    const artSrc = readFileSync(
-      join(here, "../components/v2/FlaskHelpMiniArt.tsx"),
-      "utf8",
-    );
-    expect(artSrc).toContain('type Tone = "red" | "gold" | "grey"');
-    expect(artSrc).toContain("#b4533a");
   });
 
   it("lists 1-game-second intervals: red 60 min, gold T(K), grey T bands", () => {

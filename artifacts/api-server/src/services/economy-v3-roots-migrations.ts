@@ -13,6 +13,11 @@ export const ECONOMY_V3_ROOT_MIGRATION_SQL: readonly string[] = [
   `ALTER TABLE game_state ADD COLUMN IF NOT EXISTS v3_daily_cap_seconds INTEGER NOT NULL DEFAULT 20`,
   `ALTER TABLE game_state ADD COLUMN IF NOT EXISTS v3_day_key TEXT NULL`,
   `ALTER TABLE game_state ADD COLUMN IF NOT EXISTS v3_generation_anchor_at TIMESTAMP NULL`,
+  /**
+   * Monotonic order of committed game_state writes. Independent of the
+   * generation clock: finish and «Уход» must not move v3_generation_anchor_at.
+   */
+  `ALTER TABLE game_state ADD COLUMN IF NOT EXISTS v3_state_revision BIGINT NOT NULL DEFAULT 0`,
   `ALTER TABLE game_state ADD COLUMN IF NOT EXISTS v3_generation_frozen_at TIMESTAMP NULL`,
   `ALTER TABLE game_state ADD COLUMN IF NOT EXISTS v3_insurance_deadline_at TIMESTAMP NULL`,
   `ALTER TABLE game_state ADD COLUMN IF NOT EXISTS v3_first_transferred_root TEXT NULL`,
@@ -180,6 +185,28 @@ export const INCOME_HISTORY_SOURCE_MIGRATION_SQL: readonly string[] = [
   `ALTER TABLE income_history ADD COLUMN IF NOT EXISTS source TEXT NULL`,
 ];
 
+/**
+ * Bump v3_state_revision on every game_state UPDATE. The statement itself
+ * does not mention the column; the trigger assigns the next number in the
+ * same row write, under the caller's lock.
+ */
+export const ECONOMY_V3_STATE_REVISION_SQL: readonly string[] = [
+  `CREATE OR REPLACE FUNCTION bump_game_state_v3_revision()
+   RETURNS trigger
+   LANGUAGE plpgsql
+   AS $fn$
+   BEGIN
+     NEW.v3_state_revision := COALESCE(OLD.v3_state_revision, 0) + 1;
+     RETURN NEW;
+   END;
+   $fn$`,
+  `DROP TRIGGER IF EXISTS bump_game_state_v3_revision ON game_state`,
+  `CREATE TRIGGER bump_game_state_v3_revision
+   BEFORE UPDATE ON game_state
+   FOR EACH ROW
+   EXECUTE FUNCTION bump_game_state_v3_revision()`,
+];
+
 export type EconomyV3MigrationClient = {
   query: (text: string) => Promise<unknown>;
 };
@@ -188,6 +215,9 @@ export async function applyEconomyV3RootMigrations(
   client: EconomyV3MigrationClient,
 ): Promise<void> {
   for (const sql of ECONOMY_V3_ROOT_MIGRATION_SQL) {
+    await client.query(sql);
+  }
+  for (const sql of ECONOMY_V3_STATE_REVISION_SQL) {
     await client.query(sql);
   }
   for (const sql of ECONOMY_V3_TREE_STAGE_BACKFILL_SQL) {

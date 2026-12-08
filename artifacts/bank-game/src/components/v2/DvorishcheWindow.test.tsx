@@ -77,6 +77,18 @@ describe("DvorishcheWindow", () => {
     expect(claim).not.toContain("warehouse-window-activate--ready");
   });
 
+  it("puts debug-staged seconds in the cells and leaves the bar at the collected reserve", () => {
+    const html = render({
+      accumulatedSeconds: 0,
+      stagedCellSeconds: 5,
+      transferEnabled: true,
+    });
+    expect(html).toContain('data-dvorishche-energy-fill="1.00"');
+    expect(html).toContain('data-dvorishche-energy-fill="0.00"');
+    expect(html).toContain("0 / 25 с");
+    expect(html).not.toContain("5 / 25 с");
+  });
+
   it("keeps the existing yard handlers", () => {
     expect(pageSrc).toContain("<DvorishcheWindow");
     expect(pageSrc).not.toContain("investedLabel={formatFarmCapitalAmount(farmCapital.total)}");

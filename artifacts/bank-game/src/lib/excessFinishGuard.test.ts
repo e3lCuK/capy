@@ -4,7 +4,10 @@ import {
   excessResultClearedLabel,
   formatExcessSkillPercent,
   isExcessResultAvailable,
+  shouldOpenMetelkaResultOverlay,
 } from "./excessResultUi";
+import { readSource } from "@/test/readSource";
+import { resolve } from "node:path";
 import {
   excessSessionFinishKey,
   shouldForceExcessFinish,
@@ -275,5 +278,44 @@ describe("excess finish API contracts", () => {
       urls.some((u) => u.includes("/game/v2/excess/result/acknowledge")),
     ).toBe(true);
     vi.unstubAllGlobals();
+  });
+});
+
+describe("Metelka result overlay after the current finish", () => {
+  const seen = {
+    sessionActive: false,
+    sawSession: true,
+    dismissed: false,
+    resultVersion: null as number | null,
+    resultAvailable: false,
+  };
+
+  it("does not cover the yard when finish settled and the reward is still unclaimed", () => {
+    expect(shouldOpenMetelkaResultOverlay(seen)).toBe(false);
+    expect(
+      shouldOpenMetelkaResultOverlay({ ...seen, resultVersion: 2, resultAvailable: true }),
+    ).toBe(false);
+  });
+
+  it("still opens for a legacy result that is not version 1 or 2", () => {
+    expect(
+      shouldOpenMetelkaResultOverlay({ ...seen, resultAvailable: true, resultVersion: null }),
+    ).toBe(true);
+  });
+
+  it("stays closed while the session is active, after dismiss, or before a session", () => {
+    expect(shouldOpenMetelkaResultOverlay({ ...seen, sessionActive: true, resultAvailable: true })).toBe(false);
+    expect(shouldOpenMetelkaResultOverlay({ ...seen, dismissed: true, resultAvailable: true })).toBe(false);
+    expect(shouldOpenMetelkaResultOverlay({ ...seen, sawSession: false, resultAvailable: true })).toBe(false);
+    expect(shouldOpenMetelkaResultOverlay({ ...seen, resultVersion: 1, resultAvailable: true })).toBe(false);
+  });
+
+  it("wires the last tutorial line to the claim, not to the leftover card", () => {
+    const page = readSource(resolve(__dirname, "../pages/GamePage.tsx"));
+    expect(page).toContain("shouldOpenMetelkaResultOverlay");
+    expect(page).not.toContain("metelkaResultAvailable || metelkaRewardReady");
+    expect(page).toContain(
+      "const tutorialMetelkaCover = excessCleaning || metelkaResultOpen",
+    );
   });
 });

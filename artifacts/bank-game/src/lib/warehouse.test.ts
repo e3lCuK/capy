@@ -8,9 +8,7 @@ import {
   resolveWarehouseStageFromCapacity,
   warehouseCapacityAwarded,
   warehouseRewardTokenOffset,
-  formatFieldCollectCredit,
   formatPlainCredit,
-  formatWarehouseGearAwardLabel,
   inferWarehouseGearAward,
   parseWarehouseGearAward,
   warehouseStageName,
@@ -71,20 +69,11 @@ describe("warehouse client mirror", () => {
     expect(displayGearProgressPercent(snap.gearProgress)).toBe(65);
   });
 
-  it("formats a fractional gear award like +0.33 шестр", () => {
+  it("parses a fractional gear award and a plain credit", () => {
     expect(parseWarehouseGearAward(0.33)).toBe(0.33);
-    expect(formatWarehouseGearAwardLabel(0.33)).toBe("+0.33 шестр");
-    expect(formatWarehouseGearAwardLabel(1)).toBe("+1 шестр");
-    expect(formatWarehouseGearAwardLabel(0)).toBe("");
     expect(formatPlainCredit(0.33)).toBe("+0.33");
     expect(formatPlainCredit(1)).toBe("+1");
     expect(formatPlainCredit(0)).toBe("");
-    expect(formatFieldCollectCredit(0.22)).toBe("+22%");
-    expect(formatFieldCollectCredit(0.178)).toBe("+18%");
-    expect(formatFieldCollectCredit(1)).toBe("+1");
-    expect(formatFieldCollectCredit(1.18)).toBe("+1");
-    expect(formatFieldCollectCredit(2)).toBe("+2");
-    expect(formatFieldCollectCredit(0)).toBe("");
     expect(
       inferWarehouseGearAward({
         prevProgress: 0,

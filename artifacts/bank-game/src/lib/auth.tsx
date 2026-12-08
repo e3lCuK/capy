@@ -1,5 +1,6 @@
 import { createContext, useContext, useState, useEffect, type ReactNode } from "react";
 import { api, type AuthUser } from "./api";
+import { BOOT_STATE_ATTEMPTS, bootRetryDelayMs, shouldRetryBootFetch } from "./bootNetwork";
 
 interface AuthCtx {
   user: AuthUser | null;
@@ -19,10 +20,57 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    api.authMe()
-      .then((u) => setUser(u))
-      .catch(() => setUser(null))
-      .finally(() => setLoading(false));
+    let cancelled = false;
+    let settled = false;
+    let inFlight = false;
+    let timer = 0;
+
+    const finish = (next: AuthUser | null) => {
+      if (cancelled) return;
+      setUser(next);
+      setLoading(false);
+    };
+
+    const run = (attempt: number) => {
+      if (cancelled || settled || inFlight) return;
+      inFlight = true;
+      setLoading(true);
+      api.authMe()
+        .then((next) => {
+          inFlight = false;
+          settled = true;
+          finish(next);
+        })
+        .catch((err: { status?: number }) => {
+          inFlight = false;
+          if (cancelled || settled) return;
+          const status = err?.status;
+          if (status === 401 || status === 403) settled = true;
+          if (!shouldRetryBootFetch(status, attempt, BOOT_STATE_ATTEMPTS)) {
+            // A dropped connection is not a logged-out session. Stay on the
+            // splash until the browser comes back online, then resume.
+            if (status == null && typeof navigator !== "undefined" && navigator.onLine === false) return;
+            finish(null);
+            return;
+          }
+          timer = window.setTimeout(() => run(attempt + 1), bootRetryDelayMs(attempt));
+        });
+    };
+
+    let onlineResumes = 0;
+    run(0);
+    const onOnline = () => {
+      if (cancelled || settled || onlineResumes >= BOOT_STATE_ATTEMPTS) return;
+      onlineResumes += 1;
+      window.clearTimeout(timer);
+      run(0);
+    };
+    window.addEventListener("online", onOnline);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+      window.removeEventListener("online", onOnline);
+    };
   }, []);
 
   async function login(username: string, password: string) {

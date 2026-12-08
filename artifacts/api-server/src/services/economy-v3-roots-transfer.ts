@@ -34,6 +34,7 @@ import {
   type EconomyV3RootsRow,
   type RootKind,
 } from "./economy-v3-roots";
+import { attachV3StateRevision } from "./economy-v3-state-revision";
 import {
   settleEconomyV3RootsInTransaction,
   type EconomyV3DbClient,
@@ -444,6 +445,7 @@ export async function transferEconomyV3Root(
     );
     locked.v3_energy_ledger = transferred.energyLedger;
 
+    await attachV3StateRevision(client, userId, locked);
     await client.query("COMMIT");
 
     // Post-transfer excess gate: energy on buttons counts toward shared-pool

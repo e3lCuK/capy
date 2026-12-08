@@ -69,6 +69,9 @@ artifacts/api-server/.env
 artifacts/bank-game/tmp-root-shots/
 artifacts/bank-game/scripts/metelka-fill-evidence/
 
+# Local diagnostic Chrome profiles (cookies, sessions). Never commit.
+**/.align-chrome/
+
 # Generated local screenshots / previews
 artifacts/bank-game/live-*.png
 artifacts/bank-game/root-*.png

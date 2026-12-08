@@ -32,6 +32,7 @@ import {
   type EconomyV3RootsRow,
   type RootKind,
 } from "./economy-v3-roots";
+import { attachV3StateRevision } from "./economy-v3-state-revision";
 import {
   buildEconomyV2ExcessPublicState,
   normalizeExcessSeconds,
@@ -1003,6 +1004,7 @@ export async function debugMutateEconomyV3Roots(
       }
     }
 
+    await attachV3StateRevision(client, userId, locked);
     await client.query("COMMIT");
 
     const v3Roots = buildEconomyV3RootsPublicState(locked, {

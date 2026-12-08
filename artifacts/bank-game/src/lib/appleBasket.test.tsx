@@ -59,7 +59,11 @@ describe("AppleBasket on play field", () => {
     expect(cssSrc).toContain(
       ".game-area.game-area--metelka-play::after",
     );
-    expect(cssSrc).toContain("box-shadow: 0 0 0 100vmax #735f52");
+    expect(cssSrc).toContain('url("./assets/window-frame-stone-activity.webp")');
+    expect(cssSrc).toContain("border-image-slice: 102 102 102 102");
+    expect(cssSrc).toContain("border-image-width: 34px 34px 34px 34px");
+    expect(cssSrc).toContain("border-image-repeat: stretch");
+    expect(cssSrc).not.toContain("box-shadow: 0 0 0 100vmax #735f52");
     expect(cssSrc).toContain(".game-area.game-area--metelka-play {\n  overflow: hidden;\n}");
   });
 
@@ -156,7 +160,8 @@ describe("AppleBasket on play field", () => {
     expect(pageSrc).not.toContain("fertilizer-particle");
     expect(pageSrc).toContain("WAREHOUSE_REWARD_DROP_Y");
     expect(pageSrc).toContain("data-apple-basket-host");
-    expect(pageSrc).toContain("data-field-warehouse-gear-gain");
+    expect(pageSrc).toContain("progressGain={gearProgressGain}");
+    expect(pageSrc).not.toContain("data-field-warehouse-gear-gain");
     const coinBranch = pageSrc.slice(
       pageSrc.indexOf(
         "// Income only — apples were already credited on sun claim.",
@@ -170,24 +175,16 @@ describe("AppleBasket on play field", () => {
     expect(cssSrc).toContain("field-income-popup--above");
     expect(cssSrc).toContain("#7d8ab7");
     expect(pageSrc).toContain("reward-credit-plain");
-    expect(pageSrc).toContain("reward-credit-gear-icon");
-    expect(pageSrc).toContain("credit-gear-icon.webp");
     expect(pageSrc).toContain("reward-credit-coin-icon");
     expect(pageSrc).toContain("credit-coin-icon.webp");
     const incomeFlash = pageSrc.slice(
       pageSrc.indexOf("const coinMark"),
-      pageSrc.indexOf('data-field-warehouse-gear-gain="true"'),
+      pageSrc.indexOf('data-field-factory-juice-gain="true"'),
     );
     expect(incomeFlash).toContain("reward-credit-coin-icon");
     expect(incomeFlash).toContain("creditCoinArtUrl");
     expect(incomeFlash).toContain("{coinMark}");
     expect(incomeFlash).toContain('incomePopupTone === "stone"');
-    const fieldGearGain = pageSrc.slice(
-      pageSrc.indexOf('data-field-warehouse-gear-gain="true"'),
-      pageSrc.indexOf('data-field-warehouse-gear-gain="true"') + 700,
-    );
-    expect(fieldGearGain).toContain("reward-credit-gear-icon");
-    expect(fieldGearGain).toContain("creditGearArtUrl");
     expect(cssSrc).toContain("img.reward-credit-gear-icon");
     expect(cssSrc).toContain("max-width: 14px");
     expect(cssSrc).toContain("field-income-popup--beside");
@@ -280,7 +277,7 @@ describe("AppleBasket on play field", () => {
     expect(appleTimer).not.toContain("setSkyHudClosed(false)");
     expect(coinTimer).not.toContain("setSkyHudClosed(false)");
     expect(pageSrc).not.toContain("function measureCollectFlyY");
-    expect(pageSrc).toContain("formatFieldCollectCredit");
+    expect(pageSrc).toContain("recoverProductionProgressFraction");
     expect(pageSrc).toContain("appleFractionalAwardPoints");
     const creditRule = cssSrc.slice(
       cssSrc.indexOf(".game-area .apple-basket-popup-slot.apple-credit-popup-slot"),

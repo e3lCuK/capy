@@ -55,6 +55,7 @@ import {
   type EconomyV3RootsPublicState,
   type EconomyV3RootsRow,
 } from "./economy-v3-roots";
+import { attachV3StateRevision } from "./economy-v3-state-revision";
 import type { EconomyV3DbClient } from "./economy-v3-roots-settle";
 
 /**
@@ -495,6 +496,7 @@ async function debugAddPresetSecondsFillRoots(
     const { sql: clearSql } = clearExcessSessionSqlParams();
     await client.query(clearSql, [String(userId)]);
 
+    await attachV3StateRevision(client, userId, locked);
     await client.query("COMMIT");
 
     locked.v3_root_water_seconds = rootWater;

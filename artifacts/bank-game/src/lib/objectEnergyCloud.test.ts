@@ -4,6 +4,12 @@ import { readSource } from "@/test/readSource";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import FieldIsoTileLayer from "@/components/FieldIsoTileLayer";
+import FieldObjectEnergyCloud, {
+  FIELD_ENERGY_CLOUD_COLORS,
+  FIELD_ENERGY_CLOUD_RING,
+  fieldEnergyCloudRingOffset,
+} from "@/components/FieldObjectEnergyCloud";
+import FieldObjectEnergyCloudLayer from "@/components/FieldObjectEnergyCloudLayer";
 import { dvorishcheColumnLiveSeconds } from "@/components/v2/DvorishcheExcessColumn";
 import type { EconomyV2ExcessState } from "@/lib/api";
 import {
@@ -29,6 +35,8 @@ const root = resolve(__dirname, "..");
 const pageSrc = readSource(resolve(root, "pages/GamePage.tsx"));
 const cssSrc = readSource(resolve(root, "bank.css"));
 const helperSrc = readSource(resolve(root, "lib/objectEnergyCloud.ts"));
+const cloudSrc = readSource(resolve(root, "components/FieldObjectEnergyCloud.tsx"));
+const tileSrc = readSource(resolve(root, "components/IsoTilePlatform.tsx"));
 
 describe("object energy cloud", () => {
   it("appears at 5 seconds on every object, whatever the preset", () => {
@@ -109,34 +117,39 @@ describe("object energy cloud", () => {
     expect(resolveObjectEnergyPresetSeconds(null)).toBe(0);
   });
 
-  it("draws the stone outline at 5 seconds and hides it below", () => {
+  it("shows the cloud at 5 seconds and hides it below", () => {
     expect(resolveObjectEnergyOutline(4.99)).toBeNull();
     expect(resolveObjectEnergyOutline(6)).toBe("red");
 
     const hidden = renderToStaticMarkup(
-      createElement(FieldIsoTileLayer, {
-        energyTones: { tree: null, factory: null },
+      createElement(FieldObjectEnergyCloudLayer, {
+        clouds: { tree: null, factory: null },
       }),
     );
+    expect(hidden).not.toContain("data-object-energy-cloud=");
     expect(hidden).not.toContain("data-energy-outline");
 
     const shown = renderToStaticMarkup(
-      createElement(FieldIsoTileLayer, {
-        energyTones: { factory: "red", tree: "gold" },
+      createElement(FieldObjectEnergyCloudLayer, {
+        clouds: {
+          factory: { tone: "red", fillRatio: 5 / 25 },
+          tree: { tone: "gold", fillRatio: 1 },
+        },
       }),
     );
-    expect(shown).toContain('data-energy-outline="true"');
+    expect(shown).toContain('data-object-energy-cloud-seat="tree"');
+    expect(shown).toContain('data-object-energy-cloud-seat="factory"');
     expect(shown).toContain('data-energy-tone="red"');
     expect(shown).toContain('data-energy-tone="gold"');
-    expect(shown).toContain("iso-tile-outline--energy");
-    expect(shown).toContain("447,0 -1,270 -12,284");
-    expect(shown).not.toContain("object-energy-cloud");
-    expect(shown).not.toContain("data-field-energy-cloud");
-    const vault = shown.slice(
-      shown.indexOf('data-iso-tile-object="vault"'),
-      shown.indexOf('data-iso-tile-object="dvorishche"'),
-    );
-    expect(vault).not.toContain("data-energy-outline");
+    expect(shown).toContain('data-energy-fill="0.2000"');
+    expect(shown).toContain('data-energy-fill="1.0000"');
+    expect(shown).not.toContain("data-object-energy-cloud-seat=\"vault\"");
+    expect(shown).not.toContain("iso-tile-outline--energy");
+    expect(shown).not.toContain("<canvas");
+    const pads = renderToStaticMarkup(createElement(FieldIsoTileLayer, {}));
+    expect(pads).not.toContain("data-energy-outline");
+    expect(pads).not.toContain("iso-tile-outline--energy");
+    expect(tileSrc).not.toContain("iso-tile-outline--energy");
   });
 
   it("GamePage feeds each object its own cell and reserve", () => {
@@ -154,7 +167,8 @@ describe("object energy cloud", () => {
     expect(pageSrc).toContain("yardEnergyCloud.cellSeconds");
     expect(pageSrc).toContain("yardEnergyCloud.reserveSeconds");
     expect(pageSrc).toContain("resolveYardEnergyOutline");
-    expect(pageSrc).toContain("energyTones={energyOutlineTones}");
+    expect(pageSrc).toContain("<FieldObjectEnergyCloudLayer");
+    expect(pageSrc).not.toContain("energyTones=");
     const tones = pageSrc.slice(
       pageSrc.indexOf("const energyOutlineTones"),
       pageSrc.indexOf("const warehouseRoots"),
@@ -179,10 +193,19 @@ describe("object energy cloud", () => {
     expect(tones).toContain("dvorishche: resolveYardEnergyOutline(");
     expect(tones).not.toContain("cleaner");
     expect(tones).not.toContain("vault");
-    expect(pageSrc).not.toContain("FieldObjectEnergyCloud");
-    expect(pageSrc).not.toContain("data-field-energy-cloud-layer");
+    const fills = pageSrc.slice(
+      pageSrc.indexOf("const objectEnergyFillMaxSeconds"),
+      pageSrc.indexOf("const careWindowBusy"),
+    );
+    expect(fills).toContain("objectEnergyCloudFillRatio");
+    expect(fills).toContain("resolveObjectEnergyFillMaxSeconds(game.v3Roots)");
+    expect(fills).toContain("V2_EXCESS_PRESET_MAX");
+    expect(fills).not.toContain("yardEnergyCloud.presetSeconds");
+    expect(fills).not.toContain("loadedApples");
+    expect(fills).not.toContain("farmCapital");
     expect(pageSrc).not.toContain("energyRaised=");
     expect(cssSrc).not.toContain(".field-energy-cloud");
+    expect(cssSrc).not.toContain("iso-tile-outline--energy");
     expect(cssSrc).toMatch(
       /\.field-level-badge-stack\s*\{[^}]*z-index:\s*245/,
     );
@@ -285,20 +308,21 @@ describe("object energy cloud", () => {
     expect(resolveYardEnergyOutline(6)).toBe("gray");
     expect(resolveYardEnergyOutline(0)).toBeNull();
     const html = renderToStaticMarkup(
-      createElement(FieldIsoTileLayer, {
-        energyTones: { dvorishche: "gray" },
+      createElement(FieldObjectEnergyCloudLayer, {
+        clouds: {
+          dvorishche: { tone: "gray", fillRatio: 6 / 8 },
+        },
       }),
     );
-    const yard = html.slice(html.indexOf('data-iso-tile-object="dvorishche"'));
-    expect(yard).toContain('data-energy-outline="true"');
+    const yard = html.slice(html.indexOf('data-object-energy-cloud-seat="dvorishche"'));
     expect(yard).toContain('data-energy-tone="gray"');
-    expect(yard).toContain("iso-tile-outline--energy");
+    expect(yard).toContain('stroke="#8e929a"');
+    expect(yard).toContain("field-energy-bolt-gray");
     expect(yard).not.toContain('data-energy-tone="red"');
     expect(yard).not.toContain('data-energy-tone="gold"');
-    expect(cssSrc).toMatch(
-      /\.iso-tile-outline--energy\[data-energy-tone="gray"\] polygon\s*\{[^}]*stroke:\s*#8e929a/,
-    );
-    expect(html).not.toContain("object-energy-cloud");
+    expect(html).not.toContain('data-object-energy-cloud-seat="vault"');
+    expect(html).not.toContain("iso-tile-outline--energy");
+    expect(FIELD_ENERGY_CLOUD_COLORS.gray).toBe("#8e929a");
   });
 
   it("paints gold only when backed energy is more than half the stock", () => {
@@ -329,54 +353,62 @@ describe("object energy cloud", () => {
     expect(helperSrc).not.toContain("farmCapital");
     expect(helperSrc).not.toContain("investedAmount");
     const gold = renderToStaticMarkup(
-      createElement(FieldIsoTileLayer, {
-        energyTones: { tree: "gold", warehouse: "red" },
+      createElement(FieldObjectEnergyCloudLayer, {
+        clouds: {
+          tree: { tone: "gold", fillRatio: 12.5 / 25 },
+          warehouse: { tone: "red", fillRatio: 5 / 21 },
+        },
       }),
     );
     const tree = gold.slice(
-      gold.indexOf('data-iso-tile-object="tree"'),
-      gold.indexOf('data-iso-tile-object="warehouse"'),
+      gold.indexOf('data-object-energy-cloud-seat="tree"'),
+      gold.indexOf('data-object-energy-cloud-seat="warehouse"'),
     );
     const warehouse = gold.slice(
-      gold.indexOf('data-iso-tile-object="warehouse"'),
-      gold.indexOf('data-iso-tile-object="factory"'),
+      gold.indexOf('data-object-energy-cloud-seat="warehouse"'),
     );
     expect(tree).toContain('data-energy-tone="gold"');
+    expect(tree).toContain('stroke="#f8c018"');
+    expect(tree).toContain("field-energy-bolt-gold");
+    expect(tree).toContain('data-energy-fill="0.5000"');
     expect(warehouse).toContain('data-energy-tone="red"');
+    expect(warehouse).toContain('stroke="#ef4444"');
+    expect(warehouse).toContain("field-energy-bolt-red");
     expect(tree).not.toContain('data-energy-tone="red"');
-    expect(cssSrc).toMatch(
-      /\.iso-tile-outline--energy\[data-energy-tone="gold"\] polygon\s*\{[^}]*stroke:\s*#f8c018/,
-    );
-    expect(cssSrc).toMatch(
-      /\.iso-tile-outline--energy\[data-energy-tone="red"\] polygon\s*\{[^}]*stroke:\s*#ef4444/,
-    );
+    expect(FIELD_ENERGY_CLOUD_COLORS.gold).toBe("#f8c018");
+    expect(FIELD_ENERGY_CLOUD_COLORS.red).toBe("#ef4444");
+    const full = fieldEnergyCloudRingOffset(1);
+    const half = fieldEnergyCloudRingOffset(0.5);
+    const fifth = fieldEnergyCloudRingOffset(5 / 25);
+    expect(full.dashOffset).toBe(0);
+    expect(half.dashOffset).toBeCloseTo(half.circumference / 2);
+    expect(fifth.dashOffset).toBeCloseTo(fifth.circumference * 0.8);
+    expect(tree).toContain(`rotate(-90 ${FIELD_ENERGY_CLOUD_RING.cx} ${FIELD_ENERGY_CLOUD_RING.cy})`);
+    expect(tree).toContain("<mask ");
+    expect(tree).toContain('points="324,676 464,676 394,888"');
+    expect(tree).toContain('stroke-linecap="butt"');
     expect(cssSrc).toMatch(
       /\.iso-tile-outline polygon\s*\{[^}]*stroke-width:\s*var\(--tutorial-line-width\)/,
     );
-    expect(cssSrc).toMatch(
-      /\.iso-tile-outline--energy svg\s*\{[^}]*animation:\s*tut-warehouse-line-pulse var\(--tutorial-line-duration\) ease-in-out infinite/,
-    );
-    expect(cssSrc).toMatch(
-      /\.iso-tile-outline--energy svg\s*\{[^}]*transform:\s*none/,
-    );
-    expect(cssSrc).toContain(".game-page-tutorial .iso-tile-outline--energy");
+    expect(cssSrc).toContain(".game-page-tutorial .field-object-energy-cloud-layer");
     expect(cssSrc).toContain(
-      ".game-area--metelka-cleaning .iso-tile-outline--energy",
+      ".game-area--metelka-cleaning .field-object-energy-cloud-layer",
+    );
+    expect(cssSrc).toContain("pointer-events: none");
+    expect(cssSrc).toMatch(
+      /\.field-object-energy-cloud-ring circle\s*\{[^}]*transition:\s*stroke-dashoffset/,
     );
     expect(cssSrc).not.toContain("@keyframes field-energy-cloud-pulse");
-    expect(cssSrc).not.toContain("object-energy-cloud");
+    expect(cssSrc).not.toContain("iso-tile-outline--energy");
+    expect(cloudSrc).not.toContain("<canvas");
+    expect(cloudSrc).not.toContain("animation:");
   });
 
-  it("lets a tutorial stroke replace the energy stroke on the same pad", () => {
+  it("keeps the tutorial stroke on the pad and drops the energy stroke", () => {
     const both = renderToStaticMarkup(
       createElement(FieldIsoTileLayer, {
         stillHighlightIds: ["warehouse"],
         highlightIds: ["vault"],
-        energyTones: {
-          warehouse: "gold",
-          vault: "red",
-          tree: "gold",
-        },
       }),
     );
     const warehouse = both.slice(
@@ -396,9 +428,25 @@ describe("object energy cloud", () => {
     expect(warehouse).not.toContain("iso-tile-outline--energy");
     expect(vault).toContain('data-tutorial-vault-hint="true"');
     expect(vault).not.toContain("data-energy-outline");
-    expect(tree).toContain('data-energy-tone="gold"');
-    expect(tree).not.toContain("data-tutorial-rocket-pad");
-    expect(tree.match(/data-energy-outline="true"/g)).toHaveLength(1);
-    expect(tree.match(/<polygon /g)).toHaveLength(1);
+    expect(tree).not.toContain("data-energy-outline");
+    expect(tree).not.toContain("iso-tile-outline--energy");
+    expect(warehouse.match(/<polygon /g)).toHaveLength(1);
+    expect(vault.match(/<polygon /g)).toHaveLength(1);
+    const locked = renderToStaticMarkup(
+      createElement(FieldObjectEnergyCloudLayer, {
+        hiddenIds: ["tree", "factory"],
+        clouds: {
+          tree: { tone: "gold", fillRatio: 1 },
+          factory: { tone: "red", fillRatio: 1 },
+          warehouse: { tone: "red", fillRatio: 0.2 },
+        },
+      }),
+    );
+    expect(locked).not.toContain('data-object-energy-cloud-seat="tree"');
+    expect(locked).not.toContain('data-object-energy-cloud-seat="factory"');
+    expect(locked).toContain('data-object-energy-cloud-seat="warehouse"');
+    expect(
+      renderToStaticMarkup(createElement(FieldObjectEnergyCloudLayer, {})),
+    ).toBe("");
   });
 });

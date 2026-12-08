@@ -11,6 +11,24 @@
   </head>
   <body>
     <div id="root"></div>
+    <script>
+      (function () {
+        var key = "kapitsa-boot-reloads";
+        var lost = false;
+        window.addEventListener("offline", function () { lost = true; });
+        window.addEventListener("online", function () {
+          if (!lost || window.__kapitsaStarted) return;
+          lost = false;
+          window.setTimeout(function () {
+            if (window.__kapitsaStarted) return;
+            var n = Number(sessionStorage.getItem(key) || "0");
+            if (!(n < 3)) return;
+            sessionStorage.setItem(key, String(n + 1));
+            location.reload();
+          }, 2000);
+        });
+      })();
+    </script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

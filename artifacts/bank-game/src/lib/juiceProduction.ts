@@ -283,9 +283,3 @@ export function formatFactoryError(err: unknown): string {
   }
   return "Не удалось загрузить яблоки. Попробуйте ещё раз.";
 }
-
-export function formatFactoryJuiceAwardLabel(whole: number): string {
-  const n = Math.max(0, Math.floor(Number(whole) || 0));
-  if (!(n > 0)) return "";
-  return `+${n} сок`;
-}

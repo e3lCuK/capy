@@ -773,8 +773,13 @@ export function normalizeEconomyV3RootsSnapshot(
       ? (o.careAvailability as Record<string, unknown>)
       : {};
 
+  const revisionRaw = Math.trunc(Number(o.stateRevision));
+  const stateRevision =
+    Number.isFinite(revisionRaw) && revisionRaw >= 0 ? revisionRaw : 0;
+
   return {
     enabled: true,
+    stateRevision,
     dailyCapSeconds,
     basePresetSeconds,
     activeDailyBonusSeconds,
@@ -840,12 +845,58 @@ export function normalizeEconomyV3AutoTransfer(
   };
 }
 
+/** Milliseconds of `generation.anchorAt`. The energy clock, not a state version. */
+export function economyV3AnchorMs(
+  snapshot: EconomyV3RootsState | null | undefined,
+): number | null {
+  const raw = snapshot?.generation?.anchorAt;
+  if (raw == null || raw === "") return null;
+  const ms = Date.parse(raw);
+  return Number.isFinite(ms) ? ms : null;
+}
+
+/** Committed `stateRevision`, or null when this snapshot was stored before versioning. */
+export function economyV3StateRevision(
+  snapshot: EconomyV3RootsState | null | undefined,
+): number | null {
+  if (snapshot == null) return null;
+  const raw = snapshot.stateRevision;
+  if (typeof raw !== "number" || !Number.isFinite(raw)) return null;
+  const revision = Math.trunc(raw);
+  return revision >= 0 ? revision : null;
+}
+
+/**
+ * Whether `incoming` may replace `current`.
+ *
+ * Order is `stateRevision`: each committed game_state write gets the next
+ * number, including finish, «Уход», and tutorial updates that keep the
+ * generation clock still. Equal revisions are the same commit and do not apply.
+ */
+export function economyV3SnapshotSupersedes(
+  current: EconomyV3RootsState | null | undefined,
+  incoming: EconomyV3RootsState | null | undefined,
+): boolean {
+  if (incoming == null) return false;
+  const currentRev = economyV3StateRevision(current);
+  const incomingRev = economyV3StateRevision(incoming);
+  if (current == null || currentRev == null) return true;
+  if (incomingRev == null) return false;
+  return incomingRev > currentRev;
+}
+
 /** Merge normalized v3 snapshot (+ optional one-shot autoTransfer) into UserState. */
 export function applyEconomyV3RootsToState(
   state: UserState,
   v3Roots: EconomyV3RootsState | null | undefined,
   v3AutoTransfer?: EconomyV3AutoTransferPublic | null,
 ): UserState {
+  if (v3Roots == null) {
+    if (economyV3StateRevision(state.game.v3Roots) != null) return state;
+    if (state.game.v3Roots == null && v3AutoTransfer === undefined) return state;
+  } else if (!economyV3SnapshotSupersedes(state.game.v3Roots, v3Roots)) {
+    return state;
+  }
   return {
     ...state,
     game: {
@@ -875,14 +926,22 @@ export function applyEconomyV3FromServerGame(
   const hasAuto = Object.prototype.hasOwnProperty.call(game, "v3AutoTransfer");
   const hasWarehouse = Object.prototype.hasOwnProperty.call(game, "warehouse");
   if (!hasRoots && !hasAuto && !hasWarehouse) return state;
+  const normalizedRoots = hasRoots
+    ? normalizeEconomyV3RootsSnapshot(game.v3Roots)
+    : undefined;
+  const acceptEnergy = !hasRoots
+    ? true
+    : normalizedRoots == null
+      ? economyV3StateRevision(state.game.v3Roots) == null
+      : economyV3SnapshotSupersedes(state.game.v3Roots, normalizedRoots);
   const next: UserState = {
     ...state,
     game: {
       ...state.game,
-      ...(hasRoots
-        ? { v3Roots: normalizeEconomyV3RootsSnapshot(game.v3Roots) }
+      ...(hasRoots && acceptEnergy
+        ? { v3Roots: normalizedRoots ?? null }
         : {}),
-      ...(hasAuto
+      ...(hasAuto && acceptEnergy
         ? {
             v3AutoTransfer: normalizeEconomyV3AutoTransfer(game.v3AutoTransfer),
           }

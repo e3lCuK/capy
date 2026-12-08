@@ -261,9 +261,19 @@ export async function preloadFieldBootArt(
   );
 }
 
+export type BootConfirmOptions = {
+  /** Fires as each DOM image settles, including a failed one. */
+  onProgress?: (settled: number, total: number) => void;
+};
+
+/**
+ * Waits until each painted boot image loads or fails.
+ * There is no fixed deadline: a slow download that keeps finishing images
+ * is still in progress. The caller applies its own no-progress stall.
+ */
 export async function confirmFieldBootImages(
   root: ParentNode,
-  deadline?: number,
+  options?: BootConfirmOptions,
 ): Promise<BootArtStatus[]> {
   const nodes = root.querySelectorAll(FIELD_BOOT_ART_SELECTOR);
   const byUrl = new Map<string, BootImage>();
@@ -273,8 +283,16 @@ export async function confirmFieldBootImages(
     if (!url || byUrl.has(url)) return;
     byUrl.set(url, node);
   });
+  const images = [...byUrl.values()];
+  let settled = 0;
+  options?.onProgress?.(0, images.length);
   return Promise.all(
-    [...byUrl.values()].map((img) => settleBootImage(img, deadline)),
+    images.map(async (img) => {
+      const status = await settleBootImage(img);
+      settled += 1;
+      options?.onProgress?.(settled, images.length);
+      return status;
+    }),
   );
 }
 

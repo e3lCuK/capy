@@ -18,6 +18,7 @@ import {
   type EconomyV3RootsRow,
   type RootKind,
 } from "./economy-v3-roots";
+import { attachV3StateRevision } from "./economy-v3-state-revision";
 import { computeV3EffectivePresetSeconds } from "./economy-v3-effective-capacity";
 import {
   isEconomyV2TutorialActive,
@@ -149,6 +150,7 @@ export async function grantTutorialWarehouseBoost(
     }
 
     const capital = await loadCapitalForUser(client, userId);
+    await attachV3StateRevision(client, userId, locked);
     const v3Roots = buildEconomyV3RootsPublicState(locked, {
       capital,
       nowMs: now,
@@ -274,6 +276,7 @@ export async function grantTutorialAppleBoost(
     }
 
     const capital = await loadCapitalForUser(client, userId);
+    await attachV3StateRevision(client, userId, locked);
     const v3Roots = buildEconomyV3RootsPublicState(locked, {
       capital,
       nowMs: now,
@@ -405,6 +408,7 @@ export async function grantTutorialFactoryBoost(
     }
 
     const capital = await loadCapitalForUser(client, userId);
+    await attachV3StateRevision(client, userId, locked);
     const v3Roots = buildEconomyV3RootsPublicState(locked, {
       capital,
       nowMs: now,

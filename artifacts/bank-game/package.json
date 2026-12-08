@@ -11,7 +11,6 @@
     "test": "vitest run --config vitest.config.ts"
   },
   "devDependencies": {
-    "@radix-ui/react-slot": "^1.2.0",
     "@tailwindcss/vite": "catalog:",
     "@tanstack/react-query": "catalog:",
     "@types/node": "catalog:",
@@ -19,13 +18,10 @@
     "@types/react-dom": "catalog:",
     "@vitejs/plugin-react": "catalog:",
     "@workspace/api-client-react": "workspace:*",
-    "class-variance-authority": "catalog:",
-    "clsx": "catalog:",
     "framer-motion": "catalog:",
     "lucide-react": "catalog:",
     "react": "catalog:",
     "react-dom": "catalog:",
-    "tailwind-merge": "catalog:",
     "tailwindcss": "catalog:",
     "vite": "catalog:",
     "vitest": "^4.1.10"

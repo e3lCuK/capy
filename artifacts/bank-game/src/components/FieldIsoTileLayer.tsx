@@ -8,9 +8,7 @@ import IsoTilePlatform from "@/components/IsoTilePlatform";
 import {
   FIELD_ISO_TILE_OBJECT_IDS,
   isoObjectAnchor,
-  type FieldIsoTileObjectId,
 } from "@/lib/isoTilePlatform";
-import type { EnergyOutlineTone } from "@/lib/objectEnergyCloud";
 import type { CSSProperties } from "react";
 
 export default function FieldIsoTileLayer({
@@ -18,7 +16,6 @@ export default function FieldIsoTileLayer({
   revealIds = [],
   highlightIds = [],
   stillHighlightIds = [],
-  energyTones,
   revealStyle,
   revealStyles,
 }: {
@@ -28,10 +25,6 @@ export default function FieldIsoTileLayer({
   highlightIds?: readonly string[];
   /** Same outline, opacity only, for the building whose rocket is waiting. */
   stillHighlightIds?: readonly string[];
-  /** Stored-energy stroke. Omitted while Max's tutorial owns the field. */
-  energyTones?: Partial<
-    Record<FieldIsoTileObjectId, EnergyOutlineTone | null>
-  >;
   revealStyle?: CSSProperties;
   revealStyles?: Partial<Record<string, CSSProperties>>;
 }) {
@@ -62,7 +55,6 @@ export default function FieldIsoTileLayer({
               objectId={id}
               highlight={highlight.has(id)}
               stillHighlight={still.has(id)}
-              energyTone={energyTones?.[id] ?? null}
             />
           </div>
         );

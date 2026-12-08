@@ -6,12 +6,17 @@ import connectPgSimple from "connect-pg-simple";
 import { pool } from "@workspace/db";
 import router from "./routes";
 import { logger } from "./lib/logger";
+import { resolveSessionCookie, SESSION_TRUST_PROXY_HOPS } from "./lib/session-cookie";
+import { resolveSessionSecret } from "./lib/session-secret";
+
+const sessionSecret = resolveSessionSecret();
+const sessionCookie = resolveSessionCookie();
 
 const PgSession = connectPgSimple(session);
 
 const app: Express = express();
 
-app.set("trust proxy", 1);
+app.set("trust proxy", SESSION_TRUST_PROXY_HOPS);
 
 app.use(
   pinoHttp({
@@ -43,16 +48,11 @@ app.use(
       pool,
       tableName: "session",
     }),
-    secret: process.env["SESSION_SECRET"] || "dev-secret-change-in-prod",
+    secret: sessionSecret,
     resave: false,
     saveUninitialized: false,
     name: "sid",
-    cookie: {
-      httpOnly: true,
-      sameSite: "lax",
-      maxAge: 30 * 24 * 60 * 60 * 1000,
-      secure: process.env.SESSION_COOKIE_SECURE === "true",
-    },
+    cookie: sessionCookie,
   }),
 );
 

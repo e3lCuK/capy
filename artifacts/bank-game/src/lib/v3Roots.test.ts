@@ -117,6 +117,32 @@ function sampleServerV3(overrides: Record<string, unknown> = {}): unknown {
   };
 }
 
+function snapshotAt(
+  revision: number,
+  waterSeconds: number,
+  anchorAt = "2026-07-23T00:00:02.000Z",
+): EconomyV3RootsState {
+  const sample = sampleServerV3() as {
+    generation: Record<string, unknown>;
+    roots: { water: Record<string, unknown> };
+  };
+  return normalizeEconomyV3RootsSnapshot(
+    sampleServerV3({
+      stateRevision: revision,
+      generation: { ...sample.generation, anchorAt },
+      roots: {
+        ...(sampleServerV3() as { roots: object }).roots,
+        water: {
+          ...sample.roots.water,
+          seconds: waterSeconds,
+          partialSegmentSeconds: waterSeconds,
+          playableFromRoot: waterSeconds > 0,
+        },
+      },
+    }),
+  ) as EconomyV3RootsState;
+}
+
 function baseState(): UserState {
   return {
     balances: {
@@ -175,6 +201,7 @@ describe("normalizeEconomyV3RootsSnapshot", () => {
     expect(snap.careCycle.status).toBeNull();
     expect(snap.careCycle.rewardPreview.available).toBe(false);
     expect(snap.careCycle.claim.claimed).toBe(false);
+    expect(snap.stateRevision).toBe(0);
   });
 
   it("clamps invalid root / reserve / dailyCap values", () => {
@@ -286,6 +313,131 @@ describe("applyEconomyV3* / commitState path", () => {
       // no v3Roots key — partial update
     } as { v2Excess?: unknown });
     expect(same.game.v3Roots?.roots.water.seconds).toBe(7);
+  });
+
+  it("drops two older snapshots after a collect has been accepted", () => {
+    const accepted = applyEconomyV3RootsToState(
+      baseState(),
+      snapshotAt(4, 10),
+    );
+    const firstStale = applyEconomyV3RootsToState(
+      accepted,
+      snapshotAt(3, 15),
+    );
+    const secondStale = applyEconomyV3RootsToState(
+      firstStale,
+      snapshotAt(3, 15),
+    );
+    expect(firstStale).toBe(accepted);
+    expect(secondStale).toBe(accepted);
+    expect(accepted.game.v3Roots?.roots.water.seconds).toBe(10);
+  });
+
+  it("keeps the newer lower total when an older reply arrives afterwards", () => {
+    const newer = applyEconomyV3RootsToState(baseState(), snapshotAt(5, 5));
+    const older = applyEconomyV3RootsToState(newer, snapshotAt(4, 10));
+    expect(older).toBe(newer);
+    expect(older.game.v3Roots?.roots.water.seconds).toBe(5);
+  });
+
+  it("accepts a later snapshot that returns to an earlier total", () => {
+    const collected = applyEconomyV3RootsToState(baseState(), snapshotAt(4, 10));
+    const refilled = applyEconomyV3RootsToState(collected, snapshotAt(6, 15));
+    expect(refilled.game.v3Roots?.roots.water.seconds).toBe(15);
+  });
+
+  it("does not replace a snapshot with the same revision, during or after tutorial", () => {
+    const sameAnchor = "2026-07-23T00:00:02.000Z";
+    for (const tutorialDone of [true, false]) {
+      const current = baseState();
+      current.game.tutorialDone = tutorialDone;
+      const accepted = applyEconomyV3RootsToState(
+        current,
+        snapshotAt(4, 10, sameAnchor),
+      );
+      const repeated = applyEconomyV3RootsToState(
+        accepted,
+        snapshotAt(4, 15, sameAnchor),
+      );
+      expect(repeated).toBe(accepted);
+      expect(repeated.game.v3Roots?.roots.water.seconds).toBe(10);
+      expect(repeated.game.v3Roots?.generation.anchorAt).toBe(sameAnchor);
+    }
+  });
+
+  it("applies a newer revision that keeps the generation anchor", () => {
+    const sameAnchor = "2026-07-23T00:00:02.000Z";
+    for (const tutorialDone of [true, false]) {
+      const current = baseState();
+      current.game.tutorialDone = tutorialDone;
+      const accepted = applyEconomyV3RootsToState(
+        current,
+        snapshotAt(4, 10, sameAnchor),
+      );
+      const poured = applyEconomyV3RootsToState(
+        accepted,
+        snapshotAt(5, 15, sameAnchor),
+      );
+      expect(poured.game.v3Roots?.roots.water.seconds).toBe(15);
+      expect(poured.game.v3Roots?.generation.anchorAt).toBe(sameAnchor);
+      expect(poured.game.v3Roots?.stateRevision).toBe(5);
+    }
+  });
+
+  it("applies activity finish and «Уход» without changing stored energy", () => {
+    const sameAnchor = "2026-07-23T00:00:02.000Z";
+    const started = applyEconomyV3RootsToState(
+      baseState(),
+      snapshotAt(4, 10, sameAnchor),
+    );
+    const playing = snapshotAt(4, 10, sameAnchor);
+    const finished = applyEconomyV3RootsToState(started, {
+      ...playing,
+      stateRevision: 5,
+      careSession: {
+        ...playing.careSession,
+        active: false,
+        activity: "sun",
+        status: "completed",
+      },
+    });
+    expect(finished.game.v3Roots?.roots.water.seconds).toBe(10);
+    expect(finished.game.v3Roots?.careSession.status).toBe("completed");
+    expect(finished.game.v3Roots?.generation.anchorAt).toBe(sameAnchor);
+    const left = applyEconomyV3RootsToState(finished, {
+      ...playing,
+      stateRevision: 6,
+      careSession: {
+        ...playing.careSession,
+        active: false,
+        activity: null,
+        status: null,
+      },
+    });
+    expect(left.game.v3Roots?.roots.water.seconds).toBe(10);
+    expect(left.game.v3Roots?.careSession.status).toBeNull();
+    expect(left.game.v3Roots?.generation.anchorAt).toBe(sameAnchor);
+    const replay = applyEconomyV3RootsToState(left, snapshotAt(5, 10, sameAnchor));
+    expect(replay).toBe(left);
+    expect(replay.game.v3Roots?.roots.water.seconds).toBe(10);
+  });
+
+  it("does not take auto-transfer from an older snapshot", () => {
+    const accepted = applyEconomyV3FromServerGame(baseState(), {
+      v3Roots: snapshotAt(4, 10),
+    });
+    const stale = applyEconomyV3FromServerGame(accepted, {
+      v3Roots: snapshotAt(3, 15),
+      v3AutoTransfer: {
+        applied: true,
+        at: "2026-07-23T00:00:01.000Z",
+        roots: ["water"],
+        acceptedByRoot: { water: 5 },
+        discardedByRoot: {},
+      },
+    });
+    expect(stale.game.v3Roots?.roots.water.seconds).toBe(10);
+    expect(stale.game.v3AutoTransfer ?? null).toBeNull();
   });
 });
 

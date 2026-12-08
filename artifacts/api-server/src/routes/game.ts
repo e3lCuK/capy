@@ -11,6 +11,7 @@ import { mapGameStateRowToV2Care } from "../services/economy-v2-care";
 import { isEconomyV3RootsEnabled } from "../services/economy-v3-feature";
 import { legacySessionBlockedDuringV3Tutorial } from "../services/legacy-during-v3-tutorial";
 import { buildEconomyV3RootsPublicState } from "../services/economy-v3-roots";
+import { attachV3StateRevision } from "../services/economy-v3-state-revision";
 import { settleAndPersistEconomyV3Roots } from "../services/economy-v3-roots-settle";
 import { formatIncomeHistoryDate } from "../services/income-history-date";
 import { readMetelkaPendingRewardFromRow } from "../services/economy-v2-excess-metelka-pending";
@@ -250,6 +251,7 @@ router.get("/game/state", requireAuth, async (req: any, res) => {
           }
         } else {
           const capital = parseFloat(String(acc.active_balance ?? "0")) || 0;
+          await attachV3StateRevision(pool, userId, game);
           v3RootsSnapshot = buildEconomyV3RootsPublicState(game, {
             capital,
             rootCapitals: farmRootCapitals(parseFarmCapitalRow(acc)),

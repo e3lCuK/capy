@@ -757,7 +757,7 @@ describe("v3 Care cycle — GamePage / api wiring (7I)", () => {
     expect(pageSrc).toContain("playWarehouseGearProgressAward()");
     expect(pageSrc).toContain("playAppleProgressAward");
     expect(pageSrc).toContain("appleProgressUiHoldRef.current = true");
-    expect(pageSrc).toContain("formatWarehouseGearAwardLabel");
+    expect(pageSrc).toContain("progressGain={gearProgressGain}");
     expect(production).toContain(
       'setRewardCoinHost(\n      productionKind === "fertilizer"\n        ? "warehouse"\n        : productionKind === "water"\n          ? "factory"\n          : "tree",\n    )',
     );

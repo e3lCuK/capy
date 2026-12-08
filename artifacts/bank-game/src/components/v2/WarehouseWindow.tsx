@@ -4,6 +4,7 @@
  */
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import ProductionProgressGain from "@/components/v2/ProductionProgressGain";
 import { AnimatePresence, motion } from "framer-motion";
 import warehouseArtUrl from "@/assets/warehouse-field.webp";
 import coinArtUrl from "@/assets/farm-capital-coins.webp";
@@ -40,10 +41,13 @@ import {
   unfreezeTutorialWarehouseClock,
 } from "@/lib/tutorialWarehouseClock";
 import {
+  armWarehouseEnergyCollectGuard,
   emptyWarehouseEnergyCells,
+  idleWarehouseEnergyCollectGuard,
   packWarehouseEnergyCells,
   reconcileWarehouseEnergyCells,
   sumWarehouseEnergyCells,
+  type WarehouseEnergyCollectGuard,
 } from "@/lib/warehouseEnergyCells";
 
 function smoothWarehouseBoostSlots(seconds: number): number[] {
@@ -74,6 +78,8 @@ type Props = {
   /** Spendable reserve seconds already moved into «Накоплено». */
   reserveSeconds: number;
   gearProgressPercent: number;
+  /** Last fertilizer action's awarded share of one gear. 0 hides the gain. */
+  progressGain?: number;
   /** Brief flash when the fallen gear is collected. */
   gearPulse?: boolean;
   capacityGain?: number;
@@ -132,6 +138,7 @@ export default function WarehouseWindow({
   rootSeconds,
   reserveSeconds,
   gearProgressPercent,
+  progressGain = 0,
   gearPulse = false,
   capacityGain = 0,
   activateDisabled,
@@ -177,6 +184,9 @@ export default function WarehouseWindow({
   const slotsRef = useRef<number[] | null>(null);
   const holesRef = useRef<boolean[] | null>(null);
   const serverSeenRef = useRef<number | null>(null);
+  const collectGuardRef = useRef<WarehouseEnergyCollectGuard>(
+    idleWarehouseEnergyCollectGuard(),
+  );
   if (slotsRef.current == null || holesRef.current == null) {
     const seeded = Math.max(0, Math.floor(cellSeconds));
     slotsRef.current = packWarehouseEnergyCells(seeded);
@@ -219,11 +229,19 @@ export default function WarehouseWindow({
     if (server === 0 && (serverSeenRef.current ?? 0) === 0) return;
     const current = slotsRef.current ?? emptyWarehouseEnergyCells();
     const holes = holesRef.current ?? current.map(() => false);
-    const next = reconcileWarehouseEnergyCells(current, server, holes);
-    slotsRef.current = next;
+    const previousGuard = collectGuardRef.current;
+    const reconciled = reconcileWarehouseEnergyCells(
+      current,
+      server,
+      holes,
+      serverSeenRef.current,
+      previousGuard,
+    );
+    slotsRef.current = reconciled.slots;
     holesRef.current = holes;
-    serverSeenRef.current = server;
-    setEnergySlots(next);
+    serverSeenRef.current = reconciled.acknowledgedServer;
+    collectGuardRef.current = reconciled.guard;
+    setEnergySlots(reconciled.slots);
   }, [cellSeconds]);
   const accumulated = Math.min(
     V3_VISUAL_SCALE_SECONDS,
@@ -423,6 +441,7 @@ export default function WarehouseWindow({
                         const prevSlots = slotsRef.current;
                         const prevHoles = holesRef.current;
                         const prevSeen = serverSeenRef.current;
+                        const prevGuard = collectGuardRef.current;
                         boostPlayingRef.current = true;
                         setBoostPlaying(true);
                         setBoostPending(true);
@@ -459,11 +478,14 @@ export default function WarehouseWindow({
                               slotsRef.current ?? emptyWarehouseEnergyCells(),
                               serverNow,
                               holes,
+                              serverSeenRef.current,
+                              collectGuardRef.current,
                             );
-                            slotsRef.current = synced;
+                            slotsRef.current = synced.slots;
                             holesRef.current = holes;
-                            serverSeenRef.current = serverNow;
-                            setEnergySlots(synced);
+                            serverSeenRef.current = synced.acknowledgedServer;
+                            collectGuardRef.current = synced.guard;
+                            setEnergySlots(synced.slots);
                           }
                           if (tutorialCycle) {
                             freezeTutorialWarehouseClock();
@@ -486,6 +508,7 @@ export default function WarehouseWindow({
                           slotsRef.current = prevSlots;
                           holesRef.current = prevHoles;
                           serverSeenRef.current = prevSeen;
+                          collectGuardRef.current = prevGuard;
                           setEnergySlots(prevSlots ?? emptyWarehouseEnergyCells());
                           if (tutorialCycle) {
                             unfreezeTutorialWarehouseClock();
@@ -592,11 +615,17 @@ export default function WarehouseWindow({
                           const collected = Math.floor(previous[i] ?? 0);
                           if (collected < 1) return;
                           collectLockRef.current = true;
+                          const prevSeen = serverSeenRef.current;
+                          const prevGuard = collectGuardRef.current;
                           const next = previous.slice();
                           next[i] = 0;
                           if (holesRef.current) holesRef.current[i] = true;
                           slotsRef.current = next;
-                          serverSeenRef.current = sumWarehouseEnergyCells(next);
+                          collectGuardRef.current = armWarehouseEnergyCollectGuard(
+                            prevGuard,
+                            prevSeen,
+                            collected,
+                          );
                           setEnergySlots(next);
                           setCollectingIndex(i);
                           credit.push(collected);
@@ -608,7 +637,8 @@ export default function WarehouseWindow({
                               credit.settle(false, collected);
                               if (holesRef.current) holesRef.current[i] = false;
                               slotsRef.current = previous;
-                              serverSeenRef.current = sumWarehouseEnergyCells(previous);
+                              serverSeenRef.current = prevSeen;
+                              collectGuardRef.current = prevGuard;
                               setEnergySlots(previous);
                             })
                             .finally(() => {
@@ -703,10 +733,11 @@ export default function WarehouseWindow({
                   />
                 </div>
                 <p
-                  className="warehouse-window-bar-label"
+                  className="warehouse-window-bar-label production-progress-readout"
                   data-warehouse-gear-progress-label="true"
                 >
-                  {Math.round(gearPct)} / 100
+                  <span>{Math.round(gearPct)} / 100</span>
+                  <ProductionProgressGain fraction={progressGain} />
                 </p>
               </div>
             </article>

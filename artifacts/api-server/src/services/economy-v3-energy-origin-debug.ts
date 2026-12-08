@@ -41,6 +41,7 @@ import {
   type EconomyV3RootsRow,
   type RootKind,
 } from "./economy-v3-roots";
+import { attachV3StateRevision } from "./economy-v3-state-revision";
 import type { EconomyV3DbClient } from "./economy-v3-roots-settle";
 
 /** Default debug click: +1 whole game-second. */
@@ -331,6 +332,7 @@ export async function debugMutateEconomyV3EnergyOrigin(
     locked.v3_reserve_fertilizer_seconds = reserves.fertilizer;
     locked.v3_energy_ledger = ledger;
 
+    await attachV3StateRevision(client, userId, locked);
     await client.query("COMMIT");
 
     const v3Roots = buildEconomyV3RootsPublicState(locked, {

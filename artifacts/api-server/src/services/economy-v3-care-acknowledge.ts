@@ -17,6 +17,7 @@ import {
   type RootKind,
 } from "./economy-v3-roots";
 import type { EconomyV3DbClient } from "./economy-v3-roots-settle";
+import { attachV3StateRevision } from "./economy-v3-state-revision";
 import { farmCapitalObjectForActivityKind } from "./economy-v3-farm-capital";
 
 export class EconomyV3CareAcknowledgeError extends Error {
@@ -160,6 +161,7 @@ export async function acknowledgeEconomyV3CareActivity(
     locked.v3_care_activity_energy_snapshot = null;
     locked.v3_care_activity_result = null;
 
+    await attachV3StateRevision(client, userId, locked);
     await client.query("COMMIT");
 
     return {

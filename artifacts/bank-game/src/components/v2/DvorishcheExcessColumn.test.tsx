@@ -192,6 +192,21 @@ describe("DvorishcheExcessColumn", () => {
     );
   });
 
+  it("staged debug seconds fill the stem after the live total was already collected", () => {
+    const html = renderToStaticMarkup(
+      createElement(DvorishcheExcessColumn, {
+        excess: withLedger(5),
+        reserveSeconds: 5,
+        stagedCellSeconds: 5,
+        transferEnabled: true,
+      }),
+    );
+    expect(html).toContain('data-dvorishche-excess-remaining="5"');
+    expect(html).toContain('data-dvorishche-excess-fill="0.2000"');
+    expect(html).toContain('data-v3-segment-state="full"');
+    expect(html).toContain('data-v3-segment-state="empty"');
+  });
+
   it("1s ledger is clickable; collected stem is empty until more energy arrives", () => {
     const ready = renderToStaticMarkup(
       createElement(DvorishcheExcessColumn, {

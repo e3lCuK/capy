@@ -342,6 +342,11 @@ export type EconomyV3MetelkaCyclePublic = {
 
 export type EconomyV3RootsPublicState = {
   enabled: true;
+  /**
+   * Monotonic order of the game_state write this snapshot was built from.
+   * Not the generation clock. A higher number is a later commit.
+   */
+  stateRevision: number;
   /** Persisted base preset (`v3_daily_cap_seconds`, 5…25). */
   dailyCapSeconds: number;
   /** Same as dailyCapSeconds — shared base for all three activities. */
@@ -384,6 +389,7 @@ export type EconomyV3RootsRow = {
   v3_daily_cap_seconds?: unknown;
   v3_day_key?: unknown;
   v3_generation_anchor_at?: unknown;
+  v3_state_revision?: unknown;
   v3_generation_frozen_at?: unknown;
   v3_insurance_deadline_at?: unknown;
   v3_generation_progress?: unknown;
@@ -2361,8 +2367,15 @@ export function buildEconomyV3RootsPublicState(
         ).toISOString()
       : null;
 
+  const stateRevisionRaw = Math.trunc(Number(row?.v3_state_revision));
+  const stateRevision =
+    Number.isFinite(stateRevisionRaw) && stateRevisionRaw > 0
+      ? stateRevisionRaw
+      : 0;
+
   return {
     enabled: true,
+    stateRevision,
     dailyCapSeconds: basePresetSeconds,
     basePresetSeconds: capacity.basePresetSeconds,
     activeDailyBonusSeconds: capacity.activeDailyBonusSeconds,

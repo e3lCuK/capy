@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   ECONOMY_V3_ROOT_MIGRATION_SQL,
+  ECONOMY_V3_STATE_REVISION_SQL,
   ECONOMY_V3_TREE_STAGE_BACKFILL_SQL,
   ECONOMY_V3_WAREHOUSE_BACKFILL_SQL,
   ECONOMY_V3_WAREHOUSE_MIGRATION_SQL,
@@ -54,7 +55,10 @@ const T = V2_SECONDS_PER_ENERGY_AT_REFERENCE;
 describe("Economy v3 root migrations", () => {
   it("declares idempotent ADD COLUMN IF NOT EXISTS with expected defaults", () => {
     const joined = ECONOMY_V3_ROOT_MIGRATION_SQL.join("\n");
-    expect(ECONOMY_V3_ROOT_MIGRATION_SQL.length).toBe(61);
+    expect(ECONOMY_V3_ROOT_MIGRATION_SQL.length).toBe(62);
+    expect(joined).toContain(
+      "v3_state_revision BIGINT NOT NULL DEFAULT 0",
+    );
     for (const sql of ECONOMY_V3_ROOT_MIGRATION_SQL) {
       expect(sql).toContain("ADD COLUMN IF NOT EXISTS");
     }
@@ -110,6 +114,12 @@ describe("Economy v3 root migrations", () => {
     expect(joined).toContain("apple_progress NUMERIC NOT NULL DEFAULT 0");
     expect(joined).toContain("v3_care_sun_session_stage SMALLINT");
     expect(joined).toContain("pending_income_object TEXT NULL");
+    expect(ECONOMY_V3_STATE_REVISION_SQL.join("\n")).toContain(
+      "NEW.v3_state_revision := COALESCE(OLD.v3_state_revision, 0) + 1",
+    );
+    expect(ECONOMY_V3_STATE_REVISION_SQL.join("\n")).not.toContain(
+      "v3_generation_anchor_at",
+    );
     expect(joined).not.toContain("v2_energy_seconds");
     expect(joined).not.toContain("v2_root_ready_mask");
   });
@@ -159,6 +169,7 @@ describe("Economy v3 root migrations", () => {
     });
     expect(queries).toEqual([
       ...ECONOMY_V3_ROOT_MIGRATION_SQL,
+      ...ECONOMY_V3_STATE_REVISION_SQL,
       ...ECONOMY_V3_TREE_STAGE_BACKFILL_SQL,
       ...ECONOMY_V3_WAREHOUSE_MIGRATION_SQL,
       ...ECONOMY_V3_WAREHOUSE_BACKFILL_SQL,
@@ -194,6 +205,19 @@ describe("Economy v3 pure helpers", () => {
     expect(Object.keys(snap.roots).sort()).toEqual([...V3_ROOT_KINDS].sort());
     expect(snap.roots.water.seconds).toBe(3);
     expect(snap.reserves.sun.seconds).toBe(8);
+    expect(snap.stateRevision).toBe(0);
+  });
+
+  it("publishes stateRevision from the row and leaves the generation clock alone", () => {
+    const anchor = new Date("2026-07-23T00:00:02.000Z");
+    const snap = buildEconomyV3RootsPublicState({
+      v3_state_revision: "12",
+      v3_generation_anchor_at: anchor,
+      v3_root_water_seconds: 3,
+    });
+    expect(snap.stateRevision).toBe(12);
+    expect(snap.generation.anchorAt).toBe(anchor.toISOString());
+    expect(snap.roots.water.seconds).toBe(3);
   });
 
   it("clamps root / reserve / dailyCap", () => {

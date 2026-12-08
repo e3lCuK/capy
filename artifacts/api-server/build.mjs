@@ -11,7 +11,9 @@ globalThis.require = createRequire(import.meta.url);
 const artifactDir = path.dirname(fileURLToPath(import.meta.url));
 
 async function buildAll() {
-  const distDir = path.resolve(artifactDir, "dist");
+  const distDir = process.env.KAPITSA_BUILD_OUTDIR
+    ? path.resolve(process.env.KAPITSA_BUILD_OUTDIR)
+    : path.resolve(artifactDir, "dist");
   await rm(distDir, { recursive: true, force: true });
 
   await esbuild({

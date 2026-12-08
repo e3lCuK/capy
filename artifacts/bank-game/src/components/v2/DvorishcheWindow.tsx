@@ -40,6 +40,8 @@ type Props = {
   excess?: EconomyV2ExcessState | null;
   /** Seconds already moved onto the Metelka button. */
   reserveSeconds: number;
+  /** Debug seconds sitting in the cells until the player collects them. */
+  stagedCellSeconds?: number;
   /** Seconds shown in «Накоплено». Cleaning passes 0, matching the old button. */
   accumulatedSeconds: number;
   elapsedMs?: number;
@@ -94,6 +96,7 @@ export default function DvorishcheWindow({
   onClose,
   excess = null,
   reserveSeconds,
+  stagedCellSeconds = 0,
   accumulatedSeconds,
   elapsedMs = 0,
   transferring = false,
@@ -129,10 +132,18 @@ export default function DvorishcheWindow({
     return () => window.clearInterval(id);
   }, [tutorialBoost, tutorialCellSeconds]);
 
-  const remaining = dvorishcheColumnRemainingSeconds(
+  const naturalRemaining = dvorishcheColumnRemainingSeconds(
     excess,
     reserveSeconds,
     elapsedMs,
+  );
+  const staged =
+    excess?.session?.active === true
+      ? 0
+      : Math.max(0, Math.floor(Number(stagedCellSeconds) || 0));
+  const remaining = Math.min(
+    V3_VISUAL_SCALE_SECONDS,
+    naturalRemaining + staged,
   );
   const tutorialCells =
     tutorialCellSeconds == null

@@ -592,6 +592,8 @@ describe.skipIf(!isolated)("tutorial water finish on isolated postgres", () => {
         v2_income_anchor_at BIGINT,
         v2_ordinary_income_elapsed_ms INTEGER NOT NULL DEFAULT 0,
         total_water_drops INTEGER NOT NULL DEFAULT 0,
+        -- Care finish reads this after the write. The stub has no revision trigger.
+        v3_state_revision BIGINT NOT NULL DEFAULT 0,
         updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
       )
     `);

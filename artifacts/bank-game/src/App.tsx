@@ -26,6 +26,12 @@ import {
   bootFillEdge,
 } from "@/lib/bootScreen";
 import {
+  BOOT_STATE_ATTEMPTS,
+  bootArtStallExpired,
+  bootRetryDelayMs,
+  shouldRetryBootFetch,
+} from "@/lib/bootNetwork";
+import {
   BOOT_ART_STALL_MS,
   BOOT_CAMERA_WAIT_MS,
   confirmFieldBootImages,
@@ -178,8 +184,14 @@ function AppShell() {
   const bootAgain = useRef(false);
   const fullSince = useRef(0);
   const bootRunRef = useRef(0);
+  const loadInFlight = useRef(false);
+  const artAutoRetry = useRef(0);
+  const stateAutoRetry = useRef(0);
+  const logoutRef = useRef(logout);
+  logoutRef.current = logout;
 
   const loadState = useCallback(async () => {
+    if (loadInFlight.current) return;
     if (bootAgain.current) {
       resetBootOrigin();
       bootOrigin();
@@ -188,13 +200,29 @@ function AppShell() {
       setBootFading(false);
       setBootHold(true);
     }
+    loadInFlight.current = true;
     bootAgain.current = true;
     setBootToken((token) => token + 1);
     setFrameReady(false);
     setWorldMounted(false);
     try {
       setLoading(true);
-      const data = await api.getState();
+      let data: Awaited<ReturnType<typeof api.getState>> | undefined;
+      for (let attempt = 0; attempt < BOOT_STATE_ATTEMPTS; attempt++) {
+        try {
+          data = await api.getState();
+          break;
+        } catch (err) {
+          const status = (err as { status?: number })?.status;
+          if (status === 401) {
+            await logoutRef.current();
+            return;
+          }
+          if (!shouldRetryBootFetch(status, attempt, BOOT_STATE_ATTEMPTS)) throw err;
+          await new Promise((resolve) => window.setTimeout(resolve, bootRetryDelayMs(attempt)));
+        }
+      }
+      if (!data) return;
       if (!data.exists) {
         // Account wipe / first run — drop F5 flask + Metelka clocks too.
         // Otherwise T(0) resumes at ~56:00 and grey flask at ~4h (T=5 leftover).
@@ -243,13 +271,34 @@ function AppShell() {
     }
       setState(userState);
     } catch {
-      // silent retry
+      // Attempts are exhausted. A later online event calls loadState once more.
     } finally {
       setLoading(false);
+      loadInFlight.current = false;
     }
   }, []);
 
   useEffect(() => { loadState(); }, [loadState]);
+
+  useEffect(() => {
+    const onOnline = () => {
+      if (bootArtError) {
+        if (artAutoRetry.current >= BOOT_STATE_ATTEMPTS) return;
+        artAutoRetry.current += 1;
+        retryBootArt();
+        return;
+      }
+      if (!loadInFlight.current && !loading && state === null && !onboarding) {
+        if (stateAutoRetry.current >= BOOT_STATE_ATTEMPTS) return;
+        stateAutoRetry.current += 1;
+        void loadState();
+      }
+    };
+    window.addEventListener("online", onOnline);
+    return () => window.removeEventListener("online", onOnline);
+    // retryBootArt is recreated each render and only called from this event.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [bootArtError, loading, state, onboarding, loadState]);
 
   useEffect(() => {
     if (loading || !bootHold || bootFading || onboarding || !state) return;
@@ -263,15 +312,31 @@ function AppShell() {
     const urls = fieldBootArtUrls(game);
     setBootArtDecoded(0);
     setBootArtTotal(urls.length);
-    const stallTimer = window.setTimeout(() => {
-      if (cancelled || bootRunRef.current !== run) return;
-      setBootArtError(true);
-    }, BOOT_ART_STALL_MS);
+    let lastProgressAt = Date.now();
+    let stallTimer = 0;
+    const armStall = () => {
+      window.clearTimeout(stallTimer);
+      const since = lastProgressAt;
+      stallTimer = window.setTimeout(() => {
+        if (cancelled || bootRunRef.current !== run) return;
+        if (!bootArtStallExpired(Date.now(), since, BOOT_ART_STALL_MS)) {
+          armStall();
+          return;
+        }
+        setBootArtError(true);
+      }, BOOT_ART_STALL_MS);
+    };
+    armStall();
     void preloadFieldBootArt(urls, {
       onProgress: (decoded, total) => {
         if (cancelled || bootRunRef.current !== run) return;
         setBootArtDecoded(decoded);
         setBootArtTotal(total);
+        if (decoded > 0) {
+          lastProgressAt = Date.now();
+          armStall();
+          setBootArtError(false);
+        }
       },
     }).then((arts) => {
       window.clearTimeout(stallTimer);
@@ -302,18 +367,32 @@ function AppShell() {
   useLayoutEffect(() => {
     if (!worldMounted || onboarding) return;
     let cancelled = false;
-    const deadline = Date.now() + BOOT_CAMERA_WAIT_MS;
+    let stallTimer = 0;
+    let lastProgressAt = Date.now();
+    const sceneDeadline = Date.now() + BOOT_CAMERA_WAIT_MS;
     const failArt = () => {
       if (cancelled) return;
       setFrameReady(false);
       setWorldMounted(false);
       setBootArtError(true);
     };
+    const armStall = () => {
+      window.clearTimeout(stallTimer);
+      const since = lastProgressAt;
+      stallTimer = window.setTimeout(() => {
+        if (cancelled) return;
+        if (!bootArtStallExpired(Date.now(), since, BOOT_ART_STALL_MS)) {
+          armStall();
+          return;
+        }
+        failArt();
+      }, BOOT_ART_STALL_MS);
+    };
     const start = () => {
       if (cancelled) return;
       const area = document.querySelector(".game-area");
       if (!(area instanceof HTMLElement)) {
-        if (Date.now() >= deadline) {
+        if (Date.now() >= sceneDeadline) {
           failArt();
           return;
         }
@@ -321,10 +400,18 @@ function AppShell() {
         return;
       }
       void (async () => {
-        const arts = await confirmFieldBootImages(area, deadline);
+        armStall();
+        const arts = await confirmFieldBootImages(area, {
+          onProgress: (settled) => {
+            if (cancelled || settled <= 0) return;
+            lastProgressAt = Date.now();
+            armStall();
+          },
+        });
+        window.clearTimeout(stallTimer);
         if (cancelled) return;
         if (arts.length === 0) {
-          if (Date.now() < deadline) {
+          if (Date.now() < sceneDeadline) {
             requestAnimationFrame(start);
             return;
           }
@@ -333,7 +420,7 @@ function AppShell() {
           failArt();
           return;
         }
-        const camera = await waitForFieldCamera(area, deadline);
+        const camera = await waitForFieldCamera(area, Date.now() + BOOT_CAMERA_WAIT_MS);
         if (cancelled) return;
         const label = fieldBootFrameLabel(arts, camera);
         area.dataset.fieldBootFrame = label;
@@ -352,6 +439,7 @@ function AppShell() {
     start();
     return () => {
       cancelled = true;
+      window.clearTimeout(stallTimer);
     };
   }, [worldMounted, onboarding]);
 

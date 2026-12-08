@@ -174,29 +174,6 @@ export function parseWarehouseGearAward(raw: unknown): number {
   return Math.round(n * 100) / 100;
 }
 
-/** Beige popup copy — same beat as `+N ябл` / `+N ₽`. */
-export function formatWarehouseGearAwardLabel(fraction: number): string {
-  const n = parseWarehouseGearAward(fraction);
-  if (!(n > 0)) return "";
-  const amount = Number.isInteger(n) ? String(n) : n.toFixed(2);
-  return `+${amount} шестр`;
-}
-
-/**
- * Field collect chip.
- * A whole resource is `+1`. A leftover is the awarded progress, `+22%`.
- * `fractionOfOne` is the awarded share of one resource (0.22 → 22%).
- */
-export function formatFieldCollectCredit(fractionOfOne: number): string {
-  const n = Number(fractionOfOne);
-  if (!Number.isFinite(n) || n <= 0) return "";
-  const whole = Math.floor(n + 1e-9);
-  if (whole >= 1) return `+${whole}`;
-  const pct = Math.round(n * 100);
-  if (pct >= 1) return `+${pct}%`;
-  return "+1%";
-}
-
 /** Coin and gear credit floats: `+ n` only, no unit. */
 export function formatPlainCredit(amount: number): string {
   const n = parseWarehouseGearAward(amount);

@@ -49,6 +49,31 @@ describe("FactoryWindow", () => {
       html.indexOf("Прогресс до следующего сока"),
     );
     expect(html).toContain("16 / 100");
+    expect(html).not.toContain('data-production-progress-gain="true"');
+    const withGain = renderToStaticMarkup(
+      createElement(FactoryWindow, {
+        title: "Завод II",
+        investedLabel: "100 029 ₽",
+        onClose: () => {},
+        reserveSeconds: 5,
+        juiceProgress: 16,
+        progressGain: 1.5,
+        warehouseApples: 3,
+        loadedApples: 2.4,
+        maxLoad: 6,
+        cellCapacity: 2,
+        cells: [2, 0.4, 0],
+        onFill: () => {},
+        onActivate: () => {},
+      }),
+    );
+    expect(withGain).toContain("16 / 100");
+    expect(withGain).toContain('data-production-progress-gain="true"');
+    expect(withGain).toContain("+150%");
+    expect(withGain.indexOf("16 / 100")).toBeLessThan(
+      withGain.indexOf("+150%"),
+    );
+    expect(withGain.split('data-production-progress-gain="true"').length).toBe(2);
     expect(html).toContain("factory-juice-icon.webp");
     expect(html).toContain("+1");
     expect(html).toContain("reward-credit-plain--juice");

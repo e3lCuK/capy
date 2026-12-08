@@ -48,6 +48,7 @@ import {
   type EconomyV3RootsRow,
   type RootKind,
 } from "./economy-v3-roots";
+import { attachV3StateRevision } from "./economy-v3-state-revision";
 import {
   settleEconomyV3RootsInTransaction,
   type EconomyV3DbClient,
@@ -447,6 +448,7 @@ export async function startEconomyV3CareActivity(
       }
     }
 
+    await attachV3StateRevision(client, userId, locked);
     await client.query("COMMIT");
 
     return {

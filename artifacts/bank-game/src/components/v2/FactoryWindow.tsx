@@ -5,6 +5,7 @@
  */
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import ProductionProgressGain from "@/components/v2/ProductionProgressGain";
 import { formatFactoryCharge } from "@/lib/juiceProduction";
 import { planFactoryChargePaint } from "@/lib/factoryChargeReveal";
 import {
@@ -37,10 +38,13 @@ import { V3_CARE_PLAYABLE_MIN_SECONDS } from "@/lib/v3CareClient";
 import { WAREHOUSE_FULL_WARNING } from "@/lib/warehouseOverflow";
 import { formatPlainCredit, REWARD_CREDIT_FLOAT } from "@/lib/warehouse";
 import {
+  armWarehouseEnergyCollectGuard,
   emptyWarehouseEnergyCells,
+  idleWarehouseEnergyCollectGuard,
   packWarehouseEnergyCells,
   reconcileWarehouseEnergyCells,
   sumWarehouseEnergyCells,
+  type WarehouseEnergyCollectGuard,
 } from "@/lib/warehouseEnergyCells";
 import {
   freezeTutorialFactoryClock,
@@ -69,6 +73,8 @@ type Props = {
   reserveSeconds: number;
   /** Juice leftover, 0–100, from the live factory progress. */
   juiceProgress: number;
+  /** Last water action's awarded share of one juice. 0 hides the gain. */
+  progressGain?: number;
   /** True while the juice bar eases to the awarded fill. */
   juicePulse?: boolean;
   /** Whole juice just awarded; the existing +N popup. */
@@ -130,6 +136,7 @@ export default function FactoryWindow({
   rootSeconds,
   reserveSeconds,
   juiceProgress,
+  progressGain = 0,
   juicePulse = false,
   juiceGain = 0,
   juiceRewardLines,
@@ -174,6 +181,9 @@ export default function FactoryWindow({
   const slotsRef = useRef<number[] | null>(null);
   const holesRef = useRef<boolean[] | null>(null);
   const serverSeenRef = useRef<number | null>(null);
+  const collectGuardRef = useRef<WarehouseEnergyCollectGuard>(
+    idleWarehouseEnergyCollectGuard(),
+  );
   if (slotsRef.current == null || holesRef.current == null) {
     const seeded = Math.max(0, Math.floor(cellSeconds));
     slotsRef.current = packWarehouseEnergyCells(seeded);
@@ -252,11 +262,19 @@ export default function FactoryWindow({
     if (server === 0 && (serverSeenRef.current ?? 0) === 0) return;
     const current = slotsRef.current ?? emptyWarehouseEnergyCells();
     const holes = holesRef.current ?? current.map(() => false);
-    const next = reconcileWarehouseEnergyCells(current, server, holes);
-    slotsRef.current = next;
+    const previousGuard = collectGuardRef.current;
+    const reconciled = reconcileWarehouseEnergyCells(
+      current,
+      server,
+      holes,
+      serverSeenRef.current,
+      previousGuard,
+    );
+    slotsRef.current = reconciled.slots;
     holesRef.current = holes;
-    serverSeenRef.current = server;
-    setEnergySlots(next);
+    serverSeenRef.current = reconciled.acknowledgedServer;
+    collectGuardRef.current = reconciled.guard;
+    setEnergySlots(reconciled.slots);
   }, [cellSeconds]);
   const accumulated = Math.min(
     V3_VISUAL_SCALE_SECONDS,
@@ -405,6 +423,7 @@ export default function FactoryWindow({
                         const prevSlots = slotsRef.current;
                         const prevHoles = holesRef.current;
                         const prevSeen = serverSeenRef.current;
+                        const prevGuard = collectGuardRef.current;
                         boostPlayingRef.current = true;
                         setBoostPlaying(true);
                         setBoostPending(true);
@@ -449,11 +468,14 @@ export default function FactoryWindow({
                               slotsRef.current ?? emptyWarehouseEnergyCells(),
                               serverNow,
                               holes,
+                              serverSeenRef.current,
+                              collectGuardRef.current,
                             );
-                            slotsRef.current = synced;
+                            slotsRef.current = synced.slots;
                             holesRef.current = holes;
-                            serverSeenRef.current = serverNow;
-                            setEnergySlots(synced);
+                            serverSeenRef.current = synced.acknowledgedServer;
+                            collectGuardRef.current = synced.guard;
+                            setEnergySlots(synced.slots);
                           }
                         };
                         boostFrameRef.current = requestAnimationFrame(paint);
@@ -473,6 +495,7 @@ export default function FactoryWindow({
                             slotsRef.current = prevSlots;
                             holesRef.current = prevHoles;
                             serverSeenRef.current = prevSeen;
+                            collectGuardRef.current = prevGuard;
                             setEnergySlots(prevSlots ?? emptyWarehouseEnergyCells());
                             arrivedFullRef.current = false;
                             if (tutorialCycle) {
@@ -579,11 +602,17 @@ export default function FactoryWindow({
                           const collected = Math.floor(previous[i] ?? 0);
                           if (collected < 1) return;
                           collectLockRef.current = true;
+                          const prevSeen = serverSeenRef.current;
+                          const prevGuard = collectGuardRef.current;
                           const next = previous.slice();
                           next[i] = 0;
                           if (holesRef.current) holesRef.current[i] = true;
                           slotsRef.current = next;
-                          serverSeenRef.current = sumWarehouseEnergyCells(next);
+                          collectGuardRef.current = armWarehouseEnergyCollectGuard(
+                            prevGuard,
+                            prevSeen,
+                            collected,
+                          );
                           setEnergySlots(next);
                           setCollectingIndex(i);
                           credit.push(collected);
@@ -595,7 +624,8 @@ export default function FactoryWindow({
                               credit.settle(false, collected);
                               if (holesRef.current) holesRef.current[i] = false;
                               slotsRef.current = previous;
-                              serverSeenRef.current = sumWarehouseEnergyCells(previous);
+                              serverSeenRef.current = prevSeen;
+                              collectGuardRef.current = prevGuard;
                               setEnergySlots(previous);
                             })
                             .finally(() => {
@@ -708,17 +738,17 @@ export default function FactoryWindow({
                             style={{ height: `${pct}%` }}
                           />
                         </span>
+                        {shownPct > 0 ? (
+                          <span className="factory-charge-cell-pct" aria-hidden="true">
+                            {shownPct}%
+                          </span>
+                        ) : null}
                         <img
                           className="factory-charge-cell-icon"
                           src={appleArtUrl}
                           alt=""
                           draggable={false}
                         />
-                        {state === "partial" && shownPct > 0 ? (
-                          <span className="factory-charge-cell-pct" aria-hidden="true">
-                            {shownPct}%
-                          </span>
-                        ) : null}
                       </span>
                     );
                   })}
@@ -784,10 +814,11 @@ export default function FactoryWindow({
                   />
                 </div>
                 <p
-                  className="warehouse-window-bar-label"
+                  className="warehouse-window-bar-label production-progress-readout"
                   data-factory-juice-progress-label="true"
                 >
-                  {juiceShown} / 100
+                  <span>{juiceShown} / 100</span>
+                  <ProductionProgressGain fraction={progressGain} />
                 </p>
                 {juiceRewardLines && juiceRewardLines.length > 0 ? (
                   <motion.span

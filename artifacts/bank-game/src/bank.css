@@ -1515,7 +1515,7 @@ img.reward-credit-juice-icon,
   --guide-cream: #faedda;
   --guide-ink: #543c20;
   --guide-muted: #8a6840;
-  background: #c4843a;
+  background-color: transparent;
   color: var(--guide-ink);
   border-radius: 22px;
   width: var(--game-card-w);
@@ -1530,6 +1530,20 @@ img.reward-credit-juice-icon,
   padding: 0;
   font-family: var(--v3-flask-font, "Segoe UI", system-ui, sans-serif);
   box-shadow: 0 10px 22px rgba(62, 40, 22, 0.22);
+}
+/* One brown glass plate for every information window.
+   Not .game-info-card: other cards keep their own fill. */
+.field-guide-modal,
+.lvl-modal,
+.lb-modal,
+.streak-widget-modal,
+.inc-modal,
+.ach-map-modal {
+  position: relative;
+  isolation: isolate;
+  --frame-art: url("./assets/window-frame-brown-info.webp");
+  background-color: transparent;
+  background-image: none;
 }
 
 .field-guide-hero {
@@ -1875,23 +1889,64 @@ img.reward-credit-juice-icon,
   animation: tut-warehouse-line-pulse var(--tutorial-line-duration) ease-in-out infinite;
   transform: none;
 }
-/* Stored energy. Same stone edge and the same opacity breath as the
-   rocket pad. Color is the only change. Tutorial white wins on the pad. */
-.iso-tile-outline--energy svg {
-  animation: tut-warehouse-line-pulse var(--tutorial-line-duration) ease-in-out infinite;
-  transform: none;
+/* Stored energy sits above the object, not on the stone pad.
+   The pin is one size. The field camera scales it with the world. */
+.field-object-energy-cloud-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 190;
+  pointer-events: none;
+  overflow: visible;
 }
-.iso-tile-outline--energy[data-energy-tone="gold"] polygon {
-  stroke: #f8c018;
+.field-object-energy-cloud-seat {
+  position: absolute;
+  width: 36px;
+  transform: translateX(-50%);
+  pointer-events: none;
 }
-.iso-tile-outline--energy[data-energy-tone="red"] polygon {
-  stroke: #ef4444;
+.field-object-energy-cloud {
+  position: relative;
+  display: block;
+  width: 100%;
+  aspect-ratio: 788 / 926;
+  pointer-events: none;
+  line-height: 0;
 }
-.iso-tile-outline--energy[data-energy-tone="gray"] polygon {
-  stroke: #8e929a;
+.field-object-energy-cloud-art,
+.field-object-energy-cloud-ring,
+.field-object-energy-cloud-bolt {
+  position: absolute;
+  pointer-events: none;
 }
-.game-page-tutorial .iso-tile-outline--energy {
+.field-object-energy-cloud-art {
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: fill;
+}
+.field-object-energy-cloud-ring {
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.field-object-energy-cloud-ring circle {
+  transition: stroke-dashoffset 0.4s ease-out;
+}
+.field-object-energy-cloud-bolt {
+  left: calc(394 / 788 * 100%);
+  top: calc(384 / 926 * 100%);
+  width: 38%;
+  height: auto;
+  transform: translate(-50%, -50%);
+}
+.game-page-tutorial .field-object-energy-cloud-layer {
   display: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .field-object-energy-cloud-ring circle {
+    transition: none;
+  }
 }
 
 /* Same contrast pass on every farm raster — do not tune one object alone. */
@@ -1959,7 +2014,10 @@ img.reward-credit-juice-icon,
   height: auto;
   border-radius: 22px;
   overflow: hidden;
-  background: var(--farm-capital-gold);
+  --frame-art: url("./assets/window-frame-gold-exact.webp");
+  background-color: transparent;
+  background-image: none;
+  isolation: isolate;
   color: var(--farm-capital-ink);
   font-family: var(--v3-flask-font, "Segoe UI", system-ui, sans-serif);
   overflow: visible;
@@ -1973,8 +2031,7 @@ img.reward-credit-juice-icon,
   padding: 8px 40px 8px 10px;
   border-radius: 22px 22px 0 0;
   overflow: visible;
-  background: var(--farm-capital-gold);
-  box-shadow: inset 0 -3px 0 rgba(214, 146, 0, 0.28);
+  background: transparent;
 }
 .farm-capital-head-mark {
   position: absolute;
@@ -2397,57 +2454,6 @@ img.reward-credit-juice-icon,
   max-width: none;
 }
 
-.vault-capital-help-tabs {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 6px;
-  margin: 0 0 14px;
-}
-
-.vault-capital-help-tab {
-  margin: 0;
-  padding: 8px 10px;
-  border: 1.5px solid #d9f99d;
-  border-radius: 14px;
-  background: var(--bg);
-  color: #4d7c0f;
-  font-size: 0.85rem;
-  font-weight: 700;
-  cursor: pointer;
-  -webkit-tap-highlight-color: transparent;
-}
-
-.vault-capital-help-tab--active {
-  background: #d9f99d;
-  color: #365314;
-  border-color: #a3e635;
-}
-
-.vault-capital-help-tab:focus-visible {
-  outline: 2px solid #65a30d;
-  outline-offset: 2px;
-}
-
-/* Both tab panels share one grid cell → modal height = max(time, elements).
- * Do not use the HTML `hidden` attribute: UA `display:none !important`
- * removes the inactive panel from layout and the modal jumps again. */
-.vault-capital-help-panels {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  align-items: start;
-}
-
-.vault-capital-help-panel {
-  grid-area: 1 / 1;
-  width: 100%;
-  min-height: 0;
-}
-
-.vault-capital-help-panel--inactive {
-  visibility: hidden;
-  pointer-events: none;
-}
-
 .farm-stages-help-tabs {
   display: grid;
   grid-template-columns: 1fr 1fr 1fr;
@@ -2496,21 +2502,6 @@ img.reward-credit-juice-icon,
   pointer-events: none;
 }
 
-.vault-capital-help-art {
-  flex-shrink: 0;
-  width: 48px;
-  height: 52px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.vault-capital-help-art--soon {
-  font-size: 1.15rem;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  color: #65a30d;
-}
 /*
  * Dragging: lift the vault host so the wallet can fly over the hint card.
  * Idle vault stays under the overlay; the card is padded below the safe.
@@ -4107,6 +4098,7 @@ img.tree-reward-token--apple {
 
 .warehouse-window {
   --warehouse-frame: #4f84b3;
+  --frame-art: url("./assets/window-frame-blue-exact.webp");
   --warehouse-frame-ink: #2c5278;
   --warehouse-tab: #d7e3ef;
   --warehouse-ring: #c5d4e4;
@@ -4128,11 +4120,105 @@ img.tree-reward-token--apple {
   overflow: visible;
   box-sizing: border-box;
   border-radius: 22px;
-  background: var(--warehouse-frame);
+  background-color: transparent;
+  background-image: none;
+  isolation: isolate;
   color: var(--warehouse-ink);
   font-family: var(--v3-flask-font, "Segoe UI", system-ui, sans-serif);
   pointer-events: auto;
   box-shadow: 0 10px 22px rgba(40, 80, 20, 0.18);
+}
+/* One picture for the whole plate. It is not cut into a middle and two
+   sides, so the glass lines stay continuous and every part is equally sharp. */
+.warehouse-window::before,
+.farm-capital-board::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: var(--frame-plate, 104px);
+  pointer-events: none;
+  background-image: var(--frame-art);
+  background-repeat: no-repeat;
+  background-position: center top;
+  background-size: 100% 100%;
+}
+/* Activity plates are their own 1080×360 files, not the object windows.
+   Height stays 120 so the 52px landscape banner does not shrink the plate. */
+.sun-activity-banner::before,
+.gear-activity-banner::before,
+.juice-activity-banner::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  left: 0;
+  right: 0;
+  top: 0;
+  box-sizing: border-box;
+  height: 120px;
+  pointer-events: none;
+  background-image: none;
+  border-style: solid;
+  border-color: transparent;
+  border-width: 22px 22px 0 22px;
+  border-image-source: var(--frame-art);
+  border-image-slice: 66 66 0 66 fill;
+  border-image-width: 22px 22px 0 22px;
+  border-image-repeat: stretch;
+}
+/* Vault plate matches the approved apple, warehouse, factory, and yard fit. */
+.farm-capital-board::before {
+  box-sizing: border-box;
+  height: 120px;
+  background-image: none;
+  border-style: solid;
+  border-color: transparent;
+  border-width: 22px 22px 0 22px;
+  border-image-source: var(--frame-art);
+  border-image-slice: 66 66 0 66 fill;
+  border-image-width: 22px 22px 0 22px;
+  border-image-repeat: stretch;
+}
+/* Warehouse only. Apple, factory, and yard keep their own plates.
+   Same 1260×360 fit as the apple: 66px corners become 22px, height 120. */
+.warehouse-window:not(.apple-tree-window):not(.factory-window):not(.dvorishche-window)::before {
+  box-sizing: border-box;
+  height: 120px;
+  background-image: none;
+  border-style: solid;
+  border-color: transparent;
+  border-width: 22px 22px 0 22px;
+  border-image-source: var(--frame-art);
+  border-image-slice: 66 66 0 66 fill;
+  border-image-width: 22px 22px 0 22px;
+  border-image-repeat: stretch;
+}
+/* Information plates match the object windows: 66px corners become 22px, height 120. */
+.field-guide-modal::before,
+.lvl-modal::before,
+.lb-modal::before,
+.streak-widget-modal::before,
+.inc-modal::before,
+.ach-map-modal::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  left: 0;
+  right: 0;
+  top: 0;
+  box-sizing: border-box;
+  height: 120px;
+  pointer-events: none;
+  background-image: none;
+  border-style: solid;
+  border-color: transparent;
+  border-width: 22px 22px 0 22px;
+  border-image-source: var(--frame-art);
+  border-image-slice: 66 66 0 66 fill;
+  border-image-width: 22px 22px 0 22px;
+  border-image-repeat: stretch;
 }
 .warehouse-window-head {
   position: relative;
@@ -4750,6 +4836,21 @@ button.warehouse-energy-cell:disabled {
   text-align: center;
   font-variant-numeric: tabular-nums;
 }
+.production-progress-readout {
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: 6px;
+}
+.production-progress-gain {
+  flex: 0 0 auto;
+  color: #6d8f64;
+  font-size: 0.72em;
+  font-weight: 700;
+  line-height: 1;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
 .warehouse-window-gear-row {
   display: flex;
   align-items: center;
@@ -4793,6 +4894,7 @@ button.warehouse-energy-cell:disabled {
   display: flex;
   align-items: center;
   justify-content: center;
+  gap: 4px;
   width: 100%;
   min-width: 0;
   height: 58px;
@@ -4838,6 +4940,7 @@ button.warehouse-energy-cell:disabled {
 .factory-charge-cell-icon {
   position: relative;
   z-index: 1;
+  flex: 0 0 auto;
   width: 28px;
   height: 28px;
   max-width: 46%;
@@ -4849,16 +4952,18 @@ button.warehouse-energy-cell:disabled {
   opacity: 0.2;
 }
 .factory-charge-cell-pct {
-  position: absolute;
+  position: relative;
   z-index: 2;
-  top: 14%;
-  left: 0;
-  right: 0;
+  flex: 0 0 34px;
+  width: 34px;
+  margin: 0;
+  padding: 0;
   color: #fff;
   font-size: 10px;
   font-weight: 800;
   line-height: 1;
-  text-align: center;
+  text-align: right;
+  white-space: nowrap;
   font-variant-numeric: tabular-nums;
   -webkit-text-stroke: 2px var(--warehouse-frame-ink);
   paint-order: stroke fill;
@@ -5183,6 +5288,7 @@ button.warehouse-energy-cell:disabled {
 }
 .apple-tree-window {
   --warehouse-frame: #3cbf4a;
+  --frame-art: url("./assets/window-frame-green-exact.webp");
   --warehouse-frame-ink: #1f7a38;
   --warehouse-tab: #d7efc2;
   --warehouse-ring: #c6e7b4;
@@ -5201,6 +5307,22 @@ button.warehouse-energy-cell:disabled {
 }
 .apple-tree-window .warehouse-window-body {
   margin-top: -12px;
+}
+/* Apple plate is one 1260×360 picture. At 420×120 every part is scaled by
+   the same 1/3, so the 66px corner lands on the beige sheet's 22px radius.
+   On a narrower or wider window the corners stay 22px and only the middle
+   stretches. The cut sits on a straight side, so the glass does not split. */
+.apple-tree-window::before {
+  box-sizing: border-box;
+  height: 120px;
+  background-image: none;
+  border-style: solid;
+  border-color: transparent;
+  border-width: 22px 22px 0 22px;
+  border-image-source: var(--frame-art);
+  border-image-slice: 66 66 0 66 fill;
+  border-image-width: 22px 22px 0 22px;
+  border-image-repeat: stretch;
 }
 /* Factory window uses the same centered frame as the apple and warehouse. */
 .game-area--v3-roots[data-factory-window="true"] .v3-sky-row {
@@ -5233,6 +5355,7 @@ button.warehouse-energy-cell:disabled {
 }
 .factory-window {
   --warehouse-frame: #e04a3c;
+  --frame-art: url("./assets/window-frame-red-reference.webp");
   --warehouse-frame-ink: #8c241c;
   --warehouse-tab: #f8d4d0;
   --warehouse-ring: #f0c4be;
@@ -5251,6 +5374,19 @@ button.warehouse-energy-cell:disabled {
 }
 .factory-window .warehouse-window-body {
   margin-top: -12px;
+}
+/* Factory plate matches the approved apple and warehouse fit. */
+.factory-window::before {
+  box-sizing: border-box;
+  height: 120px;
+  background-image: none;
+  border-style: solid;
+  border-color: transparent;
+  border-width: 22px 22px 0 22px;
+  border-image-source: var(--frame-art);
+  border-image-slice: 66 66 0 66 fill;
+  border-image-width: 22px 22px 0 22px;
+  border-image-repeat: stretch;
 }
 .factory-window .warehouse-window-activate-gear {
   width: 18px;
@@ -5286,6 +5422,7 @@ button.warehouse-energy-cell:disabled {
 .dvorishche-window {
   min-height: 0;
   --warehouse-frame: #8d7968;
+  --frame-art: url("./assets/window-frame-stone-exact.webp");
   --warehouse-frame-ink: #4e4034;
   --warehouse-tab: #e4d8cc;
   --warehouse-ring: #d9cbbd;
@@ -5314,6 +5451,19 @@ button.warehouse-energy-cell:disabled {
 }
 .dvorishche-window .warehouse-window-body {
   margin-top: -12px;
+}
+/* Yard plate matches the approved apple, warehouse, and factory fit. */
+.dvorishche-window::before {
+  box-sizing: border-box;
+  height: 120px;
+  background-image: none;
+  border-style: solid;
+  border-color: transparent;
+  border-width: 22px 22px 0 22px;
+  border-image-source: var(--frame-art);
+  border-image-slice: 66 66 0 66 fill;
+  border-image-width: 22px 22px 0 22px;
+  border-image-repeat: stretch;
 }
 .dvorishche-window .dvorishche-window-broom {
   width: 34px;
@@ -5925,32 +6075,6 @@ button.warehouse-energy-cell:disabled {
   color: #57534e;
 }
 
-.flask-help-mini {
-  position: relative;
-  flex-shrink: 0;
-  width: 52px;
-  height: 58px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.flask-help-mini__svg {
-  display: block;
-}
-
-.flask-help-mini__time {
-  position: absolute;
-  left: 50%;
-  top: 36%;
-  transform: translate(-50%, -50%);
-  font-family: var(--v3-flask-font, "Segoe UI", system-ui, sans-serif);
-  font-size: 9px;
-  font-weight: 700;
-  letter-spacing: -0.02em;
-  pointer-events: none;
-}
-
 .flask-help-cell {
   position: relative;
   flex-shrink: 0;
@@ -6004,7 +6128,6 @@ button.warehouse-energy-cell:disabled {
 
 @media (max-width: 480px) {
   .flask-help-modal,
-  .vault-capital-help-modal,
   .farm-stages-help-modal {
     width: calc(100% - 20px);
     max-width: none;
@@ -6031,21 +6154,6 @@ button.warehouse-energy-cell:disabled {
     font-size: 0.72rem;
   }
 
-  .flask-help-mini {
-    width: 44px;
-    height: 50px;
-  }
-
-  .flask-help-mini__svg {
-    width: 44px;
-    height: 50px;
-  }
-
-  .vault-capital-help-art {
-    width: 40px;
-    height: 44px;
-  }
-
   .flask-help-head .tree-stage-name {
     flex: 1 1 100%;
   }
@@ -6056,13 +6164,7 @@ button.warehouse-energy-cell:disabled {
   }
 }
 
-.field-guide-modal .vault-capital-help-speed {
-  flex-shrink: 0;
-  margin: 8px 0 0;
-}
-
 .field-guide-modal .flask-help-tabs,
-.field-guide-modal .vault-capital-help-tabs,
 .field-guide-modal .farm-stages-help-tabs {
   flex-shrink: 0;
   margin: 8px 0 0;
@@ -6077,7 +6179,6 @@ button.warehouse-energy-cell:disabled {
 }
 
 .field-guide-modal .flask-help-tab,
-.field-guide-modal .vault-capital-help-tab,
 .field-guide-modal .farm-stages-help-tab,
 .field-guide-modal .flask-help-tab--red,
 .field-guide-modal .flask-help-tab--gold,
@@ -6101,7 +6202,6 @@ button.warehouse-energy-cell:disabled {
 .field-guide-modal .flask-help-tab--active.flask-help-tab--red,
 .field-guide-modal .flask-help-tab--active.flask-help-tab--gold,
 .field-guide-modal .flask-help-tab--active.flask-help-tab--grey,
-.field-guide-modal .vault-capital-help-tab--active,
 .field-guide-modal .farm-stages-help-tab--active {
   background: #fff1c9;
   color: #6a3d16;
@@ -6109,7 +6209,6 @@ button.warehouse-energy-cell:disabled {
 }
 
 .field-guide-modal .flask-help-panels,
-.field-guide-modal .vault-capital-help-panels,
 .field-guide-modal .farm-stages-help-panels {
   flex: 1 1 auto;
   min-height: 0;
@@ -6121,13 +6220,11 @@ button.warehouse-energy-cell:disabled {
 }
 
 .field-guide-modal .flask-help-panels::-webkit-scrollbar,
-.field-guide-modal .vault-capital-help-panels::-webkit-scrollbar,
 .field-guide-modal .farm-stages-help-panels::-webkit-scrollbar {
   width: 8px;
 }
 
 .field-guide-modal .flask-help-panels::-webkit-scrollbar-thumb,
-.field-guide-modal .vault-capital-help-panels::-webkit-scrollbar-thumb,
 .field-guide-modal .farm-stages-help-panels::-webkit-scrollbar-thumb {
   background: #e4c98a;
   border-radius: 8px;
@@ -6168,16 +6265,7 @@ button.warehouse-energy-cell:disabled {
   margin-top: 8px;
 }
 
-.field-guide-modal .vault-capital-help-panels .tree-stages-list:not(.flask-help-list) .tree-stage-row {
-  background: #e7f6d8;
-  border: 1px solid #c6e7b4;
-  border-radius: 12px;
-  min-height: 40px;
-  box-shadow: none;
-}
-
 .field-guide-modal .flask-help-intervals .tree-stage-row-current,
-.field-guide-modal .vault-capital-help-panels .tree-stage-row-current,
 .field-guide-modal .farm-stages-help-panel .tree-stage-row-current {
   background: #fff1c9;
   border: 2px solid #e0b15a;
@@ -6221,7 +6309,6 @@ button.warehouse-energy-cell:disabled {
 }
 
 .field-guide-modal .flask-help-intervals .tree-stage-badge,
-.field-guide-modal .vault-capital-help-panels .tree-stages-list:not(.flask-help-list) .tree-stage-badge,
 .field-guide-modal .farm-stages-help-panel .tree-stage-badge {
   margin-left: auto;
   background: transparent;
@@ -6270,12 +6357,6 @@ button.warehouse-energy-cell:disabled {
 
 .field-guide-modal .tree-stage-progress-bar {
   background: #7dae45;
-}
-
-.field-guide-modal .flask-help-mini,
-.field-guide-modal .flask-help-mini__svg {
-  width: 44px;
-  height: 50px;
 }
 
 .game-floater {
@@ -6364,7 +6445,7 @@ button.warehouse-energy-cell:disabled {
 .game-area--metelka-cleaning .session-actions-wrap,
 .game-area--metelka-cleaning .v3-capital-badge,
 .game-area--metelka-cleaning .field-object-capital,
-.game-area--metelka-cleaning .iso-tile-outline--energy,
+.game-area--metelka-cleaning .field-object-energy-cloud-layer,
 .game-area--metelka-cleaning .field-debug-host {
   visibility: hidden;
   pointer-events: none;
@@ -6386,11 +6467,19 @@ button.warehouse-energy-cell:disabled {
 .game-area.game-area--metelka-play::after {
   content: "";
   position: absolute;
-  inset: var(--metelka-frame);
+  inset: 0;
   z-index: 260;
+  box-sizing: border-box;
   pointer-events: none;
-  border-radius: var(--metelka-hole-radius);
-  box-shadow: 0 0 0 100vmax #735f52;
+  border-style: solid;
+  border-color: transparent;
+  border-width: 34px;
+  border-radius: 0;
+  border-image-source: url("./assets/window-frame-stone-activity.webp");
+  border-image-slice: 102 102 102 102;
+  border-image-width: 34px 34px 34px 34px;
+  border-image-repeat: stretch;
+  background: transparent;
 }
 /* Glyph center sits on the brown corner, not the outer pixel and not the
    camera. The 44px hit extends inward so overflow does not clip it. */
@@ -7354,7 +7443,7 @@ body.modal-open {
   --lvl-ink: #543c20;
   --lvl-muted: #8a6840;
   --lvl-green: #2f8f3a;
-  background: #c4843a;
+  background-color: transparent;
   color: var(--lvl-ink);
   border-radius: 22px;
   width: var(--game-card-w);
@@ -7744,7 +7833,7 @@ body.modal-open {
 }
 
 .lb-modal {
-  background: #c4843a;
+  background-color: transparent;
   color: #543c20;
   border-radius: 22px;
   width: var(--game-card-w);
@@ -8401,7 +8490,7 @@ body.modal-open {
    ============================ */
 
 .streak-widget-modal {
-  background: #c4843a;
+  background-color: transparent;
   color: #543c20;
   border-radius: 22px;
   width: var(--game-card-w);
@@ -9747,7 +9836,7 @@ body.modal-open {
   --inc-ink: #543c20;
   --inc-muted: #8a6840;
   --inc-green: #2f8f3a;
-  background: #c4843a;
+  background-color: transparent;
   color: var(--inc-ink);
   border-radius: 22px;
   width: var(--game-card-w);
@@ -11685,6 +11774,7 @@ canvas {
 
 /* Warehouse gear match — blue banner, cream sheet, painted cogs. */
 .mini-game-card.mini-game-card--gears {
+  --frame-art: url("./assets/window-frame-blue-activity.webp");
   width: min(360px, 100%);
   max-width: 360px;
   height: auto;
@@ -11699,13 +11789,14 @@ canvas {
 
 .gear-activity-banner {
   position: relative;
+  isolation: isolate;
   z-index: 1;
   align-self: stretch;
   width: 100%;
   height: 104px;
   flex-shrink: 0;
   border-radius: 22px 22px 0 0;
-  background: #3f73ad;
+  background: transparent;
 }
 
 .gear-activity-banner-art {
@@ -11962,20 +12053,22 @@ canvas {
 }
 
 .mini-game-card.mini-game-card--sun {
+  --frame-art: url("./assets/window-frame-green-activity.webp");
   width: min(360px, 100%);
   max-width: 360px;
   height: auto;
   padding: 0;
-  background: #3cbf4a;
+  background: transparent;
   border: none;
   border-radius: 22px;
-  overflow: hidden;
+  overflow: visible;
   align-items: stretch;
   box-shadow: 0 14px 36px rgba(31, 122, 56, 0.28);
 }
 
 .sun-activity-banner {
   position: relative;
+  isolation: isolate;
   z-index: 1;
   align-self: stretch;
   width: 100%;
@@ -12116,20 +12209,22 @@ canvas {
 }
 
 .mini-game-card.mini-game-card--juice {
+  --frame-art: url("./assets/window-frame-red-activity.webp");
   width: min(360px, 100%);
   max-width: 360px;
   height: auto;
   padding: 0;
-  background: #e4232b;
+  background: transparent;
   border: none;
   border-radius: 22px;
-  overflow: hidden;
+  overflow: visible;
   align-items: stretch;
   box-shadow: 0 14px 36px rgba(120, 16, 16, 0.28);
 }
 
 .juice-activity-banner {
   position: relative;
+  isolation: isolate;
   z-index: 1;
   align-self: stretch;
   width: 100%;
@@ -12483,7 +12578,7 @@ canvas {
   --ach-ink: #543c20;
   --ach-muted: #8a6840;
   --ach-green: #2f8f3a;
-  background: #c4843a;
+  background-color: transparent;
   color: var(--ach-ink);
   border-radius: 22px;
   width: var(--game-card-w);
@@ -12498,6 +12593,15 @@ canvas {
   padding: 0;
   font-family: var(--v3-flask-font, "Segoe UI", system-ui, sans-serif);
   box-shadow: 0 10px 22px rgba(62, 40, 22, 0.22);
+}
+/* The glass plate draws its own corners. The card must not clip them. */
+.field-guide-modal,
+.lvl-modal,
+.lb-modal,
+.streak-widget-modal,
+.inc-modal,
+.ach-map-modal {
+  overflow: visible;
 }
 .ach-map-modal .inc-modal-art {
   top: 2px;
@@ -17071,46 +17175,6 @@ button.v3-capital-badge:focus-visible {
   }
 }
 
-/* Legacy five-segment meter kept for tests / rollback previews — not mounted in production UI. */
-.v3-activity-reserve {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 2px;
-  width: 100%;
-  pointer-events: none;
-}
-
-.v3-activity-reserve-segments {
-  display: flex;
-  flex-direction: row;
-  gap: 2px;
-  width: 100%;
-  justify-content: center;
-}
-
-.v3-activity-reserve-segment {
-  position: relative;
-  flex: 1 1 0;
-  max-width: 8px;
-  height: 10px;
-  border-radius: 2px;
-  background: #c9b8a0;
-  overflow: hidden;
-  box-shadow: inset 0 0 0 1px rgba(70, 55, 40, 0.18);
-}
-
-.v3-activity-reserve-segment--partial::after,
-.v3-activity-reserve-segment--full::after {
-  content: "";
-  position: absolute;
-  left: 0;
-  bottom: 0;
-  width: 100%;
-  height: var(--v3-act-seg-fill, 100%);
-  background: var(--v3-act-seg-color, #7a5a3a);
-}
-
 .v3-activity-reserve-seconds {
   font-family: var(--v3-flask-font, "Segoe UI", system-ui, sans-serif);
   font-size: var(--v3-flask-font-size, 11px);
@@ -17131,10 +17195,6 @@ button.v3-capital-badge:focus-visible {
   color: currentColor;
   opacity: 1;
   text-shadow: 0 1px 0 rgba(255, 255, 255, 0.55);
-}
-
-.action-btn-bank[data-v3-activity-state="completed"] .v3-activity-reserve-segment {
-  opacity: 0.55;
 }
 
 /* Fixed shovel slot — status/error must not shift the «Уход» button on X/Y. */
@@ -17424,7 +17484,6 @@ button.v3-capital-badge:focus-visible {
   }
   .field-guide-tab,
   .field-guide-modal .flask-help-tab,
-  .field-guide-modal .vault-capital-help-tab,
   .field-guide-modal .farm-stages-help-tab {
     min-height: 44px;
   }
