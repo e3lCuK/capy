@@ -22,10 +22,10 @@ export type AppleTreeStage1AssetLayout = {
 };
 
 export const APPLE_TREE_STAGE1_ASSET: AppleTreeStage1AssetLayout = {
-  nativeWidth: 1024,
-  nativeHeight: 1024,
-  contentHeight: 984,
-  canopyWidth: 860,
+  nativeWidth: 512,
+  nativeHeight: 512,
+  contentHeight: 486,
+  canopyWidth: 430,
   trunkX: OBJECT_GROUND_ANCHORS.appleTree.x,
   trunkY: OBJECT_GROUND_ANCHORS.appleTree.y,
 };

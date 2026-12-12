@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { readSource } from "@/test/readSource";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
-import AppleBasket, { WarehouseStageArt } from "@/components/AppleBasket";
+import AppleBasket from "@/components/AppleBasket";
 
 const root = resolve(__dirname, "..");
 const pageSrc = readSource(resolve(root, "pages/GamePage.tsx"));
@@ -115,23 +115,14 @@ describe("AppleBasket on play field", () => {
     expect(basketSrc).toContain("data-apple-basket");
     expect(basketSrc).toContain('aria-label="Склад"');
     expect(basketSrc).toContain("WarehouseFieldArt");
-    expect(basketSrc).toContain('viewBox="0 0 40 52"');
-    expect(basketSrc).toContain('width="40"');
-    expect(basketSrc).toContain('height="52"');
-    expect(basketSrc).toContain("Garage");
-    expect(basketSrc).not.toContain("Windows");
-    expect(basketSrc).not.toContain("trolley");
-    expect(basketSrc).not.toContain("crate");
-    expect(basketSrc).not.toContain("e74c3c");
-    expect(basketSrc).not.toContain("f0d56a");
-    expect(basketSrc).not.toContain("3ec6d8");
-    expect(basketSrc).toContain("d7c9a8");
-    expect(basketSrc).toContain("4d6380");
-    expect(basketSrc).toContain("7a5130");
-    expect(factorySrc).toContain('viewBox="0 0 56 48"');
-    expect(cssSrc).toMatch(/\.factory-art\s*\{[\s\S]*?width:\s*52px/);
-    expect(cssSrc).toMatch(/\.apple-basket-art\s*\{[\s\S]*?width:\s*36px/);
-    expect(cssSrc).toMatch(/\.apple-basket-art\s*\{[\s\S]*?height:\s*46px/);
+    expect(basketSrc).toContain("warehouse-field.webp");
+    expect(basketSrc).not.toContain('viewBox="0 0 40 52"');
+    expect(basketSrc).not.toContain("Открыть магазин");
+    expect(factorySrc).toContain("factory-field.webp");
+    expect(factorySrc).not.toContain('viewBox="0 0 56 48"');
+    expect(cssSrc).toMatch(/\.factory-art-wrap\s*\{[\s\S]*?width:\s*52px/);
+    expect(cssSrc).toMatch(/\.apple-basket-art-wrap\s*\{[\s\S]*?width:\s*36px/);
+    expect(cssSrc).toMatch(/\.apple-basket-art-wrap\s*\{[\s\S]*?height:\s*46px/);
     expect(cssSrc).toMatch(
       /\.apple-basket-art-wrap::after\s*\{[\s\S]*?content:\s*none/,
     );
@@ -245,9 +236,8 @@ describe("AppleBasket on play field", () => {
     expect(cssSrc).toContain("object-fit: contain");
   });
 
-  it("field raster stages share one slot; help modal keeps SVG viewBox", () => {
+  it("field raster stages share one slot", () => {
     expect(basketSrc).toContain("data-warehouse-stage");
-    expect(basketSrc).toContain("Stage extras stay inside this box");
     const stage1 = renderToStaticMarkup(
       createElement(AppleBasket, { onWarehouseClick: () => {}, stage: 1 }),
     );
@@ -259,10 +249,9 @@ describe("AppleBasket on play field", () => {
     expect(stage1).toContain("warehouse-field-art");
     expect(stage5).toContain("warehouse-field-art");
     expect(stage1).not.toContain('viewBox="0 0 40 52"');
-    const help = renderToStaticMarkup(createElement(WarehouseStageArt, { stage: 1 }));
-    expect(help).toContain('viewBox="0 0 40 52"');
-    expect(cssSrc).toMatch(/\.apple-basket-art\s*\{[\s\S]*?width:\s*36px/);
-    expect(cssSrc).toMatch(/\.apple-basket-art\s*\{[\s\S]*?height:\s*46px/);
+    expect(stage5).not.toContain('viewBox="0 0 40 52"');
+    expect(cssSrc).toMatch(/\.apple-basket-art-wrap\s*\{[\s\S]*?width:\s*36px/);
+    expect(cssSrc).toMatch(/\.apple-basket-art-wrap\s*\{[\s\S]*?height:\s*46px/);
   });
 
   it("a collected reward stays on the field and the object window stays shut", () => {

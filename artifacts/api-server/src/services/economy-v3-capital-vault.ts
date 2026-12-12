@@ -11,6 +11,7 @@ import {
   toFarmCapitalPublic,
   type FarmCapitalPublic,
 } from "./economy-v3-farm-capital";
+import { persistEnergyCycleDurationDeltas } from "./economy-v3-cycle-duration-delta";
 
 export class EconomyV3CapitalVaultError extends Error {
   readonly status: number;
@@ -184,6 +185,7 @@ export async function rewindAbandonedTutorial(
          WHERE user_id = $1`,
         [userId],
       );
+      await persistEnergyCycleDurationDeltas(client, userId, current, next);
     }
     await client.query("COMMIT");
     const farmCapital = toFarmCapitalPublic(alreadyReset ? current : next);

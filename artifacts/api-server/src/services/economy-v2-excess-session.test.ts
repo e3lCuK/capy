@@ -228,6 +228,8 @@ const { connectMock, releaseMock, state } = vi.hoisted(() => {
       return { rows: [] };
     }
 
+    if (text.includes("v3_cycle_delta_")) return { rows: [] };
+
     throw new Error(`Unexpected SQL in excess-session test mock: ${text}`);
   });
 

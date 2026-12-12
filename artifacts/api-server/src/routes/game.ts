@@ -15,7 +15,10 @@ import { attachV3StateRevision } from "../services/economy-v3-state-revision";
 import { settleAndPersistEconomyV3Roots } from "../services/economy-v3-roots-settle";
 import { formatIncomeHistoryDate } from "../services/income-history-date";
 import { readMetelkaPendingRewardFromRow } from "../services/economy-v2-excess-metelka-pending";
-import { computeVisitStreakOnLogin } from "../services/economy-v3-visit-streak";
+import {
+  computeVisitStreakOnLogin,
+  resolveRecordedVisitDay,
+} from "../services/economy-v3-visit-streak";
 import { nextVisitStreakDays } from "../services/economy-v3-effective-capacity";
 import {
   creditFarmIncome,
@@ -77,13 +80,19 @@ async function creditClaimedActivityIncome(
 ) {
   if (!(amount > 0)) return null;
   if (isEconomyV3RootsEnabled()) {
-    await creditFarmIncome(pool, userId, amount, object);
+    const cycleDurationDelta = await creditFarmIncome(
+      pool,
+      userId,
+      amount,
+      object,
+    );
     const farm = await loadFarmCapitalForUser(pool, userId);
     return {
       balance: farm.capital.tree,
       vaultBalance: farm.capital.safe,
       farmCapital: toFarmCapitalPublic(farm.capital),
       earned: farm.earned,
+      cycleDurationDelta,
     };
   }
   await pool.query(
@@ -113,13 +122,13 @@ router.get("/game/state", requireAuth, async (req: any, res) => {
     const acc = accRow.rows[0];
     const game = gameRow.rows[0] || {};
 
-    // Track daily login + visit-day streak (once per calendar day).
-    // Visit day used to advance only on legacy session complete — v3 never
-    // hits that path, so a second-day login stayed on «День 1».
-    if (gameRow.rows.length > 0) {
+    // A visible tab sends recordVisit=1 and its calendar date. State polls
+    // do not. Without an accepted client date the day is not counted as UTC.
+    const recordedDay = resolveRecordedVisitDay(req.query, Date.now());
+    if (gameRow.rows.length > 0 && recordedDay) {
       const visit = computeVisitStreakOnLogin({
         nowMs: Date.now(),
-        clientVisitDate: req.query?.visitDate,
+        clientVisitDate: recordedDay,
         lastStreakDate: game.last_streak_date ?? null,
         lastLoginDate: game.last_login_date ?? null,
         currentStreak: game.streak_days,

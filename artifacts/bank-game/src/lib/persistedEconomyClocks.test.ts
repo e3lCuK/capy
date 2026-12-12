@@ -28,7 +28,7 @@ describe("clearPersistedEconomyClocks — debug / new-life wipe", () => {
     persistV3RootWaitClocks(
       new Map([
         [
-          "free",
+          "object:water",
           {
             source: "cycle",
             deadlineAtMs: now + 56 * 60 * 1000,
@@ -39,7 +39,7 @@ describe("clearPersistedEconomyClocks — debug / new-life wipe", () => {
       ]),
     );
     adoptMetelkaFinancialLiveMs(5 * 720_000, now, false, { force: true });
-    expect(loadV3RootWaitClocks(now).get("free")?.totalSeconds).toBe(3600);
+    expect(loadV3RootWaitClocks(now).get("object:water")?.totalSeconds).toBe(3600);
     expect(peekMetelkaFinancialLiveState().baseElapsedMs).toBe(5 * 720_000);
 
     clearPersistedEconomyClocks();

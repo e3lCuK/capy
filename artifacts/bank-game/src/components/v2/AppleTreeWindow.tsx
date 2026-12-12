@@ -28,6 +28,7 @@ import {
 import SecondsCreditFlash, {
   useSecondsCreditBurst,
 } from "@/components/v2/SecondsCreditFlash";
+import CycleDurationDeltaCaption from "@/components/v2/CycleDurationDeltaCaption";
 import WarehouseActivateHint from "@/components/v2/WarehouseActivateHint";
 import {
   V3_SEGMENT_SECONDS,
@@ -78,6 +79,8 @@ type Props = {
   onActivate: () => void;
   /** Tree capital. Zero paints the energy cells red; any amount paints them gold. */
   investedAmount?: number;
+  /** Last confirmed change of this object's full cycle, whole seconds. */
+  cycleDurationDeltaSeconds?: number | null;
   /** Collect one cell: server moves that cell's seconds into the sun reserve. */
   onCollectCell?: (seconds: number) => Promise<void> | void;
   /** Apples and the income coin on the header icon after the sun activity. */
@@ -125,6 +128,7 @@ export default function AppleTreeWindow({
   onActivate,
   onCollectCell,
   investedAmount = 1,
+  cycleDurationDeltaSeconds = null,
   rewards,
   tutorialCycle = false,
   tutorialBoost = null,
@@ -452,12 +456,17 @@ export default function AppleTreeWindow({
                     </button>
                   ) : null}
                 </div>
-                <span
-                  className="warehouse-hourglass-time"
-                  data-warehouse-hourglass-time="true"
-                >
-                  {flaskLabel}
-                </span>
+                <div className="warehouse-hourglass-readout">
+                  <span
+                    className="warehouse-hourglass-time"
+                    data-warehouse-hourglass-time="true"
+                  >
+                    {flaskLabel}
+                  </span>
+                  <CycleDurationDeltaCaption
+                    seconds={cycleDurationDeltaSeconds}
+                  />
+                </div>
               </div>
               <div className="warehouse-window-energy-copy">
                 <p className="warehouse-window-card-label">Накопление энергии</p>

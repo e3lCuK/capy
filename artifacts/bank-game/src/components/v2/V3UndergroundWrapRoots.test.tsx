@@ -112,8 +112,8 @@ describe("V3UndergroundWrapRoots", () => {
       "utf8",
     );
     expect(treeSrc).toContain("export const TREE_WOOD_EDGE");
-    expect(treeSrc).toContain("stroke: TREE_WOOD_EDGE");
-    expect(treeSrc).toContain('vectorEffect: "non-scaling-stroke" as const');
+    expect(treeSrc).toContain("export const TREE_WOOD_STROKE");
+    expect(treeSrc).not.toContain("function TreeSVG");
     expect(treeSrc).not.toContain("const ve = scaled");
     expect(TREE_WOOD_STROKE).toBe(1.05);
     expect(WRAP_ROOT_EDGE_STROKE_WIDTH).toBe(TREE_WOOD_STROKE * 2);

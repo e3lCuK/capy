@@ -8,6 +8,8 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
 import type { EconomyV3RootsState } from "./api";
+import { secondsPerGameSecondForCapital } from "./metelkaDebugRewardPreview";
+import { formatRootTimer } from "./v2Roots";
 import { normalizeEconomyV3RootsSnapshot } from "./v3Roots";
 import {
   captureV3RootWaitTimer,
@@ -18,6 +20,7 @@ import {
   resolveGoldFlaskExcessFreeze,
   resolveV3RootWaitTimerDisplay,
   shouldFreezeV3FlaskClock,
+  shouldPinCapacityFullFlaskDisplay,
   shouldPinGoldFlaskExcessFreeze,
   shouldShowV3RootWaitTimer,
   V3_ROOT_WAIT_HANDOFF_PROTECT_MS,
@@ -44,6 +47,7 @@ const apiRootsSrc = readFileSync(
 
 function sampleV3(
   gen: Partial<EconomyV3RootsState["generation"]> = {},
+  stateRevision?: number,
 ): EconomyV3RootsState {
   const now = Date.parse("2026-07-25T10:00:00.000Z");
   const until =
@@ -158,6 +162,7 @@ function sampleV3(
     },
   });
   if (!snap) throw new Error("snap");
+  if (stateRevision != null) snap.stateRevision = stateRevision;
   return snap;
 }
 
@@ -325,6 +330,121 @@ describe("v3 root wait timer — full cycle semantics", () => {
     expect(rem).toBeLessThan(720);
   });
 
+  it("adopts a longer remainder when a newer stateRevision commits it", () => {
+    const t0 = 2_100_000;
+    const prev = captureV3RootWaitTimer({
+      v3Roots: sampleV3(
+        {
+          secondsUntilNextWholeSecond: 27 * 60,
+          nextWholeSecondAt: new Date(t0 + 27 * 60_000).toISOString(),
+          cycleDurationSeconds: 3600,
+          progress: 1 - (27 * 60) / 3600,
+        },
+        4,
+      ),
+      capital: 0,
+      nowMs: t0,
+      tutorialDone: true,
+      objectKind: "water",
+    });
+    const committed = captureV3RootWaitTimer({
+      v3Roots: sampleV3(
+        {
+          secondsUntilNextWholeSecond: 45 * 60,
+          nextWholeSecondAt: new Date(t0 + 45 * 60_000).toISOString(),
+          cycleDurationSeconds: 3600,
+          progress: 1 - (45 * 60) / 3600,
+        },
+        5,
+      ),
+      capital: 0,
+      nowMs: t0,
+      tutorialDone: true,
+      objectKind: "water",
+    });
+    const merged = mergeV3RootWaitTimerSnapshot({
+      prev,
+      next: committed,
+      nowMs: t0,
+    });
+    expect(merged?.deadlineAtMs).toBe(committed?.deadlineAtMs);
+    expect(merged?.stateRevision).toBe(5);
+  });
+
+  it("keeps the ticking deadline when a newer revision only drifts by lag", () => {
+    const t0 = 2_200_000;
+    const prev = captureV3RootWaitTimer({
+      v3Roots: sampleV3(
+        {
+          secondsUntilNextWholeSecond: 700,
+          nextWholeSecondAt: new Date(t0 + 700_000).toISOString(),
+          cycleDurationSeconds: 720,
+        },
+        8,
+      ),
+      capital: 10_000,
+      nowMs: t0,
+      tutorialDone: true,
+    });
+    const lagged = captureV3RootWaitTimer({
+      v3Roots: sampleV3(
+        {
+          secondsUntilNextWholeSecond: 706,
+          nextWholeSecondAt: new Date(t0 + 4000 + 706_000).toISOString(),
+          cycleDurationSeconds: 720,
+        },
+        9,
+      ),
+      capital: 10_000,
+      nowMs: t0 + 4000,
+      tutorialDone: true,
+    });
+    const merged = mergeV3RootWaitTimerSnapshot({
+      prev,
+      next: lagged,
+      nowMs: t0 + 4000,
+    });
+    expect(merged?.deadlineAtMs).toBe(prev?.deadlineAtMs);
+    expect(merged?.stateRevision).toBe(9);
+  });
+
+  it("ignores a delayed snapshot with an older stateRevision", () => {
+    const t0 = 2_300_000;
+    const prev = captureV3RootWaitTimer({
+      v3Roots: sampleV3(
+        {
+          secondsUntilNextWholeSecond: 400,
+          nextWholeSecondAt: new Date(t0 + 400_000).toISOString(),
+          cycleDurationSeconds: 720,
+        },
+        12,
+      ),
+      capital: 10_000,
+      nowMs: t0,
+      tutorialDone: true,
+    });
+    const stale = captureV3RootWaitTimer({
+      v3Roots: sampleV3(
+        {
+          secondsUntilNextWholeSecond: 700,
+          nextWholeSecondAt: new Date(t0 + 700_000).toISOString(),
+          cycleDurationSeconds: 3600,
+        },
+        11,
+      ),
+      capital: 0,
+      nowMs: t0,
+      tutorialDone: true,
+    });
+    const merged = mergeV3RootWaitTimerSnapshot({
+      prev,
+      next: stale,
+      nowMs: t0,
+    });
+    expect(merged?.deadlineAtMs).toBe(prev?.deadlineAtMs);
+    expect(merged?.stateRevision).toBe(12);
+  });
+
   it("5c-handoff. merge keeps tutorial remaining when server resets to ~12:00", () => {
     const t0 = 3_500_000;
     const prev = captureV3RootWaitTimer({
@@ -395,9 +515,16 @@ describe("v3 root wait timer — full cycle semantics", () => {
   });
 
   it("field switch keeps each object's clock; GamePage does not remount the flask", () => {
-    expect(v3RootWaitTimerClockKey({ capital: 100_000 })).toBe("backed:100000");
-    expect(v3RootWaitTimerClockKey({ capital: 0 })).toBe("free");
-    expect(v3RootWaitTimerClockKey({ capital: 50_000 })).toBe("backed:50000");
+    expect(
+      v3RootWaitTimerClockKey({ capital: 10_000, objectKind: "sun" }),
+    ).toBe("object:sun");
+    expect(
+      v3RootWaitTimerClockKey({ capital: 10_000, objectKind: "fertilizer" }),
+    ).toBe("object:fertilizer");
+    expect(
+      v3RootWaitTimerClockKey({ capital: 0, objectKind: "water" }),
+    ).toBe("object:water");
+    expect(v3RootWaitTimerClockKey({ capital: 0 })).toBe("object:unknown");
     expect(
       v3RootWaitTimerClockKey({ financialMode: true, capital: 100_000 }),
     ).toBe("financial");
@@ -406,8 +533,9 @@ describe("v3 root wait timer — full cycle semantics", () => {
     expect(compSrc).toContain("protectClockRestore");
     expect(compSrc).toContain("loadV3RootWaitClocks");
     expect(compSrc).toContain("persistV3RootWaitClocks");
-    expect(compSrc).toContain("pinGoldExcess");
+    expect(compSrc).toContain("pinCapacityLabel");
     expect(pageSrc).not.toMatch(/<V3RootWaitTimer[\s\S]*?key=\{viewMode\}/);
+    expect(pageSrc).toContain("objectKind={viewActivityKind");
     const t0 = 4_000_000;
     const leftover = captureV3RootWaitTimer({
       v3Roots: sampleV3({
@@ -701,9 +829,9 @@ describe("v3 root wait timer — full cycle semantics", () => {
     };
     persistV3RootWaitClocks(
       new Map([
-        ["backed:100000", leftover],
+        ["object:sun", leftover],
         [
-          "free",
+          "object:water",
           {
             source: "cycle" as const,
             deadlineAtMs: t0 + 2_400_000,
@@ -714,8 +842,8 @@ describe("v3 root wait timer — full cycle semantics", () => {
       ]),
     );
     const loaded = loadV3RootWaitClocks(t0 + 60_000);
-    expect(loaded.get("backed:100000")?.deadlineAtMs).toBe(leftover.deadlineAtMs);
-    expect(remainingV3RootWaitSeconds(loaded.get("free") ?? null, t0 + 60_000)).toBeCloseTo(
+    expect(loaded.get("object:sun")?.deadlineAtMs).toBe(leftover.deadlineAtMs);
+    expect(remainingV3RootWaitSeconds(loaded.get("object:water") ?? null, t0 + 60_000)).toBeCloseTo(
       2340,
       5,
     );
@@ -731,7 +859,7 @@ describe("v3 root wait timer — full cycle semantics", () => {
       tutorialDone: true,
     });
     const merged = mergeV3RootWaitTimerSnapshot({
-      prev: loaded.get("backed:100000") ?? null,
+      prev: loaded.get("object:sun") ?? null,
       next: recapture,
       nowMs: t0 + 60_000,
     });
@@ -865,7 +993,7 @@ describe("v3 root wait timer — full cycle semantics", () => {
     );
     expect(pageSrc).toContain("viewSharedPoolFull");
     expect(pageSrc).toContain("isV3KindSharedPoolFull");
-    expect(compSrc).toContain("capital > 0");
+    expect(compSrc).toContain("shouldPinCapacityFullFlaskDisplay");
     expect(pageSrc).toContain("v3-capital-flask-host--metelka-frozen");
     expect(cssSrc).toContain(".v3-root-wait-timer--frozen");
     expect(cssSrc).toContain(".v3-capital-flask-host--metelka-frozen");
@@ -929,13 +1057,47 @@ describe("v3 root wait timer — full cycle semantics", () => {
     expect(resolveGoldFlaskExcessFreeze({ cycleDurationSeconds: 720 }).timeLabel).toBe(
       "11:59",
     );
+    expect(resolveGoldFlaskExcessFreeze({ cycleDurationSeconds: 3600 }).timeLabel).toBe(
+      "59:59",
+    );
+    const observedRemainder = (1 - 611 / 3600) * 3600;
+    expect(formatRootTimer(observedRemainder, 3600)).toBe("49:49");
+    expect(
+      shouldPinCapacityFullFlaskDisplay({ financialMode: false, capital: 0 }),
+    ).toBe(true);
+    expect(
+      shouldPinCapacityFullFlaskDisplay({
+        financialMode: false,
+        capital: 10_000,
+      }),
+    ).toBe(true);
+    expect(
+      shouldPinCapacityFullFlaskDisplay({
+        financialMode: false,
+        capital: 10_000,
+        careHoldExcess: true,
+      }),
+    ).toBe(false);
+    expect(
+      shouldPinCapacityFullFlaskDisplay({ financialMode: true, capital: 0 }),
+    ).toBe(false);
+    for (const capital of [0, 10_000, 100_000]) {
+      const pinned = resolveGoldFlaskExcessFreeze({
+        cycleDurationSeconds: secondsPerGameSecondForCapital(capital),
+      });
+      expect(pinned.timeLabel).not.toBe("49:49");
+      expect(pinned.timeLabel).not.toBe(
+        formatRootTimer(secondsPerGameSecondForCapital(capital)),
+      );
+    }
     expect(shouldPinGoldFlaskExcessFreeze({ careHoldExcess: false })).toBe(true);
     expect(shouldPinGoldFlaskExcessFreeze({})).toBe(true);
     expect(shouldPinGoldFlaskExcessFreeze({ careHoldExcess: true })).toBe(false);
     expect(compSrc).toContain("goldHoldRef");
     expect(compSrc).toContain("resolveGoldFlaskExcessFreeze");
-    expect(compSrc).toContain("pinGoldExcess");
-    expect(compSrc).toContain("shouldPinGoldFlaskExcessFreeze");
+    expect(compSrc).toContain("pinCapacityLabel");
+    expect(compSrc).toContain("shouldPinCapacityFullFlaskDisplay");
+    expect(libSrc).toContain("shouldPinGoldFlaskExcessFreeze");
     expect(compSrc).toContain("v3-root-wait-timer--clock-held");
     expect(compSrc).toContain("holdFrozen && financialMode");
     expect(cssSrc).toContain(".v3-root-wait-timer--clock-held");
@@ -989,6 +1151,43 @@ describe("v3 root wait timer — full cycle semantics", () => {
     expect(compSrc).toContain('testId="v3-root-wait-timer-capsule"');
     expect(compSrc).toContain("IDLE_TIMER");
     expect(compSrc).not.toContain("width: `${timer.barProgress * 100}%`");
+  });
+
+  it("same capital does not share a flask, and a stale snapshot does not copy a neighbour", () => {
+    const t0 = Date.parse("2026-07-25T10:00:00.000Z");
+    const roots = sampleV3({
+      anchorAt: "2026-07-25T10:00:00.000Z",
+      objectProgress: { water: 0.1, sun: 0.5, fertilizer: 0.2 },
+    });
+    const tree = captureV3RootWaitTimer({
+      v3Roots: roots,
+      capital: 10_000,
+      objectKind: "sun",
+      nowMs: t0,
+      tutorialDone: true,
+    });
+    const warehouse = captureV3RootWaitTimer({
+      v3Roots: roots,
+      capital: 10_000,
+      objectKind: "fertilizer",
+      nowMs: t0,
+      tutorialDone: true,
+    });
+    expect(remainingV3RootWaitSeconds(tree, t0)).toBeCloseTo(0.5 * 720, 5);
+    expect(remainingV3RootWaitSeconds(warehouse, t0)).toBeCloseTo(0.8 * 720, 5);
+    const stale = captureV3RootWaitTimer({
+      v3Roots: sampleV3({
+        progress: 0.5,
+        freeProgress: 0.25,
+        anchorAt: "2026-07-25T10:00:00.000Z",
+      }),
+      capital: 10_000,
+      objectKind: "fertilizer",
+      nowMs: t0,
+      tutorialDone: true,
+    });
+    expect(remainingV3RootWaitSeconds(stale, t0)).toBeCloseTo(0.5 * 720, 5);
+    expect(remainingV3RootWaitSeconds(stale, t0)).not.toBeCloseTo(0.2 * 720, 5);
   });
 
   it("server exposes nextWholeSecondAt + cycleDurationSeconds (v2 section parity)", () => {

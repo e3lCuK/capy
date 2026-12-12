@@ -14,6 +14,10 @@
 
 import { pool } from "@workspace/db";
 import { isEconomyV3RootsEnabled } from "./economy-v3-feature";
+import {
+  persistEnergyCycleDurationDeltas,
+  type EnergyCycleDurationDeltaCommit,
+} from "./economy-v3-cycle-duration-delta";
 
 export const FARM_CAPITAL_OBJECTS = [
   "safe",
@@ -397,17 +401,39 @@ export async function creditFarmIncome(
   userId: string | number,
   amount: number,
   object: FarmCapitalObject = "safe",
-): Promise<void> {
+): Promise<EnergyCycleDurationDeltaCommit | null> {
   const value = parseFarmMoney(amount);
-  if (!(value > 0)) return;
+  if (!(value > 0)) return null;
   const column = FARM_INCOME_COLUMNS[object];
-  if (column == null) return;
-  await client.query(
+  if (column == null) return null;
+  const updated = await client.query(
     `UPDATE accounts
      SET ${column} = ${column} + $2,
          active_earned = active_earned + $2
-     WHERE user_id = $1`,
+     WHERE user_id = $1
+     RETURNING ${column}`,
     [userId, value],
+  );
+  if (object !== "tree" && object !== "storage" && object !== "juice") {
+    return null;
+  }
+  const raw = updated?.rows?.[0]?.[column];
+  if (raw == null) return null;
+  const after = parseFarmMoney(raw);
+  const before = parseFarmMoney(after - value);
+  return persistEnergyCycleDurationDeltas(
+    client,
+    userId,
+    {
+      tree: object === "tree" ? before : after,
+      storage: object === "storage" ? before : after,
+      juice: object === "juice" ? before : after,
+    },
+    {
+      tree: object === "tree" ? after : after,
+      storage: object === "storage" ? after : after,
+      juice: object === "juice" ? after : after,
+    },
   );
 }
 
@@ -439,6 +465,7 @@ export type TransferFarmCapitalResult = {
     vaultBalance: number;
     earned: number;
   };
+  cycleDurationDelta: EnergyCycleDurationDeltaCommit | null;
 };
 
 export async function transferFarmCapital(
@@ -498,6 +525,12 @@ export async function transferFarmCapital(
     const earned = parseFarmMoney(locked.rows[0].active_earned);
     const next = applyFarmCapitalTransfer(current, input.from, input.to, amount);
     await persistFarmCapital(client, userId, next);
+    const cycleDurationDelta = await persistEnergyCycleDurationDeltas(
+      client,
+      userId,
+      current,
+      next,
+    );
     await client.query("COMMIT");
     const farmCapital = toFarmCapitalPublic(next);
     return {
@@ -511,6 +544,7 @@ export async function transferFarmCapital(
         vaultBalance: farmCapital.safe,
         earned,
       },
+      cycleDurationDelta,
     };
   } catch (err) {
     await client.query("ROLLBACK").catch(() => {});
@@ -530,6 +564,7 @@ export type AssignFarmCapitalResult = {
     vaultBalance: number;
     earned: number;
   };
+  cycleDurationDelta: EnergyCycleDurationDeltaCommit | null;
 };
 
 export async function assignFarmCapital(
@@ -634,6 +669,12 @@ export async function assignFarmCapital(
       );
     }
     await persistFarmCapital(client, userId, next);
+    const cycleDurationDelta = await persistEnergyCycleDurationDeltas(
+      client,
+      userId,
+      current,
+      next,
+    );
     await client.query("COMMIT");
     const farmCapital = toFarmCapitalPublic(next);
     return {
@@ -646,6 +687,7 @@ export async function assignFarmCapital(
         vaultBalance: farmCapital.safe,
         earned,
       },
+      cycleDurationDelta,
     };
   } catch (err) {
     await client.query("ROLLBACK").catch(() => {});

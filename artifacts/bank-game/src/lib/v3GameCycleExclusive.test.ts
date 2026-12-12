@@ -257,7 +257,7 @@ describe("Economy v3 exclusive — no v2 Care (8F)", () => {
 
   it("GamePage: recovery / sync under v3 clears v2Care and skips applyV2CareSnapshot", () => {
     const recoverIdx = pageSrc.indexOf("async function recoverCareFromServer");
-    const recoverBlock = pageSrc.slice(recoverIdx, recoverIdx + 1800);
+    const recoverBlock = pageSrc.slice(recoverIdx, recoverIdx + 2200);
     expect(recoverBlock).toContain("v2Care: emptyV2CareState()");
     expect(recoverBlock).toContain("applyEconomyV3FromServerGame");
     // First applyV2CareSnapshot in recover must be after the v3 early return.

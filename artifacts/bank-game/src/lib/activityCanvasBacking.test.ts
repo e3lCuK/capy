@@ -301,7 +301,9 @@ describe("sun and drop activities use the backing store", () => {
     expect(sunSrc).toContain("activity-sun-icon.webp");
     expect(sunSrc).toContain("width={W}");
     expect(sunSrc).toContain("height={H}");
-    expect(sunSrc).toContain("syncActivityCanvasBacking(\n          canvas,\n          context,\n          W,\n          H,");
+    expect(sunSrc).toMatch(
+      /syncActivityCanvasBacking\(\s*canvas,\s*context,\s*W,\s*H,/,
+    );
 
     expect(waterSrc).toContain("const W           = 296");
     expect(waterSrc).toContain("const H           = WATER_GAME_H");
@@ -310,7 +312,9 @@ describe("sun and drop activities use the backing store", () => {
     expect(waterSrc).toContain("activity-juice-drop.webp");
     expect(waterSrc).toContain("width={W}");
     expect(waterSrc).toContain("height={W}");
-    expect(waterSrc).toContain("syncActivityCanvasBacking(\n          canvas,\n          ctx,\n          W,\n          H,");
+    expect(waterSrc).toMatch(
+      /syncActivityCanvasBacking\(\s*canvas,\s*ctx,\s*W,\s*H,/,
+    );
     expect(waterSrc).not.toContain("ctx.setTransform(1, 0, 0, W / H, 0, 0)");
     expect(waterSrc).toContain("d.y += DROP_SPEED * dt");
 

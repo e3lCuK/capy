@@ -163,6 +163,9 @@ describe("FactoryWindow", () => {
       /\.warehouse-window,\s*\.farm-capital-board \{\s*width: 100%;\s*max-width: none;/,
     );
     expect(portraitBlock).toContain('data-factory-window="true"');
+    expect(portraitBlock).toMatch(
+      /\[data-factory-window="true"\] \.v3-sky-row \{\s*align-items:\s*flex-start;/,
+    );
     expect(cssSrc.slice(landscape)).not.toMatch(
       /\.warehouse-window,\s*\.farm-capital-board \{\s*width: 100%;\s*max-width: none;/,
     );

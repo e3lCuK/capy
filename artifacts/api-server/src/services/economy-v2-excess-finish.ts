@@ -27,6 +27,7 @@ import {
   roundMoneyToKopecks,
 } from "./economy-v2-excess-income";
 import { calcPlayerLevel } from "./economy-v2-care-xp";
+import { persistTreeCapitalCreditDelta } from "./economy-v3-cycle-duration-delta";
 import {
   appendClearedExcessWebId,
   EXCESS_SPECIAL_WEB_ID,
@@ -287,6 +288,7 @@ async function settleLegacyPendingResult(
          WHERE user_id = $1`,
         [String(userId), credit],
       );
+      await persistTreeCapitalCreditDelta(client, userId, credit);
       await client.query(
         `INSERT INTO income_history(user_id, amount, type, earned_date)
          VALUES($1, $2, 'excess', $3)`,
@@ -663,6 +665,7 @@ async function finishLegacySession(
          WHERE user_id = $1`,
         [String(userId), moneyGained],
       );
+      await persistTreeCapitalCreditDelta(client, userId, moneyGained);
       await client.query(
         `INSERT INTO income_history(user_id, amount, type, earned_date)
          VALUES($1, $2, 'excess', $3)`,

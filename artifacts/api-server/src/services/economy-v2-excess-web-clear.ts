@@ -22,6 +22,7 @@ import {
   normalizeExcessElapsedMs,
   roundMoneyToKopecks,
 } from "./economy-v2-excess-income";
+import { persistTreeCapitalCreditDelta } from "./economy-v3-cycle-duration-delta";
 import {
   appendClearedExcessWebId,
   EXCESS_SPECIAL_WEB_ID,
@@ -458,6 +459,7 @@ async function clearLegacyWeb(
        WHERE user_id = $1`,
       [String(userId), deltaMoney],
     );
+    await persistTreeCapitalCreditDelta(client, userId, deltaMoney);
     const earnedDate = new Date().toLocaleDateString("ru-RU");
     await client.query(
       `INSERT INTO income_history(user_id, amount, type, earned_date)

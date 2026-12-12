@@ -214,7 +214,7 @@ describe("Capital chest under Economy v3 roots", () => {
       /\.game-area \.v3-root-anchor\s*\{[\s\S]*?z-index:\s*2/,
     );
     expect(cssSrc).toMatch(
-      /\.game-area--v3-roots \.game-area-bg-ground\s*\{[\s\S]*?z-index:\s*3/,
+      /\.game-area--v3-roots \.world-ground\s*\{[\s\S]*?z-index:\s*3/,
     );
     expect(cssSrc).toMatch(
       /\.game-area \.v3-capital-chest-host\s*\{[\s\S]*?z-index:\s*4/,

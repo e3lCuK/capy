@@ -94,8 +94,9 @@ describe("Stage 1 — no top nav; floating gear only", () => {
   });
 
   it("8. play field is solid grass — no sun, clouds, or sky wash", () => {
-    expect(bg).toContain('GRASS = "#a0c250"');
     expect(bg).toContain('className="game-area-bg-sky"');
+    expect(bg).not.toContain("game-area-bg-ground");
+    expect(css).toMatch(/\.game-area-bg-sky\s*\{[\s\S]*?background:\s*#a0c250/);
     expect(bg).not.toContain("BgSun");
     expect(bg).not.toContain("BgCloud");
     expect(bg).not.toContain("bg-sky-wash");

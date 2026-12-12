@@ -27,15 +27,21 @@ export type V3RootWaitTimerSource = "cycle" | "none";
  */
 export const V3_ROOT_WAIT_HANDOFF_PROTECT_MS = 5_000;
 
-/** Stable flask clock across field switches (tree T(K) ≠ factory T(0)). */
+/** One clock per object. Capital size must not merge two flasks. */
 export function v3RootWaitTimerClockKey(input: {
   financialMode?: boolean;
   capital: number;
+  objectKind?: "water" | "sun" | "fertilizer" | null;
 }): string {
   if (input.financialMode === true) return "financial";
-  const k = Number(input.capital);
-  if (Number.isFinite(k) && k > 0) return `backed:${Math.round(k)}`;
-  return "free";
+  if (
+    input.objectKind === "water" ||
+    input.objectKind === "sun" ||
+    input.objectKind === "fertilizer"
+  ) {
+    return `object:${input.objectKind}`;
+  }
+  return "object:unknown";
 }
 
 /**
@@ -70,6 +76,8 @@ export type V3RootWaitTimerSnapshot = {
   /** Full cycle length (progress bar); from server cycleDurationSeconds when present. */
   totalSeconds: number;
   capturedAtMs: number;
+  /** Committed game_state revision. Missing on clocks saved before versioning. */
+  stateRevision?: number;
 };
 
 /** Insurance-only remaining — never wired to the main cycle capsule. */
@@ -94,6 +102,8 @@ export function captureV3RootWaitTimer(input: {
   capital: number;
   nowMs: number;
   tutorialDone: boolean;
+  /** Viewed object. Its fraction is never taken from a neighbour. */
+  objectKind?: "water" | "sun" | "fertilizer" | null;
 }): V3RootWaitTimerSnapshot | null {
   if (!input.tutorialDone) return null;
   const snap = input.v3Roots;
@@ -122,24 +132,48 @@ export function captureV3RootWaitTimer(input: {
   if (!(objectCycleSeconds > 0) || !Number.isFinite(objectCycleSeconds)) {
     return null;
   }
-  const saved =
-    input.capital > 0 ? fromGold : hasFree ? freeRaw : fromGold;
+  const objectRaw =
+    input.objectKind && gen.objectProgress
+      ? Number(gen.objectProgress[input.objectKind])
+      : Number.NaN;
+  const hasObject =
+    Number.isFinite(objectRaw) && objectRaw >= 0 && objectRaw < 1;
+  const saved = hasObject
+    ? objectRaw
+    : input.capital > 0
+      ? fromGold
+      : hasFree
+        ? freeRaw
+        : fromGold;
   const progress =
-    input.capital > 0
-      ? saved
-      : projectV3CycleProgress({
+    hasObject || !(input.capital > 0)
+      ? projectV3CycleProgress({
           progress: saved,
           anchorAt: gen.anchorAt,
           nowMs: input.nowMs,
           cycleSeconds: objectCycleSeconds,
-        });
+        })
+      : saved;
   const remainingSeconds = Math.max(0, (1 - progress) * objectCycleSeconds);
+  const revisionRaw = Number(input.v3Roots?.stateRevision);
+  const stateRevision = Number.isFinite(revisionRaw)
+    ? Math.trunc(revisionRaw)
+    : undefined;
   return {
     source: "cycle",
     deadlineAtMs: input.nowMs + remainingSeconds * 1000,
     totalSeconds: objectCycleSeconds,
     capturedAtMs: input.nowMs,
+    ...(stateRevision != null ? { stateRevision } : {}),
   };
+}
+
+function snapshotRevision(snap: V3RootWaitTimerSnapshot | null): number | null {
+  if (!snap || snap.stateRevision == null) return null;
+  const revision = Math.trunc(Number(snap.stateRevision));
+  // 0 is the normalizer's stand-in for a snapshot saved before versioning.
+  if (!Number.isFinite(revision) || revision <= 0) return null;
+  return revision;
 }
 
 /**
@@ -147,11 +181,16 @@ export function captureV3RootWaitTimer(input: {
  *
  * Take the new capture only when:
  * - there was no previous cycle snapshot;
- * - remaining jumped up by a large amount (new generation cycle / ~12:00);
- * - server deadline is significantly earlier (catch-up after lag).
+ * - a newer stateRevision commits a remainder that differs by more than 15s
+ *   (capital, a freed pool, a new day cap, or a corrected server remainder);
+ * - the cycle length T(K) itself changed by more than 2s;
+ * - remaining jumped up and the previous cycle had ≤ ~45s left;
+ * - the server deadline is significantly earlier (catch-up after lag).
  *
- * Do NOT adopt a deadline that slid later — that is the classic poll reset
- * (frozen progress + nextAt = now + remaining).
+ * An older stateRevision is ignored. A newer revision whose remainder only
+ * drifted by network lag keeps the absolute deadline and remembers the revision.
+ * Do NOT adopt a deadline that slid later without a newer commit — that is the
+ * classic poll reset (frozen progress + nextAt = now + remaining).
  */
 export function mergeV3RootWaitTimerSnapshot(input: {
   prev: V3RootWaitTimerSnapshot | null;
@@ -178,6 +217,17 @@ export function mergeV3RootWaitTimerSnapshot(input: {
   }
   if (!prev || prev.source !== "cycle") return next;
 
+  const prevRevision = snapshotRevision(prev);
+  const nextRevision = snapshotRevision(next);
+  // A delayed response must not rewind a flask the player already accepted.
+  if (
+    prevRevision != null &&
+    nextRevision != null &&
+    nextRevision < prevRevision
+  ) {
+    return prev;
+  }
+
   if (
     next.totalSeconds > 0 &&
     prev.totalSeconds > 0 &&
@@ -188,6 +238,19 @@ export function mergeV3RootWaitTimerSnapshot(input: {
 
   const prevRem = Math.max(0, (prev.deadlineAtMs - nowMs) / 1000);
   const nextRem = Math.max(0, (next.deadlineAtMs - nowMs) / 1000);
+  const newerCommit =
+    nextRevision != null &&
+    (prevRevision == null || nextRevision > prevRevision);
+  // A committed write can lengthen the cycle (capital, a freed pool, a new
+  // day cap). A poll whose revision moved but whose remainder only drifted
+  // by network lag keeps the absolute deadline.
+  if (
+    newerCommit &&
+    !protectTutorialHandoff &&
+    Math.abs(nextRem - prevRem) > 15
+  ) {
+    return next;
+  }
 
   // Remaining jumped up. Adopt only when the previous cycle actually
   // finished (leftover ≤ ~45s). A near-full recapture (progress 0 +
@@ -214,9 +277,13 @@ export function mergeV3RootWaitTimerSnapshot(input: {
   if (next.deadlineAtMs < prev.deadlineAtMs - 3000) return next;
 
   // Keep previous absolute deadline (smooth tick across refresh).
+  // Remember a newer revision so a delayed copy of this poll cannot win later.
   return {
     ...prev,
     totalSeconds: next.totalSeconds > 0 ? next.totalSeconds : prev.totalSeconds,
+    ...(newerCommit && !protectTutorialHandoff && nextRevision != null
+      ? { stateRevision: nextRevision }
+      : {}),
   };
 }
 
@@ -246,6 +313,29 @@ export function shouldPinGoldFlaskExcessFreeze(input: {
   careHoldExcess?: boolean;
 }): boolean {
   return input.careHoldExcess !== true;
+}
+
+/**
+ * Full shared pool shows the opening of the next cycle, T(K)−1s.
+ * K>0 already did this while Excess mints. K=0 used to freeze the live
+ * remainder of the 60:00 cycle, so a cycle 611s in read 49:49 instead of
+ * 59:59. The server keeps that fraction; only the flask label changes.
+ * Care-hold of a partial capital-backed fill still keeps its leftover.
+ */
+export function shouldPinCapacityFullFlaskDisplay(input: {
+  financialMode?: boolean;
+  capital: number;
+  careHoldExcess?: boolean;
+}): boolean {
+  if (input.financialMode === true) return false;
+  const capital = Number(input.capital);
+  if (!Number.isFinite(capital) || capital < 0) return false;
+  if (capital > 0) {
+    return shouldPinGoldFlaskExcessFreeze({
+      careHoldExcess: input.careHoldExcess,
+    });
+  }
+  return true;
 }
 
 /**

@@ -3,7 +3,12 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { queryClient } from "@/lib/queryClient";
 import { api } from "@/lib/api";
 import { AuthProvider, useAuth } from "@/lib/auth";
-import { UserState } from "@/lib/engine";
+import { localCalendarDateISO, UserState } from "@/lib/engine";
+import {
+  applyVisibleVisitToState,
+  msUntilNextVisibleVisitCheck,
+  shouldSendVisibleVisit,
+} from "@/lib/visibleVisit";
 import { emptyV2CareState, normalizeV2Care } from "@/lib/economyV2CareClient";
 import { emptyV2RootsState, normalizeV2Roots } from "@/lib/v2Roots";
 import {
@@ -189,6 +194,8 @@ function AppShell() {
   const stateAutoRetry = useRef(0);
   const logoutRef = useRef(logout);
   logoutRef.current = logout;
+  const recordedVisitDateRef = useRef<string | null>(null);
+  const visitInFlightRef = useRef<string | null>(null);
 
   const loadState = useCallback(async () => {
     if (loadInFlight.current) return;
@@ -210,7 +217,12 @@ function AppShell() {
       let data: Awaited<ReturnType<typeof api.getState>> | undefined;
       for (let attempt = 0; attempt < BOOT_STATE_ATTEMPTS; attempt++) {
         try {
-          data = await api.getState();
+          if (document.visibilityState === "visible") {
+            data = await api.recordVisibleVisit();
+            recordedVisitDateRef.current = localCalendarDateISO();
+          } else {
+            data = await api.getState();
+          }
           break;
         } catch (err) {
           const status = (err as { status?: number })?.status;
@@ -279,6 +291,66 @@ function AppShell() {
   }, []);
 
   useEffect(() => { loadState(); }, [loadState]);
+
+  const visitWatchOn = state != null && !onboarding;
+  useEffect(() => {
+    if (!visitWatchOn) return;
+    let cancelled = false;
+    let timer = 0;
+    const clearTimer = () => {
+      if (timer) window.clearTimeout(timer);
+      timer = 0;
+    };
+    const arm = () => {
+      clearTimer();
+      if (cancelled || document.visibilityState !== "visible") return;
+      const localDate = localCalendarDateISO();
+      timer = window.setTimeout(() => {
+        void tick();
+      }, msUntilNextVisibleVisitCheck(new Date(), recordedVisitDateRef.current, localDate));
+    };
+    const tick = async () => {
+      if (cancelled) return;
+      const localDate = localCalendarDateISO();
+      if (
+        !shouldSendVisibleVisit({
+          visibilityState: document.visibilityState,
+          localDate,
+          recordedDate: recordedVisitDateRef.current,
+          inFlightDate: visitInFlightRef.current,
+        })
+      ) {
+        arm();
+        return;
+      }
+      visitInFlightRef.current = localDate;
+      try {
+        const data = await api.recordVisibleVisit();
+        if (cancelled) return;
+        recordedVisitDateRef.current = localDate;
+        if (data.exists && data.game) {
+          setState((prev) => (prev ? applyVisibleVisitToState(prev, data) : prev));
+        }
+      } catch (err) {
+        const status = (err as { status?: number })?.status;
+        if (status === 401) {
+          cancelled = true;
+          clearTimer();
+          return;
+        }
+      } finally {
+        if (visitInFlightRef.current === localDate) visitInFlightRef.current = null;
+      }
+      if (!cancelled) arm();
+    };
+    document.addEventListener("visibilitychange", tick);
+    void tick();
+    return () => {
+      cancelled = true;
+      clearTimer();
+      document.removeEventListener("visibilitychange", tick);
+    };
+  }, [visitWatchOn]);
 
   useEffect(() => {
     const onOnline = () => {

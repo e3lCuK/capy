@@ -55,7 +55,7 @@ const T = V2_SECONDS_PER_ENERGY_AT_REFERENCE;
 describe("Economy v3 root migrations", () => {
   it("declares idempotent ADD COLUMN IF NOT EXISTS with expected defaults", () => {
     const joined = ECONOMY_V3_ROOT_MIGRATION_SQL.join("\n");
-    expect(ECONOMY_V3_ROOT_MIGRATION_SQL.length).toBe(62);
+    expect(ECONOMY_V3_ROOT_MIGRATION_SQL.length).toBe(68);
     expect(joined).toContain(
       "v3_state_revision BIGINT NOT NULL DEFAULT 0",
     );
@@ -114,6 +114,9 @@ describe("Economy v3 root migrations", () => {
     expect(joined).toContain("apple_progress NUMERIC NOT NULL DEFAULT 0");
     expect(joined).toContain("v3_care_sun_session_stage SMALLINT");
     expect(joined).toContain("pending_income_object TEXT NULL");
+    expect(joined).toContain("v3_cycle_delta_tree_seconds INTEGER");
+    expect(joined).toContain("v3_cycle_delta_storage_seconds INTEGER");
+    expect(joined).toContain("v3_cycle_delta_juice_seconds INTEGER");
     expect(ECONOMY_V3_STATE_REVISION_SQL.join("\n")).toContain(
       "NEW.v3_state_revision := COALESCE(OLD.v3_state_revision, 0) + 1",
     );

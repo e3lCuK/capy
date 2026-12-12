@@ -1,9 +1,4 @@
-import { createElement } from "react";
-import { renderToStaticMarkup } from "react-dom/server";
-import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
-import { FactoryStageArt } from "@/components/Factory";
 import {
   describeCurrentFactoryStage,
   displayJuiceProgressPercent,
@@ -15,8 +10,6 @@ import {
   parseFactoryPublic,
   resolveFactoryStageFromLifetime,
 } from "./juiceProduction";
-
-const root = resolve(__dirname, "..");
 
 describe("factory client mirror", () => {
   it("derives stage and max load from lifetime juice", () => {
@@ -66,22 +59,3 @@ describe("factory client mirror", () => {
   });
 });
 
-describe("factory stage art", () => {
-  it("renders a distinct SVG for each stage in the same 56×48 slot", () => {
-    for (const stage of [1, 2, 3, 4, 5] as const) {
-      const html = renderToStaticMarkup(createElement(FactoryStageArt, { stage }));
-      expect(html).toContain(`data-factory-stage="${stage}"`);
-      expect(html).toContain('viewBox="0 0 56 48"');
-      expect(html).toContain('width="56"');
-      expect(html).toContain('height="48"');
-    }
-    const artSrc = readFileSync(resolve(root, "components/Factory.tsx"), "utf8");
-    expect(artSrc).toContain("function FactoryStageI");
-    expect(artSrc).toContain("function FactoryStageII");
-    expect(artSrc).toContain("function FactoryStageIII");
-    expect(artSrc).toContain("function FactoryStageIV");
-    expect(artSrc).toContain("function FactoryStageV");
-    expect(artSrc).toContain("Sawtooth roof");
-    expect(artSrc).toContain("2×3");
-  });
-});

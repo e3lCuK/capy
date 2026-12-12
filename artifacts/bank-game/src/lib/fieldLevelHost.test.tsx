@@ -132,10 +132,19 @@ describe("field level host (capital top-left, buttons left and vertically center
       /@media \(max-width: 900px\)[\s\S]*?\.field-hud\s*\{[^}]*display:\s*flex/s,
     );
     expect(cssSrc).toMatch(
-      /@media \(max-width: 900px\)[\s\S]*?\.field-level-badge-stack\s*\{[^}]*transform:\s*translateX\(-50%\)/s,
+      /@media \(max-width: 900px\)[\s\S]*?\.field-level-badge-stack\s*\{[^}]*left:\s*clamp\(/s,
+    );
+    expect(cssSrc).toMatch(
+      /@media \(max-width: 900px\)[\s\S]*?\.field-level-badge-stack\s*\{[^}]*transform:\s*none/s,
+    );
+    expect(cssSrc).toMatch(
+      /@media \(max-width: 900px\)[\s\S]*?\.lvl-xp-track\s*\{[^}]*width:\s*var\(--level-bar-w\)/s,
     );
     expect(cssSrc).toMatch(
       /@media \(max-width: 900px\)[\s\S]*?\.lvl-xp-track\s*\{[^}]*height:\s*var\(--hud-xp-h\)/s,
+    );
+    expect(cssSrc).toMatch(
+      /@media \(max-width: 900px\)[\s\S]*?--level-bar-w:\s*min\(var\(--level-bar-target\), max\(0px, var\(--level-bar-room\)\)\)/,
     );
     expect(cssSrc).toMatch(
       /\.game-gear-btn\s*\{[\s\S]*?width:\s*var\(--hud-gear-size/,
@@ -153,7 +162,7 @@ describe("field level host (capital top-left, buttons left and vertically center
       /@media \(max-width: 900px\) and \(max-height: 500px\) \{\s*\.game-area \{\s*--hud-gear-size:\s*calc\(clamp\(32px, 9\.2cqi, 44px\) \* 0\.82\);/,
     );
     expect(cssSrc).toMatch(
-      /@media \(max-width: 900px\) and \(max-height: 500px\)[\s\S]*?\.lvl-xp-track\s*\{[^}]*width:\s*min\(\s*400px/,
+      /@media \(max-width: 900px\) and \(max-height: 500px\)[\s\S]*?--level-bar-cap:\s*400px/,
     );
     expect(cssSrc).toMatch(
       /@media \(max-width: 900px\) and \(max-height: 500px\)[\s\S]*?\[data-debug-panel-toggle="true"\]::before\s*\{[^}]*width:\s*44px;/,

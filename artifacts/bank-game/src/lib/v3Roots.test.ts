@@ -439,6 +439,32 @@ describe("applyEconomyV3* / commitState path", () => {
     expect(stale.game.v3Roots?.roots.water.seconds).toBe(10);
     expect(stale.game.v3AutoTransfer ?? null).toBeNull();
   });
+
+  it("keeps a newer cycle-duration caption when an older snapshot arrives", () => {
+    const fresh = applyEconomyV3FromServerGame(baseState(), {
+      v3Roots: {
+        ...snapshotAt(6, 10),
+        cycleDurationDeltas: { tree: -2880, storage: null, juice: 120 },
+      },
+    });
+    expect(fresh.game.v3Roots?.cycleDurationDeltas).toEqual({
+      tree: -2880,
+      storage: null,
+      juice: 120,
+    });
+    const late = applyEconomyV3FromServerGame(fresh, {
+      v3Roots: {
+        ...snapshotAt(4, 3),
+        cycleDurationDeltas: { tree: 2880, storage: -60, juice: null },
+      },
+    });
+    expect(late.game.v3Roots?.cycleDurationDeltas).toEqual({
+      tree: -2880,
+      storage: null,
+      juice: 120,
+    });
+    expect(late.game.v3Roots?.stateRevision).toBe(6);
+  });
 });
 
 describe("recommendedV3RootToCollect — collect pulse L→R", () => {

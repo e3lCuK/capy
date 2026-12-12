@@ -7,7 +7,6 @@ import { padPlantPoint } from "@/lib/objectGroundAnchors";
 import {
   WAREHOUSE_DISPLAY_SIZE,
   WAREHOUSE_FIELD_ASSET,
-  WAREHOUSE_FIELD_RASTER_READY,
   warehouseFieldArtImageStyle,
   warehouseFieldArtScale,
 } from "./warehouseFieldArt";
@@ -39,12 +38,11 @@ describe("field warehouse raster slot", () => {
     expect(cssSrc).toContain("max-width: none !important");
   });
 
-  it("uses the field PNG and keeps SVG stages for the help modal", () => {
-    expect(WAREHOUSE_FIELD_RASTER_READY).toBe(true);
+  it("uses the field WebP and does not draw the old warehouse SVG", () => {
     expect(basketSrc).toContain("warehouse-field.webp");
     expect(basketSrc).toContain('className="warehouse-field-art"');
-    expect(basketSrc).toContain("export function WarehouseStageArt");
-    expect(basketSrc).toContain('viewBox="0 0 40 52"');
+    expect(basketSrc).not.toContain("export function WarehouseStageArt");
+    expect(basketSrc).not.toContain('viewBox="0 0 40 52"');
     expect(
       existsSync(join(here, "../assets/warehouse-field.webp")),
     ).toBe(true);

@@ -21,7 +21,7 @@ export const V3_APPLE_STAGE_MULTIPLIER = [1, 1.25, 1.5, 1.75, 2] as const;
 
 export type V3TreeStage = 1 | 2 | 3 | 4 | 5;
 
-/** TreeSVG still uses 0–4 indices. Stage I → visual 0, Stage V → visual 4. */
+/** Stage I → visual 0, Stage V → visual 4. */
 export function treeStageToVisualIndex(stage: number): 0 | 1 | 2 | 3 | 4 {
   const s = clampTreeStage(stage);
   return (s - 1) as 0 | 1 | 2 | 3 | 4;

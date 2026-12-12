@@ -6,6 +6,7 @@
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import ProductionProgressGain from "@/components/v2/ProductionProgressGain";
+import CycleDurationDeltaCaption from "@/components/v2/CycleDurationDeltaCaption";
 import { formatFactoryCharge } from "@/lib/juiceProduction";
 import { planFactoryChargePaint } from "@/lib/factoryChargeReveal";
 import {
@@ -98,6 +99,8 @@ type Props = {
   onActivate: () => void;
   /** Factory capital. Zero paints the energy cells red; any amount paints them gold. */
   investedAmount?: number;
+  /** Last confirmed change of this object's full cycle, whole seconds. */
+  cycleDurationDeltaSeconds?: number | null;
   /** Tutorial factory: red hourglass from construction, gold after capital. */
   tutorialCycle?: boolean;
   /** Tutorial rocket on the hourglass. Fills the cell row, then the player produces juice. */
@@ -151,6 +154,7 @@ export default function FactoryWindow({
   onActivate,
   onCollectCell,
   investedAmount = 1,
+  cycleDurationDeltaSeconds = null,
   tutorialCycle = false,
   tutorialBoost = null,
   onTutorialBoost,
@@ -518,12 +522,17 @@ export default function FactoryWindow({
                     </button>
                   ) : null}
                 </div>
-                <span
-                  className="warehouse-hourglass-time"
-                  data-warehouse-hourglass-time="true"
-                >
-                  {flaskLabel}
-                </span>
+                <div className="warehouse-hourglass-readout">
+                  <span
+                    className="warehouse-hourglass-time"
+                    data-warehouse-hourglass-time="true"
+                  >
+                    {flaskLabel}
+                  </span>
+                  <CycleDurationDeltaCaption
+                    seconds={cycleDurationDeltaSeconds}
+                  />
+                </div>
               </div>
               <div className="warehouse-window-energy-copy">
                 <p className="warehouse-window-card-label">Накопление энергии</p>

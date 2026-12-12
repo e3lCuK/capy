@@ -28,6 +28,11 @@ import {
   normalizeExcessBaseIncome,
   normalizeExcessElapsedMs,
 } from "./economy-v2-excess-income";
+import {
+  emptyObjectCycleProgress,
+  migrateSharedProgressToObjects,
+  readObjectCycleProgress,
+} from "./economy-v3-object-cycles";
 import { V3_CARE_SESSION_AND_CYCLE_SELECT_COLUMNS } from "./economy-v3-care-columns";
 import {
   computeV3EffectivePresetSeconds,
@@ -105,6 +110,9 @@ const V3_SETTLE_SELECT = `
   v3_insurance_deadline_at,
   v3_generation_progress,
   v3_free_generation_progress,
+  v3_water_cycle_progress,
+  v3_sun_cycle_progress,
+  v3_fertilizer_cycle_progress,
   v3_generation_rr_cursor,
   v3_first_transferred_root,
   v3_transferred_roots,
@@ -241,6 +249,12 @@ export async function settleEconomyV3RootsInTransaction(
     lockedRow.v2_excess_base_income,
   );
 
+  const storedObjectProgress = readObjectCycleProgress({
+    water: lockedRow.v3_water_cycle_progress,
+    sun: lockedRow.v3_sun_cycle_progress,
+    fertilizer: lockedRow.v3_fertilizer_cycle_progress,
+  });
+  const hadGenerationAnchor = lockedRow.v3_generation_anchor_at != null;
   const settled = settleEconomyV3Roots({
     rootWaterSeconds: clampRootSeconds(
       lockedRow.v3_root_water_seconds,
@@ -312,7 +326,39 @@ export async function settleEconomyV3RootsInTransaction(
     careCycleStatus: parseV3CareCycleStatus(lockedRow.v3_care_cycle_status),
     postCollectPause: lockedRow.v3_post_collect_pause === true,
     energyLedger: lockedRow.v3_energy_ledger,
+    ...(storedObjectProgress
+      ? { objectProgress: storedObjectProgress }
+      : {}),
   });
+  // Null columns mean "not on independent cycles yet".
+  // An existing profile that already had an anchor is migrated once from the
+  // shared clock. A new profile, whose first allowed settle only plants the
+  // anchor, starts the three cycles at 0 and never uses that shared clock.
+  // Tutorial rows stay null so a forbidden interval is not opened early.
+  const objectProgress =
+    settled.objectProgress ??
+    storedObjectProgress ??
+    (!rowTutorialActive && hadGenerationAnchor
+      ? migrateSharedProgressToObjects({
+          generationProgress: settled.generationProgress,
+          freeGenerationProgress: settled.freeGenerationProgress,
+          capitals: resolvedRootCapitals,
+          full: {
+            water:
+              settled.rootWaterSeconds + settled.reserveWaterSeconds >=
+              settled.effectivePresetSeconds,
+            sun:
+              settled.rootSunSeconds + settled.reserveSunSeconds >=
+              settled.effectivePresetSeconds,
+            fertilizer:
+              settled.rootFertilizerSeconds +
+                settled.reserveFertilizerSeconds >=
+              settled.effectivePresetSeconds,
+          },
+        })
+      : !rowTutorialActive
+        ? emptyObjectCycleProgress()
+        : null);
 
   // Reserves stay at what was collected. A finished sun catch still drops a
   // leftover ≤ 10s. The retired intro grant on water is removed below.
@@ -522,9 +568,12 @@ export async function settleEconomyV3RootsInTransaction(
          v3_reserve_water_seconds = $5,
          v3_reserve_sun_seconds = $6,
          v3_reserve_fertilizer_seconds = $7,
-         v3_generation_progress = $8,
-         v3_free_generation_progress = $18,
-         v3_generation_rr_cursor = $9,
+        v3_generation_progress = $8,
+        v3_free_generation_progress = $18,
+        v3_water_cycle_progress = COALESCE($20::numeric, v3_water_cycle_progress),
+        v3_sun_cycle_progress = COALESCE($21::numeric, v3_sun_cycle_progress),
+        v3_fertilizer_cycle_progress = COALESCE($22::numeric, v3_fertilizer_cycle_progress),
+        v3_generation_rr_cursor = $9,
          v3_generation_anchor_at = $10,
          v3_day_key = $11,
          v2_excess_seconds = $12,
@@ -557,6 +606,9 @@ export async function settleEconomyV3RootsInTransaction(
       settled.energyLedger,
       settled.freeGenerationProgress,
       thawInsurance,
+      objectProgress ? String(objectProgress.water) : null,
+      objectProgress ? String(objectProgress.sun) : null,
+      objectProgress ? String(objectProgress.fertilizer) : null,
     ],
   );
 
@@ -568,6 +620,11 @@ export async function settleEconomyV3RootsInTransaction(
   lockedRow.v3_reserve_fertilizer_seconds = settled.reserveFertilizerSeconds;
   lockedRow.v3_generation_progress = settled.generationProgress;
   lockedRow.v3_free_generation_progress = settled.freeGenerationProgress;
+  if (objectProgress) {
+    lockedRow.v3_water_cycle_progress = objectProgress.water;
+    lockedRow.v3_sun_cycle_progress = objectProgress.sun;
+    lockedRow.v3_fertilizer_cycle_progress = objectProgress.fertilizer;
+  }
   lockedRow.v3_generation_rr_cursor = settled.generationRrCursor;
   lockedRow.v3_generation_anchor_at = new Date(settled.generationAnchorAt);
   lockedRow.v3_day_key = settled.dayKey;

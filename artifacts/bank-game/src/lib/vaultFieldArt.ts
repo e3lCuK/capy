@@ -28,10 +28,10 @@ export type VaultFieldAssetLayout = {
 };
 
 export const VAULT_FIELD_ASSET: VaultFieldAssetLayout = {
-  nativeWidth: 1024,
-  nativeHeight: 1024,
-  contentHeight: 951,
-  bodyWidth: 971,
+  nativeWidth: 512,
+  nativeHeight: 512,
+  contentHeight: 466,
+  bodyWidth: 485.5,
   baseX: OBJECT_GROUND_ANCHORS.safe.x,
   baseY: OBJECT_GROUND_ANCHORS.safe.y,
 };

@@ -116,11 +116,13 @@ describe("GamePage progress wiring", () => {
   });
 
   it("does not replay the gain from acknowledge", () => {
-    const ack =
-      pageSrc.match(
-        /async function acknowledgeV3CareActivityOnce\([\s\S]*?\n  \/\*\*\n   \* F5 \/ recovery/,
-      )?.[0] ?? "";
+    const start = pageSrc.indexOf(
+      "async function acknowledgeV3CareActivityOnce(",
+    );
+    const end = pageSrc.indexOf("\n  function ", start + 1);
+    const ack = start >= 0 && end > start ? pageSrc.slice(start, end) : "";
     expect(ack.length).toBeGreaterThan(200);
+    expect(ack).toContain("acknowledgeV3CareActivity");
     expect(ack).not.toContain("showAppleProgressGain");
     expect(ack).not.toContain("setGearProgressGain");
     expect(ack).not.toContain("setJuiceProgressGain");

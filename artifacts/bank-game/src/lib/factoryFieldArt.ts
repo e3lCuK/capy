@@ -25,10 +25,10 @@ export type FactoryFieldAssetLayout = {
 };
 
 export const FACTORY_FIELD_ASSET: FactoryFieldAssetLayout = {
-  nativeWidth: 1024,
-  nativeHeight: 1024,
-  contentHeight: 909,
-  bodyWidth: 851,
+  nativeWidth: 512,
+  nativeHeight: 512,
+  contentHeight: 455,
+  bodyWidth: 425.5,
   baseX: OBJECT_GROUND_ANCHORS.factory.x,
   baseY: OBJECT_GROUND_ANCHORS.factory.y,
 };

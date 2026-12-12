@@ -14,19 +14,16 @@ import {
   padPlantPoint,
 } from "@/lib/objectGroundAnchors";
 
-/** Same 52×44 wrap as the current field yard SVG. */
+/** Same 52×44 wrap as the field yard. */
 export const DVORISHCHE_DISPLAY_SIZE = [52, 44] as const;
-
-/** True → field draws dvorishche-field.webp. */
-export const DVORISHCHE_FIELD_RASTER_READY = true;
 
 export type DvorishcheFieldAssetLayout = FieldRasterAssetLayout;
 
 export const DVORISHCHE_FIELD_ASSET: DvorishcheFieldAssetLayout = {
-  nativeWidth: 1024,
-  nativeHeight: 1024,
-  contentHeight: 860,
-  bodyWidth: 995,
+  nativeWidth: 512,
+  nativeHeight: 512,
+  contentHeight: 406,
+  bodyWidth: 497.5,
   baseX: OBJECT_GROUND_ANCHORS.yard.x,
   baseY: OBJECT_GROUND_ANCHORS.yard.y,
 };

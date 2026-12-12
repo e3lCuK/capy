@@ -24,7 +24,7 @@ describe("v3RootWaitTimerClockStorage — F5 flask clocks", () => {
     persistV3RootWaitClocks(
       new Map([
         [
-          "backed:100000",
+          "object:sun",
           {
             source: "cycle",
             deadlineAtMs: now + 480_000,
@@ -33,7 +33,7 @@ describe("v3RootWaitTimerClockStorage — F5 flask clocks", () => {
           },
         ],
         [
-          "free",
+          "object:water",
           {
             source: "cycle",
             deadlineAtMs: now + 2_400_000,
@@ -54,8 +54,8 @@ describe("v3RootWaitTimerClockStorage — F5 flask clocks", () => {
     );
     const loaded = loadV3RootWaitClocks(now + 30_000);
     expect(V3_ROOT_WAIT_CLOCKS_STORAGE_KEY).toContain("rootWaitClocks");
-    expect(loaded.get("backed:100000")?.deadlineAtMs).toBe(now + 480_000);
-    expect(loaded.get("free")?.totalSeconds).toBe(3600);
+    expect(loaded.get("object:sun")?.deadlineAtMs).toBe(now + 480_000);
+    expect(loaded.get("object:water")?.totalSeconds).toBe(3600);
     expect(loaded.has("financial")).toBe(false);
     expect(storageSrc).toContain("localStorage");
   });
@@ -65,7 +65,7 @@ describe("v3RootWaitTimerClockStorage — F5 flask clocks", () => {
     persistV3RootWaitClocks(
       new Map([
         [
-          "free",
+          "object:water",
           {
             source: "cycle",
             deadlineAtMs: now + 1_800_000,
@@ -76,9 +76,9 @@ describe("v3RootWaitTimerClockStorage — F5 flask clocks", () => {
       ]),
     );
     const loaded = loadV3RootWaitClocks(now + 20 * 60 * 1000);
-    expect(loaded.get("free")?.deadlineAtMs).toBe(now + 1_800_000);
+    expect(loaded.get("object:water")?.deadlineAtMs).toBe(now + 1_800_000);
     expect(
-      ((loaded.get("free")?.deadlineAtMs ?? 0) - (now + 20 * 60 * 1000)) / 1000,
+      ((loaded.get("object:water")?.deadlineAtMs ?? 0) - (now + 20 * 60 * 1000)) / 1000,
     ).toBeCloseTo(600, 5);
   });
 
@@ -87,7 +87,7 @@ describe("v3RootWaitTimerClockStorage — F5 flask clocks", () => {
     persistV3RootWaitClocks(
       new Map([
         [
-          "free",
+          "object:water",
           {
             source: "cycle",
             deadlineAtMs: now - 120_000,

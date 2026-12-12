@@ -37,13 +37,11 @@ import { MOUNTAIN_BOOT_URL } from "@/components/Mountain";
 import { PIER_BOOT_URL } from "@/components/Pier";
 import { VAULT_FIELD_BOOT_URL } from "@/components/VaultWidget";
 import { FIELD_OBJECT_CAPITAL_BOOT_URL } from "@/components/v2/FieldObjectCapital";
-import { DVORISHCHE_FIELD_RASTER_READY } from "@/lib/dvorishcheFieldArt";
 import { tutorialStepAfterWelcome } from "@/lib/tutorialFlow";
 import {
   loadTutorialPlace,
   type TutorialPlace,
 } from "@/lib/tutorialPlace";
-import { WAREHOUSE_FIELD_RASTER_READY } from "@/lib/warehouseFieldArt";
 
 /**
  * If a boot image never settles, show a retry on the splash.
@@ -128,14 +126,10 @@ export function fieldBootArtUrls(
   const showFarmPair =
     tutorialDone || tutorialShowAppleBadge || buildPlotsLocked;
   const warehouseVisible =
-    showFarmPair &&
-    !(buildPlotsLocked && !warehousePlaced) &&
-    WAREHOUSE_FIELD_RASTER_READY;
+    showFarmPair && !(buildPlotsLocked && !warehousePlaced);
   const factoryVisible =
     showFarmPair && !(buildPlotsLocked && !factoryBuildStep);
-  const yardVisible =
-    !(buildPlotsLocked && !dvorishcheBuildStep) &&
-    DVORISHCHE_FIELD_RASTER_READY;
+  const yardVisible = !(buildPlotsLocked && !dvorishcheBuildStep);
   const treeVisible = sproutPlanted;
   const tutorialTreeBuilt =
     !tutorialDone &&

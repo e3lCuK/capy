@@ -38,14 +38,11 @@ describe("field factory raster", () => {
     expect(cssSrc).toContain("max-width: none !important");
   });
 
-  it("uses the field PNG and keeps SVG stages for the help modal", () => {
+  it("uses the field WebP and does not draw the old stage SVG", () => {
     expect(factorySrc).toContain("factory-field.webp");
     expect(factorySrc).toContain('className="factory-field-art"');
-    expect(factorySrc).toContain("export function FactoryStageArt");
-    expect(factorySrc).toContain('viewBox="0 0 56 48"');
     expect(factorySrc).toContain("<FactoryFieldArt");
-    expect(factorySrc).not.toMatch(
-      /export default function Factory[\s\S]*<FactoryStageArt/,
-    );
+    expect(factorySrc).not.toContain("export function FactoryStageArt");
+    expect(factorySrc).not.toContain('viewBox="0 0 56 48"');
   });
 });

@@ -21,19 +21,21 @@ export type GroundAnchor = {
 };
 
 /**
- * Visual feet on each source PNG (1024×1024).
+ * Visual feet on each source WebP (512×512).
+ * These are the previous 1024 anchors halved: the canvas was scaled
+ * uniformly, and the building base did not move inside the frame.
  * appleTree — trunk where it meets the ground.
- * Others — bottom-center of the building's own base, not front cubes.
+ * Others — bottom-center of the building's own base.
  */
 export const OBJECT_GROUND_ANCHORS: Record<
   ObjectGroundAnchorId,
   GroundAnchor
 > = {
-  appleTree: { x: 495, y: 921 },
-  safe: { x: 513, y: 863 },
-  warehouse: { x: 470, y: 880 },
-  factory: { x: 560, y: 850 },
-  yard: { x: 500, y: 820 },
+  appleTree: { x: 247.5, y: 460.5 },
+  safe: { x: 256.5, y: 431.5 },
+  warehouse: { x: 235, y: 440 },
+  factory: { x: 280, y: 425 },
+  yard: { x: 250, y: 410 },
 };
 
 export const FIELD_ID_TO_GROUND_ANCHOR = {

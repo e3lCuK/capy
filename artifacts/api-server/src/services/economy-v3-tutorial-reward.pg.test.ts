@@ -594,6 +594,10 @@ describe.skipIf(!isolated)("tutorial water finish on isolated postgres", () => {
         total_water_drops INTEGER NOT NULL DEFAULT 0,
         -- Care finish reads this after the write. The stub has no revision trigger.
         v3_state_revision BIGINT NOT NULL DEFAULT 0,
+        -- Same read copies the cycle-duration captions. Nullable until a real change.
+        v3_cycle_delta_tree_seconds INTEGER,
+        v3_cycle_delta_storage_seconds INTEGER,
+        v3_cycle_delta_juice_seconds INTEGER,
         updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
       )
     `);

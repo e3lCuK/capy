@@ -36,7 +36,7 @@ type JsonBody = Record<string, unknown>;
 type TestRequest = {
   session?: { userId?: unknown };
   userId?: string;
-  query?: { visitDate?: string };
+  query?: { visitDate?: string; recordVisit?: string };
   log: { error: ReturnType<typeof vi.fn> };
 };
 
@@ -441,7 +441,78 @@ describe("GET /game/state visit-day login tick", () => {
     vi.restoreAllMocks();
   });
 
-  it("second calendar day with streak 0 persists day 2", async () => {
+  it("plain GET does not register a visit", async () => {
+    poolQueryMock.mockReset();
+    settleMock.mockResolvedValue(null);
+    settleV3Mock.mockResolvedValue(null);
+    const gameRow = {
+      streak_days: 4,
+      last_streak_date: "2026-08-20",
+      last_login_date: "2026-08-20",
+      tutorial_done: true,
+      pending_base_reward: "0",
+      pending_bonus_reward: "0",
+      player_xp: 0,
+      player_level: 1,
+      total_apples: 0,
+      purchased_items: [],
+      xp_history: [],
+      v2_energy_seconds: "0",
+    };
+    poolQueryMock.mockImplementation(async (sql: string) => {
+      const text = String(sql);
+      if (text.includes("FROM accounts")) {
+        return {
+          rows: [
+            {
+              active_balance: "100000",
+              active_earned: "0",
+              total_days_earned: 0,
+              start_date: "1700000000000",
+            },
+          ],
+        };
+      }
+      if (text.includes("game_state")) {
+        return { rows: [gameRow] };
+      }
+      return { rows: [] };
+    });
+
+    const res = await runGetState({
+      session: { userId: "42" },
+      query: { visitDate: "2026-08-26" },
+      log: { error: vi.fn() },
+    });
+
+    const updateCall = poolQueryMock.mock.calls.find(
+      ([sql]) =>
+        typeof sql === "string" &&
+        sql.includes("last_streak_date ="),
+    );
+    expect(updateCall).toBeUndefined();
+    expect(res.statusCode).toBe(200);
+    expect((res.body?.game as { streakDays?: number })?.streakDays).toBe(4);
+
+    const missingDate = await runGetState({
+      session: { userId: "42" },
+      query: { recordVisit: "1" },
+      log: { error: vi.fn() },
+    });
+    const staleDate = await runGetState({
+      session: { userId: "42" },
+      query: { recordVisit: "1", visitDate: "2026-08-25" },
+      log: { error: vi.fn() },
+    });
+    const writes = poolQueryMock.mock.calls.filter(
+      ([sql]) => typeof sql === "string" && sql.includes("last_streak_date ="),
+    );
+    expect(writes).toHaveLength(0);
+    expect((missingDate.body?.game as { streakDays?: number })?.streakDays).toBe(4);
+    expect((staleDate.body?.game as { streakDays?: number })?.streakDays).toBe(4);
+  });
+
+  it("visible visit on the next calendar day persists day 2", async () => {
     mockHappyPathQueries();
     poolQueryMock.mockReset();
     poolQueryMock
@@ -516,6 +587,7 @@ describe("GET /game/state visit-day login tick", () => {
 
     const res = await runGetState({
       session: { userId: "42" },
+      query: { recordVisit: "1", visitDate: "2026-08-26" },
       log: { error: vi.fn() },
     });
 

@@ -17,6 +17,7 @@ import type {
   EconomyV3CareRewardPreview,
   EconomyV3CareSessionState,
   EconomyV3CareActivityResult,
+  CycleDurationDeltaCommit,
   EconomyV3EnergyOrigin,
   EconomyV3EnergySpendSnapshot,
   EconomyV3ExcessGateState,
@@ -662,6 +663,26 @@ function normalizeGeneration(raw: unknown): EconomyV3GenerationState {
           ? Number(cycleDur)
           : null,
     accumulating: asBool(o.accumulating),
+    objectProgress: normalizeObjectCycleProgress(o.objectProgress),
+  };
+}
+
+function normalizeObjectCycleProgress(
+  raw: unknown,
+): EconomyV3GenerationState["objectProgress"] {
+  if (!raw || typeof raw !== "object") return undefined;
+  const row = raw as Record<string, unknown>;
+  if (row.water == null || row.sun == null || row.fertilizer == null) {
+    return undefined;
+  }
+  const fraction = (value: unknown): number => {
+    const n = asFiniteNumber(value);
+    return Number.isFinite(n) && n >= 0 && n < 1 ? n : 0;
+  };
+  return {
+    water: fraction(row.water),
+    sun: fraction(row.sun),
+    fertilizer: fraction(row.fertilizer),
   };
 }
 
@@ -671,6 +692,26 @@ function emptyExcessGate(): EconomyV3ExcessGateState {
     rootsFull: false,
     reservesFull: { water: false, sun: false, fertilizer: false },
     generatingExcess: false,
+  };
+}
+
+function normalizeCycleDurationDelta(raw: unknown): number | null {
+  if (raw == null || raw === "") return null;
+  const value = Math.trunc(Number(raw));
+  return Number.isFinite(value) ? value : null;
+}
+
+function normalizeCycleDurationDeltas(
+  raw: unknown,
+): EconomyV3RootsState["cycleDurationDeltas"] {
+  const o =
+    raw != null && typeof raw === "object"
+      ? (raw as Record<string, unknown>)
+      : {};
+  return {
+    tree: normalizeCycleDurationDelta(o.tree),
+    storage: normalizeCycleDurationDelta(o.storage),
+    juice: normalizeCycleDurationDelta(o.juice),
   };
 }
 
@@ -809,6 +850,40 @@ export function normalizeEconomyV3RootsSnapshot(
     generation: normalizeGeneration(o.generation),
     excessGate: normalizeExcessGate(o.excessGate),
     metelkaCycle: normalizeMetelkaCycle(o.metelkaCycle),
+    cycleDurationDeltas: normalizeCycleDurationDeltas(o.cycleDurationDeltas),
+  };
+}
+
+/**
+ * Adopt a capital-change caption only from a newer committed revision.
+ * An older response keeps the caption that is already on screen.
+ */
+export function applyCycleDurationDeltaCommit(
+  state: UserState,
+  commit: CycleDurationDeltaCommit | null | undefined,
+): UserState {
+  const current = state.game.v3Roots;
+  if (commit == null || current == null) return state;
+  const revision = Math.trunc(Number(commit.stateRevision));
+  if (!Number.isFinite(revision)) return state;
+  const currentRevision = economyV3StateRevision(current);
+  if (currentRevision != null && !(revision > currentRevision)) return state;
+  return {
+    ...state,
+    game: {
+      ...state.game,
+      v3Roots: {
+        ...current,
+        stateRevision: revision,
+        cycleDurationDeltas: {
+          tree: normalizeCycleDurationDelta(commit.cycleDurationDeltas?.tree),
+          storage: normalizeCycleDurationDelta(
+            commit.cycleDurationDeltas?.storage,
+          ),
+          juice: normalizeCycleDurationDelta(commit.cycleDurationDeltas?.juice),
+        },
+      },
+    },
   };
 }
 

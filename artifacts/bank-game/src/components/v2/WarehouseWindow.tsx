@@ -5,6 +5,7 @@
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import ProductionProgressGain from "@/components/v2/ProductionProgressGain";
+import CycleDurationDeltaCaption from "@/components/v2/CycleDurationDeltaCaption";
 import { AnimatePresence, motion } from "framer-motion";
 import warehouseArtUrl from "@/assets/warehouse-field.webp";
 import coinArtUrl from "@/assets/farm-capital-coins.webp";
@@ -93,6 +94,8 @@ type Props = {
   onCollectCell?: (seconds: number) => Promise<void> | void;
   /** Object capital. Zero paints the energy cells red; any amount paints them gold. */
   investedAmount?: number;
+  /** Last confirmed change of this object's full cycle, whole seconds. */
+  cycleDurationDeltaSeconds?: number | null;
   /** Coin and gear on the header icon after the warehouse activity. */
   rewards?: ReactNode;
   /** While the tutorial is open, unknown stocks are question marks and gears lead. */
@@ -147,6 +150,7 @@ export default function WarehouseWindow({
   onActivate,
   onCollectCell,
   investedAmount = 1,
+  cycleDurationDeltaSeconds = null,
   rewards,
   tourBeat = null,
   tutorialStock = false,
@@ -529,12 +533,17 @@ export default function WarehouseWindow({
                     </button>
                   ) : null}
                 </div>
-                <span
-                  className="warehouse-hourglass-time"
-                  data-warehouse-hourglass-time="true"
-                >
-                  {flaskLabel}
-                </span>
+                <div className="warehouse-hourglass-readout">
+                  <span
+                    className="warehouse-hourglass-time"
+                    data-warehouse-hourglass-time="true"
+                  >
+                    {flaskLabel}
+                  </span>
+                  <CycleDurationDeltaCaption
+                    seconds={cycleDurationDeltaSeconds}
+                  />
+                </div>
               </div>
               <div className="warehouse-window-energy-copy">
                 <p className="warehouse-window-card-label">Накопление энергии</p>

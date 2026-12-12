@@ -7,7 +7,6 @@ import { padPlantPoint } from "@/lib/objectGroundAnchors";
 import {
   DVORISHCHE_DISPLAY_SIZE,
   DVORISHCHE_FIELD_ASSET,
-  DVORISHCHE_FIELD_RASTER_READY,
   dvorishcheFieldArtImageStyle,
   dvorishcheFieldArtScale,
 } from "./dvorishcheFieldArt";
@@ -39,11 +38,10 @@ describe("field yard raster slot", () => {
     expect(cssSrc).toContain("max-width: none !important");
   });
 
-  it("uses the field PNG and keeps the yard SVG drawing in source", () => {
-    expect(DVORISHCHE_FIELD_RASTER_READY).toBe(true);
+  it("uses the field WebP and does not draw the old yard SVG", () => {
     expect(yardSrc).toContain("dvorishche-field.webp");
     expect(yardSrc).toContain('className="dvorishche-field-art"');
-    expect(yardSrc).toContain('viewBox="0 0 56 48"');
+    expect(yardSrc).not.toContain('viewBox="0 0 56 48"');
     expect(
       existsSync(join(here, "../assets/dvorishche-field.webp")),
     ).toBe(true);

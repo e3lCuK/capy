@@ -287,6 +287,12 @@ export interface EconomyV3GenerationState {
   /** Full cycle length in real seconds (`T(K)`); null when idle. */
   cycleDurationSeconds?: number | null;
   accumulating: boolean;
+  /** Independent cycle fraction of the tree, warehouse and factory. */
+  objectProgress?: {
+    water: number;
+    sun: number;
+    fertilizer: number;
+  };
 }
 
 /** Excess / Metelka gate from server (reserves + roots). */
@@ -340,6 +346,24 @@ export interface EconomyV3RootsState {
   generation: EconomyV3GenerationState;
   excessGate: EconomyV3ExcessGateState;
   metelkaCycle: EconomyV3MetelkaCycleState;
+  /**
+   * Last confirmed full-cycle change, whole seconds.
+   * Null until that object's capital changes.
+   */
+  cycleDurationDeltas?: {
+    tree: number | null;
+    storage: number | null;
+    juice: number | null;
+  };
+}
+
+export interface CycleDurationDeltaCommit {
+  stateRevision: number;
+  cycleDurationDeltas: {
+    tree: number | null;
+    storage: number | null;
+    juice: number | null;
+  };
 }
 
 /** One-shot insurance auto-transfer from GET /game/state (sibling of v3Roots). */
@@ -608,9 +632,17 @@ export const api = {
     request<{ success: boolean }>("/auth/logout", { method: "POST" }),
 
   // Game
-  getState: () =>
+  /** Energy and account snapshot. Does not register a daily visit. */
+  getState: () => request<GameStateResponse>("/game/state"),
+
+  /**
+   * Register the player’s local calendar day. Call only while the tab is
+   * visible. The server ignores this unless recordVisit=1 and the date is
+   * UTC today or UTC tomorrow.
+   */
+  recordVisibleVisit: () =>
     request<GameStateResponse>(
-      `/game/state?visitDate=${encodeURIComponent(localCalendarDateISO())}`,
+      `/game/state?recordVisit=1&visitDate=${encodeURIComponent(localCalendarDateISO())}`,
     ),
 
   initAccount: (startingCapital: number) =>
@@ -731,6 +763,7 @@ export const api = {
         vaultBalance: number;
         earned: number;
       };
+      cycleDurationDelta?: CycleDurationDeltaCommit | null;
     }>("/game/farm-capital/assign", {
       method: "POST",
       body: JSON.stringify(input),
@@ -810,6 +843,7 @@ export const api = {
         vaultBalance: number;
         earned: number;
       };
+      cycleDurationDelta?: CycleDurationDeltaCommit | null;
     }>("/game/farm-capital/transfer", {
       method: "POST",
       body: JSON.stringify(input),
@@ -897,6 +931,7 @@ export const api = {
         cleaner: number;
         total: number;
       };
+      cycleDurationDelta?: CycleDurationDeltaCommit | null;
     }>(
       "/game/session/claimAll",
       {

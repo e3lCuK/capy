@@ -69,12 +69,15 @@ describe("DvorishcheWindow", () => {
       ".dvorishche-window .warehouse-window-activate--ready {\n  animation: none;\n  filter: none;\n}",
     );
     const claim = render({
-      accumulatedSeconds: 5,
+      accumulatedSeconds: 0,
       activateDisabled: true,
       shovelPending: true,
     });
-    expect(claim).toContain("disabled");
-    expect(claim).not.toContain("warehouse-window-activate--ready");
+    expect(claim).toContain(">Уход<");
+    expect(claim).toContain('data-dvorishche-activate-action="shovel"');
+    expect(claim).toContain("warehouse-window-activate--ready");
+    expect(claim).not.toContain("disabled");
+    expect(claim).not.toContain(">Убраться<");
   });
 
   it("puts debug-staged seconds in the cells and leaves the bar at the collected reserve", () => {
@@ -96,6 +99,10 @@ describe("DvorishcheWindow", () => {
     expect(pageSrc).toContain("transferDvorishcheExcessToMetelka(seconds)");
     expect(pageSrc).toContain("void handleStartMetelka()");
     expect(pageSrc).toContain("confirmMetelkaShovel()");
+    expect(pageSrc).toContain(
+      "shovelPending={metelkaAsShovel && !metelkaResultOpen}",
+    );
+    expect(pageSrc).not.toContain("shovelPending={false}");
     expect(pageSrc).toContain("void handleAcknowledgeExcessResult()");
     expect(pageSrc).toContain('enterFieldMode("dvorishche")');
     expect(cssSrc).toContain('data-dvorishche-window="true"');

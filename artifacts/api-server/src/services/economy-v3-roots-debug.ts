@@ -145,6 +145,10 @@ const V3_DEBUG_SELECT = `
   v3_generation_frozen_at,
   v3_insurance_deadline_at,
   v3_generation_progress,
+  v3_free_generation_progress,
+  v3_water_cycle_progress,
+  v3_sun_cycle_progress,
+  v3_fertilizer_cycle_progress,
   v3_generation_rr_cursor,
   v3_first_transferred_root,
   v3_transferred_roots,
@@ -499,6 +503,9 @@ export async function debugMutateEconomyV3Roots(
                v3_reserve_fertilizer_seconds = 0,
                v2_excess_seconds = $3,
                v3_generation_progress = 0,
+               v3_water_cycle_progress = 0,
+               v3_sun_cycle_progress = 0,
+               v3_fertilizer_cycle_progress = 0,
                v3_generation_rr_cursor = 0,
                v3_generation_frozen_at = NULL,
                v3_insurance_deadline_at = NULL,
@@ -548,6 +555,9 @@ export async function debugMutateEconomyV3Roots(
                v3_reserve_sun_seconds = 0,
                v3_reserve_fertilizer_seconds = 0,
                v3_generation_progress = 0,
+               v3_water_cycle_progress = 0,
+               v3_sun_cycle_progress = 0,
+               v3_fertilizer_cycle_progress = 0,
                v3_generation_rr_cursor = 0,
                v3_generation_frozen_at = NULL,
                v3_insurance_deadline_at = NULL,
@@ -596,6 +606,9 @@ export async function debugMutateEconomyV3Roots(
       locked.v3_reserve_sun_seconds = 0;
       locked.v3_reserve_fertilizer_seconds = 0;
       locked.v3_generation_progress = 0;
+      locked.v3_water_cycle_progress = 0;
+      locked.v3_sun_cycle_progress = 0;
+      locked.v3_fertilizer_cycle_progress = 0;
       locked.v3_generation_rr_cursor = 0;
       locked.v3_generation_frozen_at = null;
       locked.v3_insurance_deadline_at = null;
@@ -807,6 +820,9 @@ export async function debugMutateEconomyV3Roots(
                v3_reserve_sun_seconds = $6,
                v3_reserve_fertilizer_seconds = $7,
                v3_generation_progress = 0,
+               v3_water_cycle_progress = 0,
+               v3_sun_cycle_progress = 0,
+               v3_fertilizer_cycle_progress = 0,
                v3_generation_anchor_at = $8,
                v3_first_transferred_root = NULL,
                v3_transferred_roots = '{}'::text[],
@@ -867,6 +883,9 @@ export async function debugMutateEconomyV3Roots(
         locked.v3_first_transferred_root = null;
         locked.v3_transferred_roots = [];
         locked.v3_generation_progress = 0;
+        locked.v3_water_cycle_progress = 0;
+        locked.v3_sun_cycle_progress = 0;
+        locked.v3_fertilizer_cycle_progress = 0;
         locked.v3_generation_anchor_at = new Date(nowMs);
         locked.v3_generation_frozen_at = null;
         locked.v3_insurance_deadline_at = null;

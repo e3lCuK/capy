@@ -15,7 +15,9 @@ import {
   markMetelkaXpAnimationShown,
   metelkaPendingClaimToken,
   metelkaXpShownStorageKey,
+  metelkaPendingFromFreshSnapshot,
   normalizeMetelkaPendingReward,
+  shouldKeepLateMetelkaFinish,
   shouldRenderMetelkaAsShovel,
   shouldShowMetelkaFinishXpAnimation,
   unmarkMetelkaXpAnimationShown,
@@ -225,6 +227,8 @@ describe("Metelka clear / finish / claim wiring (source)", () => {
 
   it("GamePage: finish stores metelkaPendingReward; XP flash path; no Care coin", () => {
     expect(page).toContain("metelkaPendingReward: res.metelkaPendingReward");
+    expect(page).toContain("shouldKeepLateMetelkaFinish");
+    expect(page).toContain("metelkaPendingFromFreshSnapshot");
     expect(page).toContain("normalizeMetelkaPendingReward");
     expect(page).toContain("MetelkaRewardCoin");
     expect(page).toContain("claimMetelkaPendingReward");
@@ -314,6 +318,76 @@ describe("Metelka clear / finish / claim wiring (source)", () => {
     expect(page).toContain("handleClaimAll");
     expect(page).toContain("api.claimAll");
     expect(page).toContain("tree-apple-coin");
+  });
+});
+
+describe("metelka finish arriving after a poll", () => {
+  it("a fresh snapshot installs the pending reward the poll used to drop", () => {
+    const installed = metelkaPendingFromFreshSnapshot(
+      undefined,
+      activePending(),
+      true,
+    );
+    expect(installed?.active).toBe(true);
+    expect(installed?.claimToken).toBe("tok-finish-1");
+  });
+
+  it("a stale snapshot keeps the local pending reward", () => {
+    const kept = metelkaPendingFromFreshSnapshot(
+      activePending(),
+      undefined,
+      false,
+    );
+    expect(kept?.claimToken).toBe("tok-finish-1");
+  });
+
+  it("a fresh claimed snapshot clears the local shovel", () => {
+    const cleared = metelkaPendingFromFreshSnapshot(
+      activePending(),
+      activePending({ active: false, claimToken: null }),
+      true,
+    );
+    expect(cleared?.active).toBe(false);
+  });
+
+  it("a late finish still applies after the session key was cleared", () => {
+    expect(
+      shouldKeepLateMetelkaFinish({
+        liveSessionKey: null,
+        requestedSessionKey: "1000:5",
+        localPending: undefined,
+        responsePending: activePending(),
+      }),
+    ).toBe(true);
+  });
+
+  it("a late finish does not revive a confirmed token or another live attempt", () => {
+    markMetelkaShovelConfirmed("tok-finish-1");
+    expect(
+      shouldKeepLateMetelkaFinish({
+        liveSessionKey: null,
+        requestedSessionKey: "1000:5",
+        localPending: undefined,
+        responsePending: activePending(),
+      }),
+    ).toBe(false);
+    clearMetelkaXpAnimationShownForTests();
+    expect(
+      shouldKeepLateMetelkaFinish({
+        liveSessionKey: "2000:5",
+        requestedSessionKey: "1000:5",
+        localPending: undefined,
+        responsePending: activePending(),
+      }),
+    ).toBe(false);
+    expect(
+      shouldKeepLateMetelkaFinish({
+        liveSessionKey: "1000:5",
+        requestedSessionKey: "1000:5",
+        localPending: undefined,
+        responsePending: activePending(),
+      }),
+    ).toBe(true);
   });
 });
 

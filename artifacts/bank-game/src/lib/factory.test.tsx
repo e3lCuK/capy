@@ -39,8 +39,8 @@ describe("Factory on play field", () => {
     expect(artSrc).toContain("<button");
     expect(artSrc).toContain("FieldObjectCapital");
     expect(artSrc).toContain("factory-field.webp");
-    expect(artSrc).toContain("Sawtooth roof");
-    expect(artSrc).toContain("2×3");
+    expect(artSrc).toContain('className="factory-field-art"');
+    expect(artSrc).not.toContain('viewBox="0 0 56 48"');
     const html = renderToStaticMarkup(
       createElement(Factory, { onClick: () => {}, capital: 30_000 }),
     );

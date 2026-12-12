@@ -177,6 +177,50 @@ export function shouldShowMetelkaFinishXpAnimation(
   return !hasMetelkaXpAnimationShown(token);
 }
 
+/**
+ * A newer game snapshot may replace the yard session. The pending reward is
+ * part of that same snapshot. Keeping the previous local value drops «Уход»
+ * when a poll lands before the finish response.
+ * An omitted server field does not clear a reward the client already has.
+ */
+export function metelkaPendingFromFreshSnapshot(
+  local: MetelkaPendingRewardUi | null | undefined,
+  server: MetelkaPendingRewardUi | null | undefined,
+  adoptSnapshot: boolean,
+): MetelkaPendingRewardUi | undefined {
+  if (!adoptSnapshot || server === undefined) {
+    return normalizeMetelkaPendingReward(local ?? undefined);
+  }
+  return normalizeMetelkaPendingReward(server);
+}
+
+/**
+ * Finish response may arrive after a poll has already cleared the session key.
+ * Still apply that reward unless another attempt is on screen, a different
+ * claim is waiting, or this token was already confirmed.
+ */
+export function shouldKeepLateMetelkaFinish(input: {
+  liveSessionKey: string | null;
+  requestedSessionKey: string;
+  localPending: MetelkaPendingRewardUi | null | undefined;
+  responsePending: MetelkaPendingRewardUi | null | undefined;
+}): boolean {
+  const responseToken = metelkaPendingClaimToken(input.responsePending);
+  if (responseToken == null) {
+    return input.liveSessionKey === input.requestedSessionKey;
+  }
+  if (hasMetelkaShovelConfirmed(responseToken)) return false;
+  const localToken = metelkaPendingClaimToken(input.localPending);
+  if (localToken != null && localToken !== responseToken) return false;
+  if (
+    input.liveSessionKey != null &&
+    input.liveSessionKey !== input.requestedSessionKey
+  ) {
+    return false;
+  }
+  return true;
+}
+
 /** Normalize API / finish / claim snapshot into game state field. */
 export function normalizeMetelkaPendingReward(
   raw: MetelkaPendingRewardUi | null | undefined,

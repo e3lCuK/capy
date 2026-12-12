@@ -210,6 +210,58 @@ describe("v0.4 Excess is not a mode that disables RR", () => {
     expect(r.rootFertilizerSeconds).toBe(0);
   });
 
+  it("full K=0 cells keep the 49:49 remainder and do not gain energy", () => {
+    const remainder = 611 / 3600;
+    const full = {
+      capital: 0,
+      excessCapital: 0,
+      rootCapitals: { water: 0, sun: 0, fertilizer: 0 },
+      dailyCapSeconds: 20,
+      visitBonusSeconds: 5,
+      rootWaterSeconds: 25,
+      rootSunSeconds: 25,
+      rootFertilizerSeconds: 25,
+      freeGenerationProgress: remainder,
+      generationProgress: remainder,
+      generationAnchorAt: NOW - 2 * 3600 * 1000,
+    };
+    const held = settleFreeParallel(full);
+    expect(held.effectivePresetSeconds).toBe(25);
+    expect(held.rootWaterSeconds).toBe(25);
+    expect(held.rootSunSeconds).toBe(25);
+    expect(held.rootFertilizerSeconds).toBe(25);
+    expect(held.freeWholeSeconds).toBe(0);
+    expect(held.excessGenerated).toBe(0);
+    expect(held.generationProgress).toBe(0);
+    const crept = settleFreeParallel({
+      ...full,
+      generationAnchorAt: NOW - 600 * 1000,
+    });
+    expect(crept.rootWaterSeconds).toBe(25);
+    expect(crept.generationProgress).toBe(0);
+
+    const resumed = settleFreeParallel({
+      ...full,
+      rootWaterSeconds: 20,
+      generationProgress: held.generationProgress,
+      generationAnchorAt: NOW - 3600 * 1000,
+      nowMs: NOW,
+    });
+    expect(resumed.rootWaterSeconds).toBe(21);
+    expect(resumed.rootSunSeconds).toBe(25);
+    expect(resumed.rootFertilizerSeconds).toBe(25);
+    expect(resumed.generationProgress).toBe(0);
+
+    const treeStillOpen = settleFreeParallel({
+      ...full,
+      rootSunSeconds: 0,
+      generationAnchorAt: NOW - 600 * 1000,
+    });
+    expect(treeStillOpen.rootWaterSeconds).toBe(25);
+    expect(treeStillOpen.rootSunSeconds).toBe(0);
+    expect(treeStillOpen.generationProgress).toBeCloseTo(remainder + 600 / 3600, 8);
+  });
+
   it("T(0) still fills a K=0 object that has room while another button is at cap", () => {
     const r = settleFreeParallel({
       dailyCapSeconds: 20,

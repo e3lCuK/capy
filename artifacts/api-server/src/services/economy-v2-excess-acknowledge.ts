@@ -24,6 +24,7 @@ import {
   roundMoneyToKopecks,
 } from "./economy-v2-excess-income";
 import { EXCESS_SESSION_RESULT_SELECT } from "./economy-v2-excess-finish";
+import { persistTreeCapitalCreditDelta } from "./economy-v3-cycle-duration-delta";
 import {
   clearExcessSessionSqlParams,
   EconomyV2ExcessSessionError,
@@ -220,7 +221,9 @@ export async function acknowledgeV2(
 
   // Prefer totalPaid when both components were computed; credited tracks applied.
   void totalPaid;
-  return roundMoneyToKopecks(credited);
+  const paid = roundMoneyToKopecks(credited);
+  await persistTreeCapitalCreditDelta(client, userId, paid);
+  return paid;
 }
 
 async function acknowledgeLegacy(
@@ -283,6 +286,7 @@ async function acknowledgeLegacy(
        WHERE user_id = $1`,
       [String(userId), credit],
     );
+    await persistTreeCapitalCreditDelta(client, userId, credit);
     const earnedDate = new Date().toLocaleDateString("ru-RU");
     await client.query(
       `INSERT INTO income_history(user_id, amount, type, earned_date)

@@ -28,6 +28,10 @@ export const ECONOMY_V3_ROOT_MIGRATION_SQL: readonly string[] = [
    * Excess generation_progress so free energy keeps ticking while Excess mints.
    */
   `ALTER TABLE game_state ADD COLUMN IF NOT EXISTS v3_free_generation_progress NUMERIC NOT NULL DEFAULT 0`,
+  /** Null means the profile still uses the shared clocks. */
+  `ALTER TABLE game_state ADD COLUMN IF NOT EXISTS v3_water_cycle_progress NUMERIC`,
+  `ALTER TABLE game_state ADD COLUMN IF NOT EXISTS v3_sun_cycle_progress NUMERIC`,
+  `ALTER TABLE game_state ADD COLUMN IF NOT EXISTS v3_fertilizer_cycle_progress NUMERIC`,
   `ALTER TABLE game_state ADD COLUMN IF NOT EXISTS v3_care_activity_kind TEXT NULL`,
   `ALTER TABLE game_state ADD COLUMN IF NOT EXISTS v3_care_activity_preset_seconds INTEGER NULL`,
   `ALTER TABLE game_state ADD COLUMN IF NOT EXISTS v3_care_activity_started_at TIMESTAMP NULL`,
@@ -112,6 +116,14 @@ export const ECONOMY_V3_ROOT_MIGRATION_SQL: readonly string[] = [
    * pending ₽ (tree / storage / juice). Cleared on claim. Metelka is separate.
    */
   `ALTER TABLE game_state ADD COLUMN IF NOT EXISTS pending_income_object TEXT NULL`,
+  /**
+   * Last confirmed ΔT for each energy object: T(K after) − T(K before),
+   * in whole seconds. Null until that object's capital changes. 0 is a real
+   * change that rounded away and must stay hidden.
+   */
+  `ALTER TABLE game_state ADD COLUMN IF NOT EXISTS v3_cycle_delta_tree_seconds INTEGER`,
+  `ALTER TABLE game_state ADD COLUMN IF NOT EXISTS v3_cycle_delta_storage_seconds INTEGER`,
+  `ALTER TABLE game_state ADD COLUMN IF NOT EXISTS v3_cycle_delta_juice_seconds INTEGER`,
 ];
 
 /**

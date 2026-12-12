@@ -89,11 +89,13 @@ function parseSnapshot(
   if (capturedAtMs > nowMs + 5_000) return null;
   const remaining = (deadlineAtMs - nowMs) / 1000;
   if (remaining > totalSeconds + 5) return null;
+  const revision = Number(o.stateRevision);
   return {
     source: "cycle",
     deadlineAtMs: Math.trunc(deadlineAtMs),
     totalSeconds,
     capturedAtMs: Math.trunc(capturedAtMs),
+    ...(Number.isFinite(revision) ? { stateRevision: Math.trunc(revision) } : {}),
   };
 }
 
@@ -104,11 +106,13 @@ export function persistV3RootWaitClocks(
   for (const [key, snap] of clocks) {
     if (!key || key === "financial") continue;
     if (snap?.source !== "cycle") continue;
+    const revision = Number(snap.stateRevision);
     next[key] = {
       source: "cycle",
       deadlineAtMs: Math.trunc(snap.deadlineAtMs),
       totalSeconds: snap.totalSeconds,
       capturedAtMs: Math.trunc(snap.capturedAtMs),
+      ...(Number.isFinite(revision) ? { stateRevision: Math.trunc(revision) } : {}),
     };
   }
   memoryClocks = next;

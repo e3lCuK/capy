@@ -1110,18 +1110,6 @@ img.reward-credit-juice-icon,
   background: #a0c250;
 }
 
-.game-area-bg-ground {
-  position: absolute;
-  bottom: 0;
-  left: 0;
-  right: 0;
-  height: var(--v3-ground-height, 220px);
-  display: block;
-  z-index: 0;
-  pointer-events: none;
-  overflow: visible;
-}
-
 /*
  * WORLD ground raster — one 1920×1080 image, not a tiled texture.
  * screen = world − camera (same crop as .iso-grid-overlay).
@@ -1382,6 +1370,36 @@ img.reward-credit-juice-icon,
     );
     --hud-cluster-gap: clamp(4px, 1.4cqi, 8px);
     --hud-xp-gap: clamp(4px, 1.1cqi, 6px);
+    --level-hex-w: calc(var(--hud-row-h) * 167 / 192);
+    --level-side-left: max(var(--hud-inset, 12px), env(safe-area-inset-left, 0px));
+    --level-side-right: max(var(--hud-inset, 12px), env(safe-area-inset-right, 0px));
+    /* Each side keeps its own inset. Counting the left cutout twice,
+       together with the plaque, made this length negative and the
+       used bar width 0. The gem stayed. */
+    --level-bar-free: calc(
+      (100cqi + 2 * var(--hud-pad-x, 20px))
+      - (var(--level-side-left) + var(--capital-banner-w) + 8px)
+      - (var(--level-side-right) + var(--capital-banner-w) + 8px)
+      - (clamp(26px, 7.4cqi, 30px) * var(--hud-scale, 1))
+      - var(--hud-xp-gap, 4px)
+    );
+    /* Pixels to the right of the plaque, after the gem. */
+    --level-bar-room: calc(
+      (100cqi + 2 * var(--hud-pad-x, 20px))
+      - var(--level-side-left)
+      - var(--capital-banner-w)
+      - var(--hud-xp-gap, 4px)
+      - var(--level-hex-w)
+      - var(--hud-xp-gap, 4px)
+      - var(--level-side-right)
+    );
+    --level-bar-cap: min(400px, calc(200px * var(--hud-scale, 1)));
+    --level-bar-target: min(
+      var(--level-bar-cap),
+      max(var(--level-bar-free), min(72px, max(0px, var(--level-bar-room))))
+    );
+    --level-bar-w: min(var(--level-bar-target), max(0px, var(--level-bar-room)));
+    --level-stack-w: calc(var(--level-hex-w) + var(--hud-xp-gap, 4px) + var(--level-bar-w));
   }
   .field-hud {
     display: flex;
@@ -1408,14 +1426,20 @@ img.reward-credit-juice-icon,
   .field-level-badge-stack {
     position: absolute;
     top: max(var(--hud-inset, 12px), env(safe-area-inset-top, 0px));
-    left: 50%;
+    /* Viewport center when the plaque is clear. Otherwise pin the
+       left edge just after the plaque so the gem cannot cover it. */
+    left: clamp(
+      calc(var(--level-side-left) + var(--capital-banner-w) + 8px),
+      calc(50% - var(--level-stack-w) / 2),
+      calc(100% - var(--level-side-right) - var(--level-stack-w))
+    );
     right: auto;
     order: 0;
     flex: none;
     width: max-content;
-    max-width: none;
+    max-width: calc(100% - var(--level-side-left) - var(--level-side-right));
     margin: 0;
-    transform: translateX(-50%);
+    transform: none;
     align-items: flex-start;
   }
   .field-level-badge-stack .lvl-badge-wrap,
@@ -1429,20 +1453,7 @@ img.reward-credit-juice-icon,
   }
   .field-level-badge-stack .lvl-xp-track {
     flex: 0 0 auto;
-    width: min(
-      400px,
-      calc(200px * var(--hud-scale, 1)),
-      calc(
-        (100cqi + 2 * var(--hud-pad-x, 20px))
-        - 2 * (
-          max(var(--hud-inset, 12px), env(safe-area-inset-left, 0px))
-          + var(--capital-banner-w)
-          + 8px
-        )
-        - (clamp(26px, 7.4cqi, 30px) * var(--hud-scale, 1))
-        - var(--hud-xp-gap, 4px)
-      )
-    );
+    width: var(--level-bar-w);
     min-width: 0;
     max-width: none;
     height: var(--hud-xp-h);
@@ -2955,14 +2966,6 @@ button.field-stub-host--hit {
 .factory-art-wrap::after {
   content: none;
 }
-.factory-art {
-  position: relative;
-  z-index: 1;
-  display: block;
-  width: 52px;
-  height: 44px;
-  translate: 0 calc(-1 * var(--iso-art-back, 0px));
-}
 .factory-field-art {
   display: block;
   position: absolute;
@@ -3009,14 +3012,6 @@ button.field-stub-host--hit {
 }
 .dvorishche-art-wrap::after {
   content: none;
-}
-.dvorishche-art {
-  position: relative;
-  z-index: 1;
-  display: block;
-  width: 52px;
-  height: 44px;
-  translate: 0 calc(-1 * var(--iso-art-back, 0px));
 }
 .dvorishche-field-art {
   display: block;
@@ -3998,14 +3993,6 @@ img.tree-reward-token--apple {
 .apple-basket-art-wrap::after {
   content: none;
 }
-.apple-basket-art {
-  position: relative;
-  z-index: 1;
-  display: block;
-  width: 36px;
-  height: 46px;
-  translate: 0 calc(-1 * var(--iso-art-back, 0px));
-}
 .warehouse-field-art {
   display: block;
   position: absolute;
@@ -4534,12 +4521,35 @@ img.tree-reward-token--apple {
   object-fit: contain;
   pointer-events: none;
 }
+.warehouse-hourglass-readout {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  min-width: 0;
+}
 .warehouse-hourglass-time {
   font-size: 15px;
   font-weight: 800;
   line-height: 1;
   font-variant-numeric: tabular-nums;
   color: #c45a12;
+}
+.cycle-duration-delta {
+  margin: 0;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+  text-align: center;
+}
+.cycle-duration-delta--shorter {
+  color: #7d8b78;
+}
+.cycle-duration-delta--longer {
+  color: #a38484;
 }
 .warehouse-hourglass[data-hourglass-tone="gold"] .warehouse-hourglass-time {
   color: #c9920a;
@@ -5832,8 +5842,7 @@ button.warehouse-energy-cell:disabled {
   display: none;
 }
 
-.tree-stage-art .factory-art-wrap,
-.tree-stage-art .factory-art {
+.tree-stage-art .factory-art-wrap {
   width: 40px;
   height: 34px;
 }
@@ -8804,13 +8813,13 @@ body.modal-open {
   100% { transform: translateY(-72px); opacity: 0; }
 }
 
-/* Action buttons */
+/* Action buttons. They portal into the object cloud, never the left HUD. */
 .session-actions-wrap {
-  position: absolute;
-  top: 50%;
-  left: 12px;
+  position: relative;
+  top: auto;
+  left: auto;
   right: auto;
-  transform: translateY(-50%);
+  transform: none;
   z-index: 15;
   display: flex;
   justify-content: flex-start;
@@ -14884,13 +14893,11 @@ canvas {
    * Timer is nested in the chest host (tall hourglass tucked under the lid).
    * Actions sit just above the column (same 6px).
    *
-   * Ground SVG sits on the floor. --v3-ground-height is the grass band
-   * (same green as the field); --v3-field-lift plants tree / props on it.
+   * The world raster is the floor. --v3-field-lift plants tree / props on it.
    * --v3-trunk-join stays 0 — no brown dungeon under the grass.
    */
   --v3-horizon-drop: 0px;
   --v3-trunk-join: calc(var(--v2-scene-lift) - var(--v3-horizon-drop));
-  --v3-ground-height: 220px;
   --v3-field-lift: 72px;
   --v3-sky-top: 168px;
   --v3-sky-hud-width: 340px;
@@ -14975,20 +14982,6 @@ canvas {
 .game-area--v2-mocks .game-tree-wrap .tree-wrapper {
   position: relative;
   z-index: 1;
-}
-
-.game-area--v2-mocks .game-area-bg-ground {
-  bottom: var(--v2-scene-lift);
-  z-index: 3;
-}
-
-/*
- * Grass band on the floor. Height = --v3-ground-height (matches viewBox).
- */
-.game-area--v3-roots .game-area-bg-ground {
-  bottom: var(--v3-trunk-join);
-  height: var(--v3-ground-height, 220px);
-  z-index: 3;
 }
 
 .game-area--v3-roots .v2-underground-soil {
@@ -17300,6 +17293,13 @@ button.v3-capital-badge:focus-visible {
     max-width: none;
   }
 
+  /* The factory card is the tallest object window. Centering it in the
+     full-height row pushes «Произвести» past the bottom of a narrow phone.
+     Pin the card to the top; the existing max-height still scrolls the body. */
+  .game-area--v3-roots[data-factory-window="true"] .v3-sky-row {
+    align-items: flex-start;
+  }
+
   .streak-widget-modal {
     flex: 1 1 auto;
     width: auto;
@@ -17425,21 +17425,8 @@ button.v3-capital-badge:focus-visible {
 @media (max-width: 900px) and (max-height: 500px) {
   .game-area {
     --hud-gear-size: calc(clamp(32px, 9.2cqi, 44px) * 0.82);
-  }
-  .field-level-badge-stack .lvl-xp-track {
-    width: min(
-      400px,
-      calc(
-        (100cqi + 2 * var(--hud-pad-x, 20px))
-        - 2 * (
-          max(var(--hud-inset, 12px), env(safe-area-inset-left, 0px))
-          + var(--capital-banner-w)
-          + 8px
-        )
-        - (clamp(26px, 7.4cqi, 30px) * var(--hud-scale, 1))
-        - var(--hud-xp-gap, 4px)
-      )
-    );
+    /* Same free-space width as portrait, without the 200px scale cap. */
+    --level-bar-cap: 400px;
   }
   .game-gear-btn[data-debug-panel-toggle="true"]::before {
     content: "";

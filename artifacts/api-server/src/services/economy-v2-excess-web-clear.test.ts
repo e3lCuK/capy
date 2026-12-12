@@ -92,6 +92,8 @@ const { connectMock, releaseMock, state } = vi.hoisted(() => {
       };
     }
 
+    if (text.includes("v3_cycle_delta_")) return { rows: [] };
+
     throw new Error(`Unexpected SQL in excess-web-clear test mock: ${text}`);
   });
 

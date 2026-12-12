@@ -24,7 +24,7 @@ import {
   mergeV3RootWaitTimerSnapshot,
   resolveGoldFlaskExcessFreeze,
   resolveV3RootWaitTimerDisplay,
-  shouldPinGoldFlaskExcessFreeze,
+  shouldPinCapacityFullFlaskDisplay,
   V3_ROOT_WAIT_HANDOFF_PROTECT_MS,
   v3RootWaitTimerClockKey,
   type V3RootWaitTimerSnapshot,
@@ -38,6 +38,8 @@ import V3WaitTimerHourglass from "./V3WaitTimerHourglass";
 type Props = {
   v3Roots: EconomyV3RootsState | null | undefined;
   capital: number;
+  /** Tree, warehouse or factory. The clock is this object, not the capital. */
+  objectKind?: "water" | "sun" | "fertilizer" | null;
   tutorialDone: boolean;
   nowMs: number;
   frozen?: boolean;
@@ -77,6 +79,7 @@ const IDLE_TIMER = {
 export default function V3RootWaitTimer({
   v3Roots,
   capital,
+  objectKind = null,
   tutorialDone,
   nowMs,
   frozen = false,
@@ -154,17 +157,22 @@ export default function V3RootWaitTimer({
       const goldKey = v3RootWaitTimerClockKey({
         financialMode: false,
         capital,
+        objectKind,
       });
       clocksByKeyRef.current.set(goldKey, prevSnapshotRef.current);
       persistV3RootWaitClocks(clocksByKeyRef.current);
     }
-  }, [financialMode, capital]);
+  }, [financialMode, capital, objectKind]);
 
   const displayNowMs = holdFrozen && frozenNowMs != null ? frozenNowMs : nowMs;
   const financialNowMs =
     financialMode && !holdFrozen && greyTickMs > 0 ? greyTickMs : displayNowMs;
 
-  const clockKey = v3RootWaitTimerClockKey({ financialMode, capital });
+  const clockKey = v3RootWaitTimerClockKey({
+    financialMode,
+    capital,
+    objectKind,
+  });
   let protectClockRestore = false;
   if (clockKeyRef.current !== clockKey) {
     if (
@@ -274,6 +282,7 @@ export default function V3RootWaitTimer({
       capital,
       nowMs: displayNowMs,
       tutorialDone,
+      objectKind,
     });
     return mergeV3RootWaitTimerSnapshot({
       prev: prevSnapshotRef.current,
@@ -297,19 +306,31 @@ export default function V3RootWaitTimer({
     v3Roots?.generation?.cycleDurationSeconds,
     v3Roots?.generation?.progress,
     v3Roots?.generation?.freeProgress,
+    v3Roots?.generation?.objectProgress?.water,
+    v3Roots?.generation?.objectProgress?.sun,
+    v3Roots?.generation?.objectProgress?.fertilizer,
+    v3Roots?.stateRevision,
+    objectKind,
   ]);
 
   const careHoldExcess =
     v3Roots?.careCycle?.status === "in_progress" &&
     v3Roots?.careCycle?.holdExcess === true;
-  const pinGoldExcess =
-    shouldPinGoldFlaskExcessFreeze({ careHoldExcess }) && capital > 0;
+  // K=0 full pool uses the same opening label. The saved cycle stays on the
+  // server; drop only the local deadline so unfreeze reads that fraction.
+  const pinCapacityLabel =
+    holdFrozen &&
+    shouldPinCapacityFullFlaskDisplay({
+      financialMode,
+      capital,
+      careHoldExcess,
+    });
 
   useLayoutEffect(() => {
     if (financialMode) return;
-    // Capacity Excess gold freeze (11:59): drop leftover so F5 / unfreeze
-    // start a fresh T(K). Care-hold keeps the mid-cycle save.
-    if (holdFrozen && pinGoldExcess) {
+    // Capacity freeze (T(K)−1): drop the local deadline so F5 / unfreeze
+    // read the server cycle. Care-hold keeps the mid-cycle save.
+    if (holdFrozen && pinCapacityLabel) {
       clocksByKeyRef.current.delete(clockKey);
       persistV3RootWaitClocks(clocksByKeyRef.current);
       prevSnapshotRef.current = null;
@@ -322,7 +343,7 @@ export default function V3RootWaitTimer({
       clocksByKeyRef.current.set(clockKey, snapshot);
       persistV3RootWaitClocks(clocksByKeyRef.current);
     }
-  }, [snapshot, financialMode, holdFrozen, pinGoldExcess, clockKey]);
+  }, [snapshot, financialMode, holdFrozen, pinCapacityLabel, clockKey]);
 
   const liveTimer = financialTimer
     ? {
@@ -358,9 +379,9 @@ export default function V3RootWaitTimer({
       return;
     }
 
-    // Capital-backed capacity excess: pin T(K)−1s (10k → 11:59), never the
-    // leftover 10:xx from the cycle that filled the last object / tutorial handoff.
-    if (pinGoldExcess) {
+    // Full pool: pin T(K)−1s (K=0 → 59:59, 10k → 11:59), never the leftover
+    // of the cycle that filled the cell (that leftover read 49:49 at K=0).
+    if (pinCapacityLabel) {
       const pinned = resolveGoldFlaskExcessFreeze({
         cycleDurationSeconds: freezeCycleSeconds,
       });
@@ -406,18 +427,24 @@ export default function V3RootWaitTimer({
     financialMode,
     frozenHold,
     liveTimer,
-    pinGoldExcess,
+    pinCapacityLabel,
     freezeCycleSeconds,
     v3Roots?.generation?.progress,
     v3Roots?.generation?.cycleDurationSeconds,
   ]);
 
+  const capacityHold = pinCapacityLabel
+    ? resolveGoldFlaskExcessFreeze({
+        cycleDurationSeconds: freezeCycleSeconds,
+      })
+    : null;
+  const held = capacityHold ?? frozenHold;
   const timer =
-    holdFrozen && frozenHold
+    holdFrozen && held
       ? {
           kind: "countdown" as const,
-          timeLabel: frozenHold.timeLabel,
-          barProgress: frozenHold.barProgress,
+          timeLabel: held.timeLabel,
+          barProgress: held.barProgress,
           pulse: false,
           seconds: 0,
         }

@@ -17,6 +17,7 @@ import {
   excessWebIndexLabel,
   filterVisibleExcessWebs,
 } from "@/lib/excessWebClearUi";
+import { excessWebAxisCss, excessWebExtentPx } from "@/lib/metelkaWebFrame";
 import ExcessWebIcon from "./ExcessWebIcon";
 
 type WebRewardKind = "regular" | "special" | "base_income" | "progress";
@@ -338,10 +339,10 @@ function WebMarker({
     web.id === "web-special";
   const size = excessWebDisplaySize(web.size);
   const hit = excessWebHitSize(size);
-  const half = hit / 2;
   const rotation = Number.isFinite(web.rotation) ? web.rotation : 0;
-  const left = `clamp(${half}px, ${(web.x * 100).toFixed(3)}%, calc(100% - ${half}px))`;
-  const top = `clamp(${half}px, ${(web.y * 100).toFixed(3)}%, calc(100% - ${half}px))`;
+  const extent = excessWebExtentPx(size, hit, rotation);
+  const left = excessWebAxisCss(web.x, extent);
+  const top = excessWebAxisCss(web.y, extent);
   const index = excessWebIndexLabel(web.id);
   const label = isBaseIncome
     ? "Собрать базовый доход"
@@ -372,6 +373,8 @@ function WebMarker({
       data-excess-web-size={web.size}
       data-excess-web-display-px={size.toFixed(2)}
       data-excess-web-hit-px={hit.toFixed(2)}
+      data-excess-web-extent-px={extent.toFixed(2)}
+      data-excess-web-frame-fit="true"
       data-excess-web-cleared={web.cleared ? "true" : "false"}
       data-excess-web-exiting={exiting ? "true" : "false"}
       disabled={!clickable}

@@ -321,7 +321,8 @@ describe("ExcessCleaningWebLayer visual size / color", () => {
     expect(html).toContain('data-excess-web-size="0.9"');
     expect(html).toContain('data-excess-web-display-px="37.80"');
     expect(html).toContain('data-excess-web-hit-px="57.80"');
-    // Soft edge clamp preserves % for mid-field webs while protecting edges
+    expect(html).toContain('data-excess-web-frame-fit="true"');
+    expect(html).toContain("var(--metelka-frame, 16px)");
     expect(html).toContain("clamp(");
     expect(html).toContain("translate(-50%, -50%)");
   });

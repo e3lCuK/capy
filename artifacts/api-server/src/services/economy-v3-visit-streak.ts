@@ -1,8 +1,9 @@
 /**
- * Visit-day streak on authenticated game-state load.
+ * Visit-day streak when the player’s tab is visible.
  *
  * Economy v3 does not complete the legacy Care session, so last_streak_date
- * was never ticked on a new calendar day. Opening the game is the visit.
+ * was never ticked on a new calendar day. A background state load is not a
+ * visit: the client must send recordVisit=1 together with its calendar date.
  */
 import {
   nextVisitStreakDays,
@@ -10,6 +11,27 @@ import {
 } from "./economy-v3-effective-capacity";
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
+
+/** Calendar YYYY-MM-DD from a stored date. Time suffixes and Date values use UTC. */
+export function asCalendarDate(raw: unknown): string | null {
+  if (raw == null) return null;
+  if (raw instanceof Date) {
+    if (Number.isNaN(raw.getTime())) return null;
+    return raw.toISOString().slice(0, 10);
+  }
+  if (typeof raw !== "string") return null;
+  const value = raw.trim();
+  if (!value) return null;
+  if (ISO_DATE.test(value)) return value;
+  const day = value.slice(0, 10);
+  if (
+    ISO_DATE.test(day) &&
+    (value.length === 10 || value[10] === "T" || value[10] === " ")
+  ) {
+    return day;
+  }
+  return null;
+}
 
 export function shiftIsoDate(isoDate: string, deltaDays: number): string {
   const [y, m, d] = isoDate.split("-").map((part) => parseInt(part, 10));
@@ -35,6 +57,23 @@ export function parseClientVisitDate(raw: unknown, nowMs: number): string | null
   return null;
 }
 
+/**
+ * Game day to record, or null when this request must not count as a visit.
+ * Missing visitDate does not fall back to UTC. A state poll without
+ * recordVisit=1 does not count even if it repeats a date.
+ */
+export function resolveRecordedVisitDay(
+  query: { recordVisit?: unknown; visitDate?: unknown } | null | undefined,
+  nowMs: number,
+): string | null {
+  if (query == null) return null;
+  const flag = Array.isArray(query.recordVisit)
+    ? query.recordVisit[0]
+    : query.recordVisit;
+  if (flag !== "1") return null;
+  return parseClientVisitDate(query.visitDate, nowMs);
+}
+
 export type VisitStreakLoginUpdate = {
   today: string;
   newStreak: number;
@@ -47,8 +86,8 @@ export type VisitStreakLoginUpdate = {
 export function computeVisitStreakOnLogin(input: {
   nowMs: number;
   clientVisitDate?: unknown;
-  lastStreakDate: string | null;
-  lastLoginDate: string | null;
+  lastStreakDate: unknown;
+  lastLoginDate: unknown;
   currentStreak: unknown;
   totalLoginDays?: unknown;
 }): VisitStreakLoginUpdate {
@@ -56,36 +95,46 @@ export function computeVisitStreakOnLogin(input: {
     parseClientVisitDate(input.clientVisitDate, input.nowMs) ??
     utcCalendarDate(input.nowMs);
   const yesterday = shiftIsoDate(today, -1);
-  const loginChanged = input.lastLoginDate !== today;
+  const lastStreakDate = asCalendarDate(input.lastStreakDate);
+  const lastLoginDate = asCalendarDate(input.lastLoginDate);
+  const loginChanged = lastLoginDate !== today;
   const totalLoginDays = floorNonNegInt(input.totalLoginDays);
   // Old GET ticked last_login_date without last_streak_date. After that the
   // previous calendar day is gone — recover consecutive visit from login count.
   const recoveredFromLoginOnly =
-    !input.lastStreakDate &&
-    input.lastLoginDate === today &&
-    totalLoginDays >= 2;
+    !lastStreakDate && lastLoginDate === today && totalLoginDays >= 2;
 
-  let lastVisit = input.lastStreakDate || input.lastLoginDate || null;
+  let lastVisit = lastStreakDate || lastLoginDate;
   if (recoveredFromLoginOnly) {
     lastVisit = yesterday;
   }
 
+  const storedDay = resolveV3CurrentVisitDay(input.currentStreak);
   let newStreak: number;
   if (!lastVisit) {
-    newStreak = Math.max(1, resolveV3CurrentVisitDay(input.currentStreak));
+    // No recorded visit day. A stored counter is not proof of yesterday.
+    newStreak = 1;
   } else if (lastVisit === today) {
-    newStreak = Math.max(1, resolveV3CurrentVisitDay(input.currentStreak));
+    newStreak = storedDay;
   } else if (lastVisit === yesterday) {
     newStreak = nextVisitStreakDays(input.currentStreak);
   } else {
     newStreak = 1;
   }
 
+  // loginChanged is false when last_login_date was already stamped today.
+  // A gap in last_streak_date must still be saved, or the old series stays.
+  const gapNeedsStamp = lastVisit !== today && lastStreakDate !== today;
+
   return {
     today,
     newStreak,
     loginChanged,
-    persist: loginChanged || recoveredFromLoginOnly,
+    persist:
+      loginChanged ||
+      recoveredFromLoginOnly ||
+      newStreak !== storedDay ||
+      gapNeedsStamp,
   };
 }
 

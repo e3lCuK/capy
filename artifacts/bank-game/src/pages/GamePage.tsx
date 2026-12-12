@@ -163,7 +163,9 @@ import {
   markMetelkaXpAnimationShown,
   metelkaClaimErrorMessage,
   metelkaPendingClaimToken,
+  metelkaPendingFromFreshSnapshot,
   normalizeMetelkaPendingReward,
+  shouldKeepLateMetelkaFinish,
   shouldRenderMetelkaAsShovel,
   shouldShowMetelkaFinishXpAnimation,
   unmarkMetelkaXpAnimationShown,
@@ -197,6 +199,7 @@ import {
   v3ActivityChromeVars,
 } from "@/lib/v3ActivityColors";
 import {
+  applyCycleDurationDeltaCommit,
   applyEconomyV3FromServerGame,
   applyEconomyV3RootsToState,
   economyV3DebugReadout,
@@ -628,14 +631,11 @@ function resolveWaterPresetV1(bonusSeconds: number) {
 
 function SessionActionsPortal({
   target,
-  passthrough,
   children,
 }: {
   target: HTMLElement | null;
-  passthrough: boolean;
   children: ReactNode;
 }) {
-  if (passthrough) return <>{children}</>;
   if (!target) return null;
   return createPortal(children, target);
 }
@@ -2929,6 +2929,10 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
     setFarmCapitalBusy(true);
     try {
       const res = await api.assignFarmCapital(input);
+      const base = applyCycleDurationDeltaCommit(
+        stateRef.current,
+        res.cycleDurationDelta,
+      );
       if (
         !tutorialDoneRef.current &&
         (Number(res.farmCapital?.storage) || 0) > 0
@@ -2948,9 +2952,9 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
         markTutorialFactoryCapital(res.farmCapital.juice);
       }
       commitState({
-        ...stateRef.current,
+        ...base,
         balances: {
-          ...stateRef.current.balances,
+          ...base.balances,
           balance: res.balances.balance,
           vaultBalance: res.balances.vaultBalance,
           earned: res.balances.earned,
@@ -3191,6 +3195,18 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
       // Debug reset / superseded session — ignore without locking.
       if (liveKey !== sessionKey) return;
 
+      const keepFinish = (
+        responsePending: Parameters<typeof normalizeMetelkaPendingReward>[0],
+      ) =>
+        shouldKeepLateMetelkaFinish({
+          liveSessionKey: excessSessionFinishKey(
+            stateRef.current.game.v2Excess?.session,
+          ),
+          requestedSessionKey: sessionKey,
+          localPending: stateRef.current.game.metelkaPendingReward,
+          responsePending,
+        });
+
       const applyFinishSuccess = (input: {
         excess: ReturnType<typeof normalizeV2Excess>;
         metelkaPendingReward?: Parameters<
@@ -3198,11 +3214,9 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
         >[0];
         balances?: { balance: number; earned: number };
       }) => {
-        // Re-check after await: stale finish must not restore overlay.
-        if (
-          excessSessionFinishKey(stateRef.current.game.v2Excess?.session) !==
-          sessionKey
-        ) {
+        // A poll may already have cleared the session. Still store this
+        // attempt's reward; a different live attempt is left alone.
+        if (!keepFinish(input.metelkaPendingReward)) {
           return;
         }
         if (input.excess.session?.active === true) {
@@ -3252,10 +3266,7 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
 
       try {
         const res = await api.finishEconomyV2ExcessSession();
-        if (
-          excessSessionFinishKey(stateRef.current.game.v2Excess?.session) !==
-          sessionKey
-        ) {
+        if (!keepFinish(res.metelkaPendingReward)) {
           return;
         }
         applyFinishSuccess({
@@ -3264,20 +3275,17 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
           balances: res.balances,
         });
       } catch (err) {
-        // Stale after debug — swallow.
-        if (
-          excessSessionFinishKey(stateRef.current.game.v2Excess?.session) !==
-          sessionKey
-        ) {
+        const liveAfterError = excessSessionFinishKey(
+          stateRef.current.game.v2Excess?.session,
+        );
+        // Another attempt replaced this one — do not resync over it.
+        if (liveAfterError != null && liveAfterError !== sessionKey) {
           return;
         }
         // Resync: backend may already have closed the session.
         try {
           const data = await api.getState();
-          if (
-            excessSessionFinishKey(stateRef.current.game.v2Excess?.session) !==
-            sessionKey
-          ) {
+          if (!keepFinish(data.game?.metelkaPendingReward)) {
             return;
           }
           if (data.game?.v2Excess) {
@@ -4994,6 +5002,11 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
         keepLocalExcess || !energyFresh
           ? stateRef.current.game.v2Excess
           : normalizeV2Excess(data.game.v2Excess);
+      const recoveredPending = metelkaPendingFromFreshSnapshot(
+        stateRef.current.game.metelkaPendingReward,
+        data.game.metelkaPendingReward,
+        !keepLocalExcess && energyFresh,
+      );
       // v3 exclusive: apply v3Roots + excess (Metelka). Skip v2Care / v1 session.
       if (
         isEconomyV3GameCycleEnabled(data.game.v3Roots) ||
@@ -5014,6 +5027,7 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
             v2EnergySeconds: 0,
             v2EnergyAnchorAt: null,
             v2Excess: nextExcess,
+            metelkaPendingReward: recoveredPending,
           },
         };
         syncDisplayedAppleProgress(next.game.appleProgress);
@@ -5032,6 +5046,7 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
           v2EnergySeconds: data.game.v2EnergySeconds ?? next.game.v2EnergySeconds,
           v2Roots: normalizeV2Roots(data.game.v2Roots),
           v2Excess: nextExcess,
+          metelkaPendingReward: recoveredPending,
         },
       };
       commitState(applyEconomyV3FromServerGame(next, data.game));
@@ -5096,6 +5111,12 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
               Number(serverGame.totalApples) || 0,
               Number(local.game.totalApples) || 0,
             );
+        const adoptExcess = !keepLocalExcess && energyFresh;
+        const adoptedPending = metelkaPendingFromFreshSnapshot(
+          local.game.metelkaPendingReward,
+          serverGame.metelkaPendingReward,
+          adoptExcess,
+        );
         const localEarned = Number(local.balances.earned) || 0;
         const syncedEarned = reconcileMoneyAgainstTutorialRubleFloor(
           Number(data.balances?.earned) || 0,
@@ -5107,11 +5128,10 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
           (Number(local.balances.balance) || 0) - earnedSnap,
         );
         const pendingMetelkaXp = Math.floor(
-          Number(local.game.metelkaPendingReward?.xpAmount) || 0,
+          Number(adoptedPending?.xpAmount) || 0,
         );
         const holdUnclaimedMetelkaXp =
-          isMetelkaPendingClaimable(local.game.metelkaPendingReward) &&
-          pendingMetelkaXp > 0;
+          isMetelkaPendingClaimable(adoptedPending) && pendingMetelkaXp > 0;
         const syncedPlayerXp = holdUnclaimedMetelkaXp
           ? Math.max(serverGame.playerXP ?? 0, Number(local.game.playerXP) || 0)
           : (serverGame.playerXP ?? 0);
@@ -5150,6 +5170,7 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
             v2EnergySeconds: 0,
             v2EnergyAnchorAt: null,
             v2Excess: nextExcess,
+            metelkaPendingReward: adoptedPending,
           },
         };
         if (serverGame.tutorialDone !== false) {
@@ -5200,6 +5221,11 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
             serverGame.v2EnergySeconds ?? stateRef.current.game.v2EnergySeconds,
           v2Roots: normalizeV2Roots(serverGame.v2Roots),
           v2Excess: nextExcess,
+          metelkaPendingReward: metelkaPendingFromFreshSnapshot(
+            stateRef.current.game.metelkaPendingReward,
+            serverGame.metelkaPendingReward,
+            !keepLocalExcess && energyFresh,
+          ),
         },
       };
       commitState(applyEconomyV3FromServerGame(next, serverGame));
@@ -8218,28 +8244,32 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
               incomeObject,
               total,
             );
+      const withDelta = applyCycleDurationDeltaCommit(
+        cur,
+        result.cycleDurationDelta,
+      );
       commitState({
-        ...cur,
+        ...withDelta,
         balances: {
-          ...cur.balances,
+          ...withDelta.balances,
           balance:
             typeof result.balance === "number"
               ? result.balance
               : incomeObject === "tree"
-                ? cur.balances.balance + total
-                : cur.balances.balance,
+                ? withDelta.balances.balance + total
+                : withDelta.balances.balance,
           vaultBalance:
             typeof result.vaultBalance === "number"
               ? result.vaultBalance
-              : cur.balances.vaultBalance ?? 0,
+              : withDelta.balances.vaultBalance ?? 0,
           earned:
             typeof result.earned === "number"
               ? result.earned
-              : cur.balances.earned + total,
+              : withDelta.balances.earned + total,
           farmCapital: nextFarm,
         },
         game: {
-          ...cur.game,
+          ...withDelta.game,
           pendingBaseReward: 0,
           pendingBonusReward: 0,
           totalApples: claimedApples,
@@ -9615,7 +9645,7 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
               onActivate={() => {
                 void handleStartMetelka();
               }}
-              shovelPending={false}
+              shovelPending={metelkaAsShovel && !metelkaResultOpen}
               onShovel={() => confirmMetelkaShovel()}
               result={
                 excessResultPending ? game.v2Excess?.result ?? null : null
@@ -9629,6 +9659,9 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
               title={skyObjectTitle ?? "Завод I"}
               investedLabel={formatFarmCapitalAmount(farmCapital.juice)}
               investedAmount={farmCapital.juice}
+              cycleDurationDeltaSeconds={
+                game.v3Roots?.cycleDurationDeltas?.juice ?? null
+              }
               onClose={() => {
                 if (!tutorialDone && tutorialStep === "plant-sprout") {
                   setSuppressCareSky(true);
@@ -9681,6 +9714,9 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
               title={skyObjectTitle ?? "Яблоня I"}
               investedLabel={formatFarmCapitalAmount(farmCapital.tree)}
               investedAmount={farmCapital.tree}
+              cycleDurationDeltaSeconds={
+                game.v3Roots?.cycleDurationDeltas?.tree ?? null
+              }
               rewards={renderAppleWindowRewardTokens()}
               onClose={() => setSkyHudClosed(true)}
               rootSeconds={sunRootSeconds}
@@ -9713,6 +9749,9 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
               rewards={renderWarehouseRewardTokens()}
               investedLabel={formatFarmCapitalAmount(farmCapital.storage)}
               investedAmount={farmCapital.storage}
+              cycleDurationDeltaSeconds={
+                game.v3Roots?.cycleDurationDeltas?.storage ?? null
+              }
               stockOpen={warehouseStockOpen}
               onShowEnergy={() => {
                 clearWarehouseCapacityGain();
@@ -10020,6 +10059,7 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
                 <V3RootWaitTimer
                   v3Roots={game.v3Roots}
                   capital={viewCapital}
+                  objectKind={viewActivityKind ?? null}
                   tutorialDone={tutorialDone}
                   nowMs={now}
                   frozen={flaskFrozen}
@@ -10729,11 +10769,10 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
             />
           )}
         </AnimatePresence>
-        {/* Before sprout is planted: no Care activity trio on the soil band. */}
-        {sproutPlanted || viewMode === "vault" ? (
+        {/* Activity buttons live in the object cloud. No left-hand column. */}
+        {useV3RootsUi && (sproutPlanted || viewMode === "vault") ? (
         <SessionActionsPortal
           target={skyActionsSlotEl}
-          passthrough={!useV3RootsUi}
         >
         <div
           className={`session-actions-wrap${
