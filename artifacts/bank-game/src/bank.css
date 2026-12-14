@@ -17329,6 +17329,14 @@ button.v3-capital-badge:focus-visible {
   .warehouse-window,
   .farm-capital-board {
     zoom: 0.624;
+    /* Same zoom as the card. Dividing by 0.8 left a cap below the screen,
+       so a window that fits still scrolled. */
+    max-height: calc(
+      (
+          100dvh - max(8px, env(safe-area-inset-top, 0px)) -
+            max(8px, env(safe-area-inset-bottom, 0px))
+        ) / 0.624
+    );
   }
 
   .game-area {

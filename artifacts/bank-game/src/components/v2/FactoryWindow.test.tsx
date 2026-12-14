@@ -170,7 +170,10 @@ describe("FactoryWindow", () => {
       /\.warehouse-window,\s*\.farm-capital-board \{\s*width: 100%;\s*max-width: none;/,
     );
     expect(cssSrc).toMatch(
-      /@media \(max-width: 900px\) and \(max-height: 500px\)[\s\S]*?\.warehouse-window,\s*\.farm-capital-board \{\s*zoom: 0\.612;/,
+      /@media \(min-width: 720px\) and \(min-height: 501px\)[\s\S]*?\.warehouse-window,\s*\.farm-capital-board \{\s*zoom: 0\.624;[\s\S]*?\/ 0\.624/,
+    );
+    expect(cssSrc).toMatch(
+      /@media \(max-width: 900px\) and \(max-height: 500px\)[\s\S]*?\.warehouse-window,\s*\.farm-capital-board \{\s*zoom: 0\.612;[\s\S]*?\/ 0\.612/,
     );
     expect(cssSrc).toMatch(
       /\.warehouse-window,\s*\.farm-capital-board \{[\s\S]*?max-height:\s*calc\(/,
