@@ -35,6 +35,11 @@ describe("boot screen timing", () => {
 describe("boot composition scale", () => {
   it("sizes the logo, bar, and gap from one stage scale", () => {
     expect(app).toContain('className="boot-composition"');
+    expect(app).toContain("landing-farm-mark.webp");
+    expect(app).not.toContain("vault-field.webp");
+    const html = readFileSync(resolve(__dirname, "../../index.html"), "utf8");
+    expect(html).toContain('<title>Капица</title>');
+    expect(html).toContain('href="/favicon.png?v=1010"');
     const start = css.indexOf(".bank-app--boot .boot-composition {");
     const rule = css.slice(start, start + 500);
     expect(rule).toContain("--boot-scale:");

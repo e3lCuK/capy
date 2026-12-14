@@ -80,8 +80,8 @@ describe("landing page matches the demo-account screen", () => {
     expect(onboarding).toContain("vault-field.webp");
     expect(onboarding).toContain("width={88}");
     expect(onboarding).toContain("height={88}");
-    expect(app).toContain("vault-field.webp");
-    expect(app).not.toContain("landing-farm-mark.webp");
+    expect(app).toContain("landing-farm-mark.webp");
+    expect(app).not.toContain("vault-field.webp");
     expect(app).toContain("boot-progress-track.webp");
     expect(app).toContain("boot-progress-fill.webp");
     expect(app).not.toContain("Загрузка...");

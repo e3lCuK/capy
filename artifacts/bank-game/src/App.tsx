@@ -19,7 +19,7 @@ import { isEconomyV3GameCycleEnabled } from "@/lib/v3GameCycle";
 import { normalizeV2Excess } from "@/components/v2/EconomyV2EnergyDebugControls";
 import { clearPersistedEconomyClocks } from "@/lib/persistedEconomyClocks";
 import { hydrateAppleProgress } from "@/lib/appleProgressStorage";
-import vaultFieldArtUrl from "@/assets/vault-field.webp";
+import landingFarmMarkUrl from "@/assets/landing-farm-mark.webp";
 import bootProgressTrackUrl from "@/assets/boot-progress-track.webp";
 import bootProgressFillUrl from "@/assets/boot-progress-fill.webp";
 import {
@@ -96,7 +96,7 @@ function BootScreen({
         <span className="bank-loading-icon" aria-hidden="true">
           <img
             className="bank-loading-safe"
-            src={vaultFieldArtUrl}
+            src={landingFarmMarkUrl}
             alt=""
             draggable={false}
           />
