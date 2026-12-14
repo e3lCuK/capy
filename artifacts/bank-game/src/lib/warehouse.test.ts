@@ -8,6 +8,8 @@ import {
   resolveWarehouseStageFromCapacity,
   warehouseCapacityAwarded,
   warehouseRewardTokenOffset,
+  formatFieldCollectCredit,
+  formatGearCollectCredit,
   formatPlainCredit,
   inferWarehouseGearAward,
   parseWarehouseGearAward,
@@ -67,6 +69,19 @@ describe("warehouse client mirror", () => {
     expect(snap.used).toBe(40);
     expect(snap.stage).toBe(3);
     expect(displayGearProgressPercent(snap.gearProgress)).toBe(65);
+  });
+
+  it("shows the stored gear count, and a leftover only when nothing was stored", () => {
+    expect(formatFieldCollectCredit(0.22)).toBe("+22%");
+    expect(formatFieldCollectCredit(0.178)).toBe("+18%");
+    expect(formatFieldCollectCredit(1)).toBe("+1");
+    expect(formatFieldCollectCredit(1.18)).toBe("+1");
+    expect(formatFieldCollectCredit(2)).toBe("+2");
+    expect(formatFieldCollectCredit(0)).toBe("");
+    expect(formatGearCollectCredit(1, 0.5)).toBe("+1");
+    expect(formatGearCollectCredit(3, 3.2)).toBe("+3");
+    expect(formatGearCollectCredit(0, 0.22)).toBe("+22%");
+    expect(formatGearCollectCredit(0, 0)).toBe("");
   });
 
   it("parses a fractional gear award and a plain credit", () => {

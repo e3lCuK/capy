@@ -174,6 +174,34 @@ export function parseWarehouseGearAward(raw: unknown): number {
   return Math.round(n * 100) / 100;
 }
 
+/**
+ * Field collect chip.
+ * A whole resource is `+1`. A leftover is the awarded progress, `+22%`.
+ * `fractionOfOne` is the awarded share of one resource (0.22 → 22%).
+ */
+export function formatFieldCollectCredit(fractionOfOne: number): string {
+  const n = Number(fractionOfOne);
+  if (!Number.isFinite(n) || n <= 0) return "";
+  const whole = Math.floor(n + 1e-9);
+  if (whole >= 1) return `+${whole}`;
+  const pct = Math.round(n * 100);
+  if (pct >= 1) return `+${pct}%`;
+  return "+1%";
+}
+
+/**
+ * Gear collect chip. Whole gears already stored are `+N`.
+ * A session that only moved the bar keeps the leftover, `+22%`.
+ */
+export function formatGearCollectCredit(
+  stored: number,
+  fractionOfOne: number,
+): string {
+  const whole = Math.max(0, Math.floor(Number(stored) || 0));
+  if (whole >= 1) return formatFieldCollectCredit(whole);
+  return formatFieldCollectCredit(fractionOfOne);
+}
+
 /** Coin and gear credit floats: `+ n` only, no unit. */
 export function formatPlainCredit(amount: number): string {
   const n = parseWarehouseGearAward(amount);

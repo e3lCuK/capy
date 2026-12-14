@@ -228,7 +228,7 @@ describe("Metelka clear / finish / claim wiring (source)", () => {
   it("GamePage: finish stores metelkaPendingReward; XP flash path; no Care coin", () => {
     expect(page).toContain("metelkaPendingReward: res.metelkaPendingReward");
     expect(page).toContain("shouldKeepLateMetelkaFinish");
-    expect(page).toContain("metelkaPendingFromFreshSnapshot");
+    expect(page).toContain("resolveMetelkaPendingAfterSnapshot");
     expect(page).toContain("normalizeMetelkaPendingReward");
     expect(page).toContain("MetelkaRewardCoin");
     expect(page).toContain("claimMetelkaPendingReward");

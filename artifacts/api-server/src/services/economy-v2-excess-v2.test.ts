@@ -190,6 +190,7 @@ const { connectMock, releaseMock, state } = vi.hoisted(() => {
         state.game.metelka_pending_xp = params[8];
         state.game.metelka_pending_created_at = params[9];
         state.game.metelka_pending_claim_token = params[10];
+        state.game.metelka_pending_cleared_count = params[11];
         state.game.metelka_pending_claimed_at = null;
       } else if (
         params.length > 7 &&
@@ -728,6 +729,7 @@ describe("economy-v2-excess version=2", () => {
       roundMoneyToKopecks(expectedBase + gross),
     );
     expect(r.metelkaPendingReward?.claimToken).toBeTruthy();
+    expect(r.metelkaPendingReward?.clearedCount).toBe(12);
     expect(state.game.metelka_pending_active).toBe(true);
     expect(Number(state.game.pending_base_reward)).toBe(0);
     expect(Number(state.account.active_balance)).toBe(beforeBal);

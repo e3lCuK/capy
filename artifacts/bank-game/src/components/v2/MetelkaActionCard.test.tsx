@@ -425,20 +425,19 @@ describe("CareActionsRow — Metelka / cleaning / care", () => {
     }
   });
 
-  it("after Metelka game, yard row is «Уход» shovel not the care trio", () => {
+  it("after Metelka game, the yard row stays «Убраться» and never «Уход»", () => {
     const html = renderToStaticMarkup(
       <CareActionsRow
         dvorishcheMode
-        metelkaShovelPending
+        metelkaShovelPending={false}
         onMetelkaShovelClick={() => {}}
       >
         {careTrio()}
       </CareActionsRow>,
     );
-    expect(html).toContain('data-care-actions-mode="metelka-shovel"');
-    expect(html).toContain('data-care-shovel="true"');
-    expect(html).toContain('data-care-activity="metelka"');
-    expect(html).toContain('aria-label="Уход"');
+    expect(html).toContain('data-care-actions-mode="metelka"');
+    expect(html).not.toContain('data-care-shovel="true"');
+    expect(html).not.toContain('aria-label="Уход"');
     expect(html).not.toContain('aria-label="Вода"');
   });
 
@@ -446,8 +445,8 @@ describe("CareActionsRow — Metelka / cleaning / care", () => {
     const page = readSource(join(here, "../../pages/GamePage.tsx"));
     expect(page).toContain("CareActionsRow");
     expect(page).toContain("handleStartMetelka");
-    expect(page).toContain("metelkaShovelPending");
-    expect(page).toContain("confirmMetelkaShovel");
+    expect(page).toContain("metelkaShovelPending={false}");
+    expect(page).toContain("resolveYardActivitySurface");
     expect(page).toContain("startEconomyV2ExcessSession");
     expect(page).toContain("ExcessCleaningTimer");
     expect(page).toContain("hideEnergyTimer={excessCleaning}");

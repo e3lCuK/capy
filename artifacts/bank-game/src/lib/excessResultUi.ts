@@ -15,11 +15,10 @@ export function isExcessResultAvailable(
 }
 
 /**
- * The «Отщищено» card is the legacy result only.
- * A current finish settles in the request and leaves a claimable pending
- * reward. That reward is the yard «Уход» or the coin, not this card.
- * Opening the card here covers those controls and leaves the last tutorial
- * arrow locked with nothing labeled to press.
+ * Legacy «Продолжить» card only.
+ * A current finish leaves a claimable pending reward. That reward is the
+ * «Очищено» panel inside the activity (`resolveYardActivitySurface`), not
+ * this card and not a yard «Уход» button.
  */
 export function shouldOpenMetelkaResultOverlay(input: {
   sessionActive: boolean;

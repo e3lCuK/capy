@@ -53,8 +53,6 @@ type Props = {
   cleaning?: boolean;
   activateDisabled?: boolean;
   onActivate: () => void;
-  shovelPending?: boolean;
-  onShovel: () => void;
   result?: EconomyV2ExcessResultState | null;
   resultBusy?: boolean;
   onResultContinue: () => void;
@@ -106,8 +104,6 @@ export default function DvorishcheWindow({
   cleaning = false,
   activateDisabled = false,
   onActivate,
-  shovelPending = false,
-  onShovel,
   result = null,
   resultBusy = false,
   onResultContinue,
@@ -218,8 +214,7 @@ export default function DvorishcheWindow({
   const accumulatedPct = (accumulated / V3_VISUAL_SCALE_SECONDS) * 100;
   const excessReady = accumulated >= V3_CARE_PLAYABLE_MIN_SECONDS;
   const showResult = result != null && result.available === true;
-  const claimReady = shovelPending && !cleaning && !showResult;
-  const activateReady = !claimReady && !cleaning && !activateDisabled && excessReady;
+  const activateReady = !cleaning && !activateDisabled && excessReady;
   const showRocket = !rocketHidden && (tutorialBoost === "ready" || rocketLeaving);
   const rocketPulsing = showRocket && !boostPlaying && !rocketLeaving;
   const collectableCount = energySlots.reduce((count, slot) => {
@@ -528,18 +523,14 @@ export default function DvorishcheWindow({
               <button
                 type="button"
                 className={`warehouse-window-activate${
-                  claimReady || activateReady ? " warehouse-window-activate--ready" : ""
+                  activateReady ? " warehouse-window-activate--ready" : ""
                 }`}
                 data-dvorishche-activate="true"
-                data-dvorishche-activate-action={claimReady ? "shovel" : "start"}
+                data-dvorishche-activate-action="start"
                 data-dvorishche-cleaning={cleaning ? "true" : "false"}
-                disabled={claimReady ? false : cleaning || activateDisabled || !excessReady}
+                disabled={cleaning || activateDisabled || !excessReady}
                 aria-busy={cleaning ? true : undefined}
                 onClick={() => {
-                  if (claimReady) {
-                    onShovel();
-                    return;
-                  }
                   if (cleaning || activateDisabled || !excessReady) return;
                   onActivate();
                 }}
@@ -551,7 +542,7 @@ export default function DvorishcheWindow({
                   draggable={false}
                   data-dvorishche-broom="true"
                 />
-                {claimReady ? "Уход" : "Убраться"}
+                Убраться
               </button>
               {showActivateFrame ? (
                 <span

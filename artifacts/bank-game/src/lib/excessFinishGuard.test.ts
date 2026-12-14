@@ -13,6 +13,7 @@ import {
   shouldForceExcessFinish,
   shouldRequestExcessFinish,
 } from "./excessCleaningCountdown";
+import { resolveYardActivitySurface } from "./yardActivityFinish";
 
 describe("excessFinishGuard", () => {
   it("1–3. countdown/all-cleared coalesce to one finish", async () => {
@@ -290,11 +291,18 @@ describe("Metelka result overlay after the current finish", () => {
     resultAvailable: false,
   };
 
-  it("does not cover the yard when finish settled and the reward is still unclaimed", () => {
+  it("keeps the legacy card closed for version 2 and opens the finish panel instead", () => {
     expect(shouldOpenMetelkaResultOverlay(seen)).toBe(false);
     expect(
       shouldOpenMetelkaResultOverlay({ ...seen, resultVersion: 2, resultAvailable: true }),
     ).toBe(false);
+    expect(
+      resolveYardActivitySurface({
+        sessionActive: false,
+        yardWindowRequested: true,
+        pendingClaimable: true,
+      }),
+    ).toBe("result-panel");
   });
 
   it("still opens for a legacy result that is not version 1 or 2", () => {

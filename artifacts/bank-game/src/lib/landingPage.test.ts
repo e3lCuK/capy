@@ -17,10 +17,10 @@ describe("landing page matches the demo-account screen", () => {
     expect(page).toContain("Начать играть");
     expect(page).toContain("Капица");
     expect(page).not.toContain("Росток");
-    expect(page).toContain("landing-farm-mark.webp");
+    expect(page).toContain("vault-field.webp");
+    expect(page).not.toContain("landing-farm-mark.webp");
     expect(css).toMatch(/\.landing-page \.landing-mark\s*\{[^}]*width:\s*min\(181px,\s*100%/s);
     expect(css).toMatch(/\.landing-page \.landing-mark\s*\{[^}]*object-fit:\s*contain/s);
-    expect(page).not.toContain("vault-field.webp");
     expect(page).toContain("Растите капитал играючи");
     expect(page).toContain("Игра, в которой накопления превращаются в развитие фермы");
     expect(page).not.toContain("Капица — игра");
@@ -80,12 +80,12 @@ describe("landing page matches the demo-account screen", () => {
     expect(onboarding).toContain("vault-field.webp");
     expect(onboarding).toContain("width={88}");
     expect(onboarding).toContain("height={88}");
-    expect(app).toContain("landing-farm-mark.webp");
+    expect(app).toContain("vault-field.webp");
+    expect(app).not.toContain("landing-farm-mark.webp");
     expect(app).toContain("boot-progress-track.webp");
     expect(app).toContain("boot-progress-fill.webp");
     expect(app).not.toContain("Загрузка...");
     expect(app).toContain("Ошибка загрузки");
-    expect(app).not.toContain("vault-field.webp");
     expect(onboarding).toContain("Открыть демо-счёт");
     expect(onboarding).toContain("Открыть счёт");
     expect(auth).toContain("Войти");

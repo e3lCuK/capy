@@ -270,6 +270,9 @@ async function runMigrations() {
   await pool.query(
     `ALTER TABLE game_state ADD COLUMN IF NOT EXISTS metelka_pending_claimed_at BIGINT`,
   );
+  await pool.query(
+    `ALTER TABLE game_state ADD COLUMN IF NOT EXISTS metelka_pending_cleared_count INTEGER`,
+  );
 
   // Economy v3 roots + activity reserves (storage only; flag-gated snapshot).
   await applyEconomyV3RootMigrations(pool);

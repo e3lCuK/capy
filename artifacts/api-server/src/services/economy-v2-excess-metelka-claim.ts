@@ -117,7 +117,8 @@ export async function claimMetelkaPendingReward(
               metelka_pending_xp,
               metelka_pending_created_at,
               metelka_pending_claim_token,
-              metelka_pending_claimed_at
+              metelka_pending_claimed_at,
+              metelka_pending_cleared_count
        FROM game_state
        WHERE user_id = $1
        FOR UPDATE`,
@@ -227,6 +228,7 @@ export async function claimMetelkaPendingReward(
 
     const farm = await loadFarmCapitalForUser(client, userId);
 
+    const clearedRaw = Number(row.metelka_pending_cleared_count);
     const metelkaPendingReward: MetelkaPendingRewardPublic = {
       active: false,
       baseAmount,
@@ -239,6 +241,10 @@ export async function claimMetelkaPendingReward(
           : parseInt(String(row.metelka_pending_created_at), 10) || null,
       claimToken,
       claimedAt: nowMs,
+      clearedCount:
+        row.metelka_pending_cleared_count == null || !Number.isFinite(clearedRaw)
+          ? null
+          : Math.max(0, Math.floor(clearedRaw)),
     };
 
     return {

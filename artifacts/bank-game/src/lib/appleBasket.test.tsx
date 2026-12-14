@@ -38,7 +38,7 @@ describe("AppleBasket on play field", () => {
     );
     expect(pageSrc).toContain('data-metelka-result="true"');
     expect(pageSrc).toContain(
-      "Отщищено: {metelkaCaught}",
+      "Очищено: {metelkaCaught}",
     );
     expect(pageSrc).toContain("if (!metelkaResultOpen) return;\n    setSkyHudClosed(true);");
     expect(pageSrc).toContain('from "@/assets/excess-web.webp"');
@@ -152,7 +152,9 @@ describe("AppleBasket on play field", () => {
     expect(pageSrc).toContain("WAREHOUSE_REWARD_DROP_Y");
     expect(pageSrc).toContain("data-apple-basket-host");
     expect(pageSrc).toContain("progressGain={gearProgressGain}");
-    expect(pageSrc).not.toContain("data-field-warehouse-gear-gain");
+    expect(pageSrc).toContain("data-field-warehouse-gear-gain");
+    expect(pageSrc).toContain("formatGearCollectCredit");
+    expect(pageSrc).toContain("measureWarehouseGearCreditAnchor");
     const coinBranch = pageSrc.slice(
       pageSrc.indexOf(
         "// Income only — apples were already credited on sun claim.",

@@ -113,6 +113,7 @@ export const EXCESS_SESSION_RESULT_SELECT = `v2_excess_seconds,
               metelka_pending_created_at,
               metelka_pending_claim_token,
               metelka_pending_claimed_at,
+              metelka_pending_cleared_count,
               tutorial_done,
               v2_freshness,
               player_xp,
@@ -459,6 +460,7 @@ async function finishV2Session(
          metelka_pending_xp = $9,
          metelka_pending_created_at = $10,
          metelka_pending_claim_token = $11,
+         metelka_pending_cleared_count = $12,
          metelka_pending_claimed_at = NULL,
          v2_excess_session_active = FALSE,
          v2_excess_session_version = NULL,
@@ -508,6 +510,7 @@ async function finishV2Session(
       award.earnedXp,
       nowMs,
       award.claimToken,
+      award.clearedCount,
     ],
   );
 

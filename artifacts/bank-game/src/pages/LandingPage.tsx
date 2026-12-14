@@ -1,4 +1,4 @@
-import landingFarmMarkUrl from "@/assets/landing-farm-mark.webp";
+import vaultFieldArtUrl from "@/assets/vault-field.webp";
 
 interface Props {
   onLogin: () => void;
@@ -13,7 +13,7 @@ export default function LandingPage({ onRegister }: Props) {
           <div className="onboarding-header">
             <img
               className="landing-mark"
-              src={landingFarmMarkUrl}
+              src={vaultFieldArtUrl}
               alt=""
               draggable={false}
             />

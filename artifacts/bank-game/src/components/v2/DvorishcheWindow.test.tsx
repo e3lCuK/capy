@@ -17,7 +17,6 @@ function render(overrides: Record<string, unknown> = {}) {
       transferEnabled: false,
       onCollectCell: () => true,
       onActivate: () => {},
-      onShovel: () => {},
       onResultContinue: () => {},
       ...overrides,
     }),
@@ -68,16 +67,15 @@ describe("DvorishcheWindow", () => {
     expect(cssSrc).toContain(
       ".dvorishche-window .warehouse-window-activate--ready {\n  animation: none;\n  filter: none;\n}",
     );
-    const claim = render({
+    const afterActivity = render({
       accumulatedSeconds: 0,
       activateDisabled: true,
-      shovelPending: true,
     });
-    expect(claim).toContain(">Уход<");
-    expect(claim).toContain('data-dvorishche-activate-action="shovel"');
-    expect(claim).toContain("warehouse-window-activate--ready");
-    expect(claim).not.toContain("disabled");
-    expect(claim).not.toContain(">Убраться<");
+    expect(afterActivity).toContain(">Убраться<");
+    expect(afterActivity).toContain('data-dvorishche-activate-action="start"');
+    expect(afterActivity).not.toContain(">Уход<");
+    expect(afterActivity).not.toContain('data-dvorishche-activate-action="shovel"');
+    expect(afterActivity).toContain("disabled");
   });
 
   it("puts debug-staged seconds in the cells and leaves the bar at the collected reserve", () => {
@@ -98,14 +96,23 @@ describe("DvorishcheWindow", () => {
     expect(pageSrc).toContain("onCollectCell={(seconds) =>");
     expect(pageSrc).toContain("transferDvorishcheExcessToMetelka(seconds)");
     expect(pageSrc).toContain("void handleStartMetelka()");
-    expect(pageSrc).toContain("confirmMetelkaShovel()");
-    expect(pageSrc).toContain(
-      "shovelPending={metelkaAsShovel && !metelkaResultOpen}",
-    );
-    expect(pageSrc).not.toContain("shovelPending={false}");
+    expect(pageSrc).not.toContain("shovelPending=");
+    expect(pageSrc).not.toContain("onShovel=");
+    expect(pageSrc).toContain("resolveYardActivitySurface");
+    expect(pageSrc).toContain("void handleClaimMetelkaPendingReward()");
     expect(pageSrc).toContain("void handleAcknowledgeExcessResult()");
     expect(pageSrc).toContain('enterFieldMode("dvorishche")');
     expect(cssSrc).toContain('data-dvorishche-window="true"');
     expect(cssSrc).toContain(".dvorishche-window {\n  min-height: 0;");
+    const portrait = cssSrc.indexOf("@media (max-width: 520px)");
+    const landscape = cssSrc.indexOf(
+      "@media (max-width: 900px) and (max-height: 500px)",
+    );
+    expect(cssSrc.slice(portrait, landscape)).toContain(
+      '[data-dvorishche-window="true"] .v3-sky-row {\n    align-items: flex-start;',
+    );
+    expect(cssSrc.slice(landscape)).toContain(
+      '[data-dvorishche-window="true"] .v3-sky-row {\n    top: max(8px, env(safe-area-inset-top, 0px));\n    transform: translateX(-50%);\n    align-items: flex-start;',
+    );
   });
 });

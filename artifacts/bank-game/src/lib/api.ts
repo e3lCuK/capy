@@ -67,6 +67,7 @@ export interface GameStateResponse {
       createdAt: number | null;
       claimToken: string | null;
       claimedAt: number | null;
+      clearedCount?: number | null;
     };
     pendingStoredSessions: number;
     treeGrowthMM: number;
@@ -1300,6 +1301,7 @@ export const api = {
         createdAt: number | null;
         claimToken: string | null;
         claimedAt: number | null;
+        clearedCount?: number | null;
       };
     }>("/game/v2/excess/finish", {
       method: "POST",
@@ -1343,6 +1345,7 @@ export const api = {
         createdAt: number | null;
         claimToken: string | null;
         claimedAt: number | null;
+        clearedCount?: number | null;
       };
     }>("/game/v2/excess/metelka/claim", {
       method: "POST",

@@ -86,6 +86,7 @@ import TreeRewardToken from "@/components/v2/TreeRewardToken";
 import factoryJuiceArtUrl from "@/assets/factory-juice-icon.webp";
 import tutorialFarmerUrl from "@/assets/tutorial-farmer.webp";
 import factoryJuiceCreditArtUrl from "@/assets/factory-juice-collect.webp";
+import creditGearArtUrl from "@/assets/activity-reward-gear.webp";
 import { recoverProductionProgressFraction } from "@/components/v2/ProductionProgressGain";
 import {
   productionFinishFreshness,
@@ -163,8 +164,8 @@ import {
   markMetelkaXpAnimationShown,
   metelkaClaimErrorMessage,
   metelkaPendingClaimToken,
-  metelkaPendingFromFreshSnapshot,
   normalizeMetelkaPendingReward,
+  resolveMetelkaPendingAfterSnapshot,
   shouldKeepLateMetelkaFinish,
   shouldRenderMetelkaAsShovel,
   shouldShowMetelkaFinishXpAnimation,
@@ -186,6 +187,11 @@ import {
   isExcessResultAvailable,
   shouldOpenMetelkaResultOverlay,
 } from "@/lib/excessResultUi";
+import {
+  resolveYardActivitySurface,
+  yardResultClearedCount,
+  yardResultPanelClick,
+} from "@/lib/yardActivityFinish";
 import {
   DEBUG_WATER_V2_PRESET_SEC,
   ENABLE_ECONOMY_V2_CARE,
@@ -293,6 +299,7 @@ import DvorishcheWindow from "@/components/v2/DvorishcheWindow";
 import {
   applyWarehouseToState,
   displayGearProgressPercent,
+  formatGearCollectCredit,
   formatPlainCredit,
   REWARD_CREDIT_FLOAT,
   inferWarehouseGearAward,
@@ -718,6 +725,8 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
   /** +N мм accrual label (left of tree) — kept even if sessionScores is cleared. */
   const [mmPopupAmount, setMmPopupAmount] = useState(0);
   const [metelkaClaimBusy, setMetelkaClaimBusy] = useState(false);
+  const metelkaClaimBusyRef = useRef(false);
+  const metelkaClaimedTokenRef = useRef<string | null>(null);
   const [metelkaClaimError, setMetelkaClaimError] = useState<string | null>(null);
   const metelkaXpAnimTokenRef = useRef<string | null>(null);
   const [careClicked, setCareClicked] = useState(false);
@@ -1327,6 +1336,8 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
   const appleCellCollectRef = useRef(false);
   const factoryCellCollectRef = useRef(false);
   const warehouseGearAwardRef = useRef(0);
+  /** Whole gears stored by the finish that produced the roof token. */
+  const warehouseGearStoredRef = useRef(0);
   const warehouseGearGainTimerRef = useRef<ReturnType<typeof setTimeout> | null>(
     null,
   );
@@ -1868,6 +1879,13 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
   const [juiceProgressPulse, setJuiceProgressPulse] = useState(false);
   const [juiceGainPopup, setJuiceGainPopup] = useState(0);
   const [juiceGainAnchor, setJuiceGainAnchor] = useState<{
+    x: number;
+    y: number;
+    above?: boolean;
+  } | null>(null);
+  const [warehouseGearGainPopup, setWarehouseGearGainPopup] = useState(0);
+  const [warehouseGearGainLabel, setWarehouseGearGainLabel] = useState("");
+  const [warehouseGearGainAnchor, setWarehouseGearGainAnchor] = useState<{
     x: number;
     y: number;
     above?: boolean;
@@ -3337,13 +3355,21 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
     );
     if (metelkaResultDismissed) setMetelkaResultDismissed(false);
   }
-  const metelkaResultOpen = shouldOpenMetelkaResultOverlay({
-    sessionActive: excessSessionActive,
-    sawSession: sawMetelkaSessionRef.current,
-    dismissed: metelkaResultDismissed,
-    resultVersion: metelkaResultVersion,
-    resultAvailable: isExcessResultAvailable(game.v2Excess),
-  });
+  const metelkaFinishPanelOpen =
+    resolveYardActivitySurface({
+      sessionActive: excessSessionActive,
+      yardWindowRequested: false,
+      pendingClaimable: isMetelkaPendingClaimable(game.metelkaPendingReward),
+    }) === "result-panel";
+  const metelkaResultOpen =
+    metelkaFinishPanelOpen ||
+    shouldOpenMetelkaResultOverlay({
+      sessionActive: excessSessionActive,
+      sawSession: sawMetelkaSessionRef.current,
+      dismissed: metelkaResultDismissed,
+      resultVersion: metelkaResultVersion,
+      resultAvailable: isExcessResultAvailable(game.v2Excess),
+    });
   // Hide Max only while cleaning or while a legacy result card is up.
   // A settled pending reward must not keep the last line invisible.
   const tutorialMetelkaCover = excessCleaning || metelkaResultOpen;
@@ -3363,9 +3389,14 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
     0,
     Math.floor(Number(game.v2Excess?.result?.clearedCount) || 0),
   );
-  const metelkaCaught = metelkaResultAvailable
-    ? metelkaCaughtFromResult
-    : metelkaCaughtRef.current;
+  const metelkaCaught = metelkaFinishPanelOpen
+    ? yardResultClearedCount({
+        pendingCleared: game.metelkaPendingReward?.clearedCount,
+        sessionCleared: metelkaCaughtRef.current,
+      })
+    : metelkaResultAvailable
+      ? metelkaCaughtFromResult
+      : metelkaCaughtRef.current;
   useEffect(() => {
     if (excessSessionActive && excessSessionKey != null) {
       setMetelkaFinishError(null);
@@ -3639,15 +3670,13 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
     metelkaPending?.xpAmount,
   ]);
 
-  // Finish v2 settles immediately (no result card). Legacy may leave pending result.
+  // Finish v2 leaves a claimable reward. The «Очищено» panel claims it.
 
   async function handleClaimMetelkaPendingReward() {
     const pending = stateRef.current.game.metelkaPendingReward;
     const token = metelkaPendingClaimToken(pending);
-    if (!token || metelkaClaimBusy) return;
-    flashMetelkaFinishXp(pending);
-    setMetelkaCoinFlight(measureMetelkaCoinFlightToVault());
-    pulseRewardCollect("stone-coin");
+    if (!token || metelkaClaimBusy || metelkaClaimBusyRef.current) return;
+    metelkaClaimBusyRef.current = true;
     setMetelkaClaimBusy(true);
     setMetelkaClaimError(null);
     try {
@@ -3681,6 +3710,22 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
         game: applyMetelkaClaimToGameState(cur.game, res),
         history: nextHistory,
       });
+      metelkaClaimedTokenRef.current = token;
+      setMetelkaCoinFlight(measureMetelkaCoinFlightToVault());
+      pulseRewardCollect("stone-coin");
+      const claimedXp = Math.floor(Number(pending?.xpAmount) || 0);
+      if (claimedXp > 0 && !hasMetelkaXpAnimationShown(token)) {
+        markMetelkaXpAnimationShown(token);
+        metelkaXpAnimTokenRef.current = token;
+        setTutorialShowLevelBadge(true);
+        setXpFlashAmount(claimedXp);
+        setShowXpPopup(true);
+        setXpGainAmount(claimedXp);
+        window.setTimeout(() => {
+          setShowXpPopup(false);
+          setXpFlashAmount(null);
+        }, 1400);
+      }
       revealTutorialFarmCompleteSpeech();
       // Reconcile excessAvailable / metelkaCycle with server after local unlock.
       if (tutorialDoneRef.current) {
@@ -3740,6 +3785,7 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
             },
           });
           if (!isMetelkaPendingRewardActive(synced)) {
+            metelkaClaimedTokenRef.current = token;
             setMetelkaClaimError(null);
             revealTutorialFarmCompleteSpeech();
             return;
@@ -3750,6 +3796,7 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
       }
       setMetelkaClaimError(metelkaClaimErrorMessage(err));
     } finally {
+      metelkaClaimBusyRef.current = false;
       setMetelkaClaimBusy(false);
     }
   }
@@ -4491,6 +4538,26 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
     };
   }
 
+  /** Gear credit sits above the warehouse roof while the object window is open. */
+  function measureWarehouseGearCreditAnchor(): {
+    x: number;
+    y: number;
+    above: true;
+  } | null {
+    const area = gameAreaRef.current;
+    if (!area) return null;
+    const host = area.querySelector("[data-apple-basket-host]");
+    if (!(host instanceof HTMLElement)) return null;
+    const art = host.querySelector(".warehouse-field-art") ?? host;
+    const ar = area.getBoundingClientRect();
+    const rr = art.getBoundingClientRect();
+    return {
+      x: rr.left - ar.left + rr.width / 2,
+      y: rr.top - ar.top,
+      above: true,
+    };
+  }
+
   /** Juice credit sits above the mill, the same way a gear credit sits above the roof. */
   function measureFactoryJuiceCreditAnchor(): {
     x: number;
@@ -4552,6 +4619,9 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
     setShowApplePopup(false);
     setAppleProgressGain(0);
     setGearProgressGain(0);
+    setWarehouseGearGainPopup(0);
+    setWarehouseGearGainLabel("");
+    setWarehouseGearGainAnchor(null);
     setJuiceProgressGain(0);
     setJuiceGainPopup(0);
     setJuiceGainAnchor(null);
@@ -4573,6 +4643,9 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
         warehouseGearGainTimerRef.current = null;
       }
       setGearProgressGain(0);
+      setWarehouseGearGainPopup(0);
+      setWarehouseGearGainLabel("");
+      setWarehouseGearGainAnchor(null);
     }
     if (kind !== "apple") {
       if (appleCreditTimerRef.current) {
@@ -4685,6 +4758,12 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
     const next = measureFactoryJuiceCreditAnchor();
     if (next) setJuiceGainAnchor(next);
   }, [juiceGainPopup]);
+
+  useLayoutEffect(() => {
+    if (!(warehouseGearGainPopup > 0)) return;
+    const next = measureWarehouseGearCreditAnchor();
+    if (next) setWarehouseGearGainAnchor(next);
+  }, [warehouseGearGainPopup]);
 
   function careRewardRedCount(): number {
     if (applePresentationOnlyRef.current) return 0;
@@ -5002,11 +5081,13 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
         keepLocalExcess || !energyFresh
           ? stateRef.current.game.v2Excess
           : normalizeV2Excess(data.game.v2Excess);
-      const recoveredPending = metelkaPendingFromFreshSnapshot(
-        stateRef.current.game.metelkaPendingReward,
-        data.game.metelkaPendingReward,
-        !keepLocalExcess && energyFresh,
-      );
+      const recoveredPending = resolveMetelkaPendingAfterSnapshot({
+        local: stateRef.current.game.metelkaPendingReward,
+        server: data.game.metelkaPendingReward,
+        adoptSnapshot: !keepLocalExcess && energyFresh,
+        claimBusy: metelkaClaimBusyRef.current,
+        claimedToken: metelkaClaimedTokenRef.current,
+      });
       // v3 exclusive: apply v3Roots + excess (Metelka). Skip v2Care / v1 session.
       if (
         isEconomyV3GameCycleEnabled(data.game.v3Roots) ||
@@ -5112,11 +5193,13 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
               Number(local.game.totalApples) || 0,
             );
         const adoptExcess = !keepLocalExcess && energyFresh;
-        const adoptedPending = metelkaPendingFromFreshSnapshot(
-          local.game.metelkaPendingReward,
-          serverGame.metelkaPendingReward,
-          adoptExcess,
-        );
+        const adoptedPending = resolveMetelkaPendingAfterSnapshot({
+          local: local.game.metelkaPendingReward,
+          server: serverGame.metelkaPendingReward,
+          adoptSnapshot: adoptExcess,
+          claimBusy: metelkaClaimBusyRef.current,
+          claimedToken: metelkaClaimedTokenRef.current,
+        });
         const localEarned = Number(local.balances.earned) || 0;
         const syncedEarned = reconcileMoneyAgainstTutorialRubleFloor(
           Number(data.balances?.earned) || 0,
@@ -5221,11 +5304,13 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
             serverGame.v2EnergySeconds ?? stateRef.current.game.v2EnergySeconds,
           v2Roots: normalizeV2Roots(serverGame.v2Roots),
           v2Excess: nextExcess,
-          metelkaPendingReward: metelkaPendingFromFreshSnapshot(
-            stateRef.current.game.metelkaPendingReward,
-            serverGame.metelkaPendingReward,
-            !keepLocalExcess && energyFresh,
-          ),
+          metelkaPendingReward: resolveMetelkaPendingAfterSnapshot({
+            local: stateRef.current.game.metelkaPendingReward,
+            server: serverGame.metelkaPendingReward,
+            adoptSnapshot: !keepLocalExcess && energyFresh,
+            claimBusy: metelkaClaimBusyRef.current,
+            claimedToken: metelkaClaimedTokenRef.current,
+          }),
         },
       };
       commitState(applyEconomyV3FromServerGame(next, serverGame));
@@ -5322,6 +5407,7 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
         }),
       );
       clearSpentMetelkaCollectedSeconds();
+      setSkyHudClosed(true);
     } catch (err: any) {
       const code = err?.code != null ? String(err.code) : "";
       if (
@@ -5612,6 +5698,7 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
             0,
             Math.floor(Number(finished.gearsAwarded) || 0),
           );
+          warehouseGearStoredRef.current = gearsStored;
           const gearMoved =
             gearsStored > 0 || Number(finished.gearProgressAwarded) > 0;
           gearProgressHoldRef.current = gearMoved;
@@ -5949,6 +6036,10 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
       return;
     }
     juiceStoreLinesRef.current = [];
+    warehouseGearStoredRef.current = Math.max(
+      0,
+      Math.floor(Number(result.stored.gears) || 0),
+    );
     productionPayoutRef.current = {
       xp: result.xp,
       base: result.income.base,
@@ -6994,12 +7085,19 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
 
   function flashWarehouseGearAwardPopup(amount: number) {
     const gained = parseWarehouseGearAward(amount);
-    if (!(gained > 0)) return;
+    const label = formatGearCollectCredit(
+      warehouseGearStoredRef.current,
+      gained,
+    );
+    if (!label) return;
     const generation = beginRewardCredit("gear");
-    if (!gearProgressGainShownRef.current) {
+    if (gained > 0 && !gearProgressGainShownRef.current) {
       gearProgressGainShownRef.current = true;
       setGearProgressGain(gained);
     }
+    setWarehouseGearGainAnchor(measureWarehouseGearCreditAnchor());
+    setWarehouseGearGainLabel(label);
+    setWarehouseGearGainPopup(gained > 0 ? gained : 1);
     if (warehouseGearGainTimerRef.current) {
       clearTimeout(warehouseGearGainTimerRef.current);
     }
@@ -7008,6 +7106,9 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
       if (rewardCreditPlaybackRef.current.generation !== generation) return;
       if (!retireRewardCredit(generation)) return;
       setGearProgressGain(0);
+      setWarehouseGearGainPopup(0);
+      setWarehouseGearGainLabel("");
+      setWarehouseGearGainAnchor(null);
       finishCareRewardView();
     }, WAREHOUSE_GEAR_GAIN_MS);
   }
@@ -9645,8 +9746,6 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
               onActivate={() => {
                 void handleStartMetelka();
               }}
-              shovelPending={metelkaAsShovel && !metelkaResultOpen}
-              onShovel={() => confirmMetelkaShovel()}
               result={
                 excessResultPending ? game.v2Excess?.result ?? null : null
               }
@@ -10949,7 +11048,7 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
                   excessCleaning ? 0 : metelkaDisplaySeconds
                 }
                 onMetelkaClick={() => void handleStartMetelka()}
-                metelkaShovelPending={metelkaAsShovel && !metelkaResultOpen}
+                metelkaShovelPending={false}
                 onMetelkaShovelClick={() => confirmMetelkaShovel()}
                 resultContinueBusy={excessAckBusy}
                 onResultContinue={() => void handleAcknowledgeExcessResult()}
@@ -11788,6 +11887,35 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
             </motion.div>
               );
             })()}
+          {rewardCoinHost === "warehouse" &&
+          warehouseGearGainPopup > 0 &&
+          warehouseGearGainLabel &&
+          rewardCreditKind === "gear" ? (
+            <motion.div
+              key={`field-warehouse-gear-gain-${warehouseGearGainPopup}-${warehouseGearGainLabel}`}
+              className="field-income-popup field-income-popup--ported field-income-popup--above reward-credit-plain reward-credit-plain--gear"
+              data-field-warehouse-gear-gain="true"
+              style={
+                warehouseGearGainAnchor
+                  ? ({
+                      ["--income-popup-x" as string]: `${warehouseGearGainAnchor.x}px`,
+                      ["--income-popup-y" as string]: `${warehouseGearGainAnchor.y}px`,
+                    } as CSSProperties)
+                  : undefined
+              }
+              {...REWARD_CREDIT_FLOAT}
+            >
+              <span className="income-popup-label reward-credit-gear-label">
+                <img
+                  className="reward-credit-gear-icon"
+                  src={creditGearArtUrl}
+                  alt=""
+                  draggable={false}
+                />
+                {warehouseGearGainLabel}
+              </span>
+            </motion.div>
+          ) : null}
           {rewardCoinHost === "factory" &&
           juiceGainPopup > 0 &&
           juiceRewardLines.length > 0 &&
@@ -11955,12 +12083,32 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
           className="metelka-result-overlay"
           data-metelka-result="true"
           onClick={() => {
+            if (metelkaFinishPanelOpen) {
+              if (
+                yardResultPanelClick({
+                  surface: "result-panel",
+                  claimBusy: metelkaClaimBusy,
+                }) !== "claim"
+              ) {
+                return;
+              }
+              // Close the yard before the pending reward clears, so the
+              // window cannot open again under the reward animation.
+              setSkyHudClosed(true);
+              void handleClaimMetelkaPendingReward();
+              return;
+            }
             revealTutorialFarmCompleteSpeech();
             dismissMetelkaResult();
             revealMetelkaRewardCoin();
           }}
         >
-          <div className="metelka-result-card" role="status">
+          <div
+            className="metelka-result-card"
+            role="status"
+            data-metelka-result-claim={metelkaFinishPanelOpen ? "true" : "false"}
+            aria-busy={metelkaClaimBusy ? "true" : undefined}
+          >
             <img
               className="metelka-result-art"
               src={metelkaWebArtUrl}
@@ -11970,8 +12118,13 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
               draggable={false}
             />
             <p className="mini-game-result-count metelka-result-count">
-              Отщищено: {metelkaCaught}
+              Очищено: {metelkaCaught}
             </p>
+            {metelkaFinishPanelOpen && metelkaClaimError ? (
+              <p className="metelka-result-count" role="alert">
+                {metelkaClaimError}
+              </p>
+            ) : null}
           </div>
         </div>
       ) : null}

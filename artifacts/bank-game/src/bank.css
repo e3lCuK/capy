@@ -17299,6 +17299,9 @@ button.v3-capital-badge:focus-visible {
   .game-area--v3-roots[data-factory-window="true"] .v3-sky-row {
     align-items: flex-start;
   }
+  .game-area--v3-roots[data-dvorishche-window="true"] .v3-sky-row {
+    align-items: flex-start;
+  }
 
   .streak-widget-modal {
     flex: 1 1 auto;
@@ -17528,6 +17531,13 @@ button.v3-capital-badge:focus-visible {
   ) .v3-sky-hud-panel,
   .game-area--v3-roots .v3-sky-row[data-v3-sky-vault="true"] .v3-sky-hud-panel {
     align-items: center;
+  }
+  /* Same pin as the portrait factory card. A centered yard row on a short
+     landscape phone leaves «Убраться» below the screen. */
+  .game-area--v3-roots[data-dvorishche-window="true"] .v3-sky-row {
+    top: max(8px, env(safe-area-inset-top, 0px));
+    transform: translateX(-50%);
+    align-items: flex-start;
   }
   .warehouse-window,
   .farm-capital-board {

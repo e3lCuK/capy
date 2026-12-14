@@ -35,6 +35,8 @@ export type MetelkaPendingRewardPublic = {
   createdAt: number | null;
   claimToken: string | null;
   claimedAt: number | null;
+  /** Webs cleared in the attempt that wrote this reward. Null on older rows. */
+  clearedCount: number | null;
 };
 
 export type MetelkaFinishAwardBreakdown = {
@@ -51,6 +53,13 @@ export type MetelkaFinishAwardBreakdown = {
   paymentFactor: number;
 };
 
+function parseClearedCount(raw: unknown): number | null {
+  if (raw == null || raw === "") return null;
+  const n = typeof raw === "number" ? raw : parseInt(String(raw), 10);
+  if (!Number.isFinite(n) || n < 0) return null;
+  return Math.floor(n);
+}
+
 export function emptyMetelkaPendingReward(): MetelkaPendingRewardPublic {
   return {
     active: false,
@@ -61,6 +70,7 @@ export function emptyMetelkaPendingReward(): MetelkaPendingRewardPublic {
     createdAt: null,
     claimToken: null,
     claimedAt: null,
+    clearedCount: null,
   };
 }
 
@@ -100,6 +110,7 @@ export function readMetelkaPendingRewardFromRow(
     row.metelka_pending_claim_token == null
       ? null
       : String(row.metelka_pending_claim_token);
+  const clearedCount = parseClearedCount(row.metelka_pending_cleared_count);
 
   if (!active) {
     if (
@@ -116,6 +127,7 @@ export function readMetelkaPendingRewardFromRow(
         createdAt,
         claimToken,
         claimedAt,
+        clearedCount,
       };
     }
     return emptyMetelkaPendingReward();
@@ -130,6 +142,7 @@ export function readMetelkaPendingRewardFromRow(
     createdAt,
     claimToken,
     claimedAt: null,
+    clearedCount,
   };
 }
 
@@ -296,5 +309,6 @@ export const METELKA_PENDING_SELECT_COLUMNS = `
   metelka_pending_xp,
   metelka_pending_created_at,
   metelka_pending_claim_token,
-  metelka_pending_claimed_at
+  metelka_pending_claimed_at,
+  metelka_pending_cleared_count
 `.trim();

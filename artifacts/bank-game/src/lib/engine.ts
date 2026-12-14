@@ -77,6 +77,7 @@ export interface UserState {
       createdAt: number | null;
       claimToken: string | null;
       claimedAt: number | null;
+      clearedCount?: number | null;
     };
     pendingStoredSessions: number;
     treeGrowthMM: number;

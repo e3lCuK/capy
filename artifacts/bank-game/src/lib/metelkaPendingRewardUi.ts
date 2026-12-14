@@ -16,6 +16,8 @@ export type MetelkaPendingRewardUi = {
   createdAt: number | null;
   claimToken: string | null;
   claimedAt: number | null;
+  /** Webs on the result panel. Null until a finish stores the count. */
+  clearedCount?: number | null;
 };
 
 /** Same 60s as the apple, gear, and juice rewards. The yard coin stays clickable until then. */
@@ -178,11 +180,37 @@ export function shouldShowMetelkaFinishXpAnimation(
 }
 
 /**
- * A newer game snapshot may replace the yard session. The pending reward is
- * part of that same snapshot. Keeping the previous local value drops «Уход»
- * when a poll lands before the finish response.
- * An omitted server field does not clear a reward the client already has.
+ * A fresh snapshot may replace the pending reward, including one that
+ * arrives before the finish response. A claim in flight keeps the local
+ * reward, so a poll cannot close the result panel. A snapshot that still
+ * shows a token already claimed does not put the panel back.
  */
+export function resolveMetelkaPendingAfterSnapshot(input: {
+  local: MetelkaPendingRewardUi | null | undefined;
+  server: MetelkaPendingRewardUi | null | undefined;
+  adoptSnapshot: boolean;
+  claimBusy: boolean;
+  claimedToken: string | null;
+}): MetelkaPendingRewardUi | undefined {
+  if (input.claimBusy) {
+    return normalizeMetelkaPendingReward(input.local);
+  }
+  const adopted = metelkaPendingFromFreshSnapshot(
+    input.local,
+    input.server,
+    input.adoptSnapshot,
+  );
+  const serverToken = metelkaPendingClaimToken(adopted);
+  if (
+    input.claimedToken != null &&
+    serverToken != null &&
+    serverToken === input.claimedToken
+  ) {
+    return normalizeMetelkaPendingReward(input.local);
+  }
+  return adopted;
+}
+
 export function metelkaPendingFromFreshSnapshot(
   local: MetelkaPendingRewardUi | null | undefined,
   server: MetelkaPendingRewardUi | null | undefined,
@@ -240,6 +268,10 @@ export function normalizeMetelkaPendingReward(
     createdAt: raw.createdAt == null ? null : Number(raw.createdAt) || null,
     claimToken: raw.claimToken == null ? null : String(raw.claimToken),
     claimedAt: raw.claimedAt == null ? null : Number(raw.claimedAt) || null,
+    clearedCount:
+      raw.clearedCount == null || !Number.isFinite(Number(raw.clearedCount))
+        ? null
+        : Math.max(0, Math.floor(Number(raw.clearedCount))),
   };
 }
 
