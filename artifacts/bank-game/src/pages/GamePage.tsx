@@ -50,6 +50,7 @@ import FieldGrass from "@/components/FieldGrass";
 import FieldRocks from "@/components/FieldRocks";
 import FieldFences from "@/components/FieldFences";
 import FieldStubLots from "@/components/FieldStubLots";
+import CapyEnclosure from "@/components/CapyEnclosure";
 import IsoGridOverlay from "@/components/IsoGridOverlay";
 import IsoAnchorMarker from "@/components/IsoAnchorMarker";
 import AppleBasket from "@/components/AppleBasket";
@@ -8884,6 +8885,7 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
         <FieldRocks />
         <FieldFences />
         <FieldStubLots />
+        <CapyEnclosure />
         {buildStubIds.length > 0 ? (
           <FieldBuildStubs
             ids={buildStubIds}

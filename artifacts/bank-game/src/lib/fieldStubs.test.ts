@@ -11,6 +11,7 @@ import {
   FIELD_ISO_OBJECTS,
   farmObjectEmptyCellGap,
 } from "@/lib/fieldIsoObjects";
+import { capyStubIsReplaced } from "@/lib/capyEnclosure";
 import {
   FIELD_STUB_SEATS,
   STUB_LATTICE_STEP,
@@ -99,6 +100,7 @@ describe("active-zone locked-lot stubs", () => {
       /\.field-stub-layer\s*\{[\s\S]*?z-index:\s*4/,
     );
     const html = renderToStaticMarkup(createElement(FieldStubLots));
+    const painted = FIELD_STUB_SEATS.filter((seat) => !capyStubIsReplaced(seat));
     expect(html).toContain('data-field-stub-layer="true"');
     expect(html).toContain("stub-lot-field.webp");
     expect(html).toContain('data-grid-platform="true"');
@@ -107,9 +109,8 @@ describe("active-zone locked-lot stubs", () => {
     expect(html).not.toContain("scaleY(");
     expect(html).not.toContain("skew(");
     expect(html).not.toContain("clip-path");
-    expect(html.match(/data-field-stub="true"/g)?.length).toBe(
-      FIELD_STUB_SEATS.length,
-    );
+    expect(html.match(/data-field-stub="true"/g)?.length).toBe(painted.length);
+    expect(html).not.toContain('data-iso-cell-x="-18"');
   });
 
   it("labels stub cells and index while the grid debug toggle is on", () => {
@@ -119,12 +120,11 @@ describe("active-zone locked-lot stubs", () => {
     );
     setIsoGridVisible(true);
     const html = renderToStaticMarkup(createElement(FieldStubLots));
-    const first = FIELD_STUB_SEATS[0]!;
+    const painted = FIELD_STUB_SEATS.filter((seat) => !capyStubIsReplaced(seat));
+    const first = painted[0]!;
     expect(html).toContain('data-iso-anchor-kind="stub"');
     expect(html).toContain(`${first.cellX},${first.cellY} (1)`);
-    expect(html.match(/data-iso-anchor-kind="stub"/g)?.length).toBe(
-      FIELD_STUB_SEATS.length,
-    );
+    expect(html.match(/data-iso-anchor-kind="stub"/g)?.length).toBe(painted.length);
     setIsoGridVisible(false);
   });
 });

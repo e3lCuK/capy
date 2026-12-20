@@ -6,6 +6,7 @@ import stubLotUrl from "@/assets/stub-lot-field.webp";
 
 export const FIELD_STUB_BOOT_URL = stubLotUrl;
 import IsoAnchorMarker from "@/components/IsoAnchorMarker";
+import { capyStubIsReplaced } from "@/lib/capyEnclosure";
 import { FIELD_STUB_SEATS } from "@/lib/fieldStubs";
 import { stubLotFieldArtImageStyle } from "@/lib/stubLotFieldArt";
 import { cellCenter, worldPointToCss } from "@/lib/isoGrid";
@@ -17,7 +18,7 @@ export default function FieldStubLots() {
       data-field-stub-layer="true"
       aria-hidden="true"
     >
-      {FIELD_STUB_SEATS.map((seat, index) => {
+      {FIELD_STUB_SEATS.filter((seat) => !capyStubIsReplaced(seat)).map((seat, index) => {
         const css = worldPointToCss(cellCenter(seat.cellX, seat.cellY));
         return (
           <div
