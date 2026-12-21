@@ -3156,6 +3156,8 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
   const sawMetelkaSessionRef = useRef(false);
   const metelkaCaughtRef = useRef(0);
   const [metelkaResultDismissed, setMetelkaResultDismissed] = useState(false);
+  const [yardResultPanelDismissed, setYardResultPanelDismissed] =
+    useState(false);
   const [metelkaRewardFloats, setMetelkaRewardFloats] = useState<
     ExcessRewardFloat[]
   >([]);
@@ -3360,6 +3362,7 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
       sessionActive: excessSessionActive,
       yardWindowRequested: false,
       pendingClaimable: isMetelkaPendingClaimable(game.metelkaPendingReward),
+      resultPanelDismissed: yardResultPanelDismissed,
     }) === "result-panel";
   const metelkaResultOpen =
     metelkaFinishPanelOpen ||
@@ -3397,6 +3400,21 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
     : metelkaResultAvailable
       ? metelkaCaughtFromResult
       : metelkaCaughtRef.current;
+  useEffect(() => {
+    if (excessSessionActive) {
+      setYardResultPanelDismissed(false);
+    }
+  }, [excessSessionActive]);
+
+  useEffect(() => {
+    if (!isMetelkaPendingClaimable(game.metelkaPendingReward)) {
+      setYardResultPanelDismissed(false);
+    }
+  }, [
+    game.metelkaPendingReward?.active,
+    game.metelkaPendingReward?.claimToken,
+  ]);
+
   useEffect(() => {
     if (excessSessionActive && excessSessionKey != null) {
       setMetelkaFinishError(null);
@@ -12092,10 +12110,11 @@ export default function GamePage({ state, onStateChange, notif, onClearNotif, on
               ) {
                 return;
               }
-              // Close the yard before the pending reward clears, so the
-              // window cannot open again under the reward animation.
+              // Close the yard HUD, dismiss the panel, then drop the coin —
+              // claim waits for the coin click (or METELKA_COIN_AUTO_CLAIM_MS).
               setSkyHudClosed(true);
-              void handleClaimMetelkaPendingReward();
+              setYardResultPanelDismissed(true);
+              revealMetelkaRewardCoin();
               return;
             }
             revealTutorialFarmCompleteSpeech();

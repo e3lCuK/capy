@@ -24,9 +24,13 @@ export function resolveYardActivitySurface(input: {
   sessionActive: boolean;
   yardWindowRequested: boolean;
   pendingClaimable: boolean;
+  /** Player closed the «Очищено» panel — coin drop is on the field until claim. */
+  resultPanelDismissed?: boolean;
 }): YardActivitySurface {
   if (input.sessionActive) return "activity";
-  if (input.pendingClaimable) return "result-panel";
+  if (input.pendingClaimable && input.resultPanelDismissed !== true) {
+    return "result-panel";
+  }
   if (input.yardWindowRequested) return "yard-window";
   return "field";
 }
@@ -46,8 +50,9 @@ export function yardResultClearedCount(input: {
 }
 
 /**
- * Clicking the panel claims. A snapshot or a slow response must not dismiss
- * it, and a second click while the claim is in flight must not send again.
+ * Clicking the panel dismisses it and opens the field coin. A snapshot or a
+ * slow API response must not skip the drop, and a second click while the panel
+ * is closing must not run again.
  */
 export function yardResultPanelClick(input: {
   surface: YardActivitySurface;
