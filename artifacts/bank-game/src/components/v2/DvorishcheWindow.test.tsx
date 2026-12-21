@@ -108,11 +108,18 @@ describe("DvorishcheWindow", () => {
     const landscape = cssSrc.indexOf(
       "@media (max-width: 900px) and (max-height: 500px)",
     );
-    expect(cssSrc.slice(portrait, landscape)).toContain(
-      '[data-dvorishche-window="true"] .v3-sky-row {\n    align-items: flex-start;',
+    const portraitBlock = cssSrc.slice(portrait, landscape);
+    expect(portraitBlock).not.toMatch(
+      /\[data-dvorishche-window="true"\] \.v3-sky-row \{\s*align-items:\s*flex-start;/,
     );
-    expect(cssSrc.slice(landscape)).toContain(
-      '[data-dvorishche-window="true"] .v3-sky-row {\n    top: max(8px, env(safe-area-inset-top, 0px));\n    transform: translateX(-50%);\n    align-items: flex-start;',
+    expect(portraitBlock).toMatch(
+      /\[data-factory-window="true"\] \.v3-sky-row \{\s*align-items:\s*flex-start;/,
+    );
+    expect(cssSrc.slice(landscape)).not.toMatch(
+      /\[data-dvorishche-window="true"\] \.v3-sky-row \{\s*top:[\s\S]*?align-items:\s*flex-start;/,
+    );
+    expect(cssSrc).toMatch(
+      /\.game-area--v3-roots:is\(\s*\[data-apple-window="true"\],\s*\[data-field-mode="warehouse"\],\s*\[data-factory-window="true"\],\s*\[data-dvorishche-window="true"\]\s*\) \.v3-sky-row,\s*\.game-area--v3-roots \.v3-sky-row\[data-v3-sky-vault="true"\]\s*\{[\s\S]*?align-items:\s*center;/,
     );
   });
 });

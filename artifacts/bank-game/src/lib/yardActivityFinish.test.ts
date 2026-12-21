@@ -50,6 +50,14 @@ describe("yard activity finish sequence", () => {
         pendingClaimable: true,
       }),
     ).toBe("result-panel");
+    expect(
+      resolveYardActivitySurface({
+        sessionActive: false,
+        yardWindowRequested: false,
+        pendingClaimable: true,
+        resultPanelDismissed: true,
+      }),
+    ).toBe("field");
     expect(surface({})).toBe("field");
   });
 
@@ -163,7 +171,8 @@ describe("yard activity finish sequence", () => {
     );
     expect(click).toContain("yardResultPanelClick");
     expect(click).toContain("setSkyHudClosed(true)");
-    expect(click).toContain("void handleClaimMetelkaPendingReward()");
-    expect(click).not.toContain("revealMetelkaRewardCoin()");
+    expect(click).toContain("setYardResultPanelDismissed(true)");
+    expect(click).toContain("revealMetelkaRewardCoin()");
+    expect(click).not.toContain("void handleClaimMetelkaPendingReward()");
   });
 });
