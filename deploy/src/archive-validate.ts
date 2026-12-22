@@ -29,9 +29,12 @@ export function assertSafeTarEntry(entry: TarEntryMeta): void {
     throw new ArchiveSecurityError(`path traversal in: ${entry.path}`);
   }
 
-  if (!normalized.startsWith("artifacts/")) {
+  if (
+    normalized !== "capy-manifest.json" &&
+    !normalized.startsWith("artifacts/")
+  ) {
     throw new ArchiveSecurityError(
-      `path outside artifacts root: ${entry.path}`,
+      `path outside allowed release tree: ${entry.path}`,
     );
   }
 

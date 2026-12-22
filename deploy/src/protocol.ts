@@ -13,7 +13,7 @@ export type DeployHeader = {
 };
 
 const SHA256_RE = /^[a-f0-9]{64}$/;
-const GIT_SHA_RE = /^[a-f0-9]{7,40}$/;
+const GIT_SHA_RE = /^[a-f0-9]{40}$/;
 
 export class ProtocolError extends Error {
   constructor(message: string) {

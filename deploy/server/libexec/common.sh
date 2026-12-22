@@ -2,7 +2,7 @@
 # Shared helpers for Capy deploy entry scripts (installed root-owned, no eval).
 set -euo pipefail
 
-CAPY_LIBEXEC_ROOT="/usr/local/libexec/capy"
+CAPY_LIB_ROOT="${CAPY_LIB_ROOT:-/usr/local/libexec/capy}"
 
 log() {
   printf '%s capy-deploy: %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$*" >&2
@@ -15,13 +15,10 @@ die() {
 
 read_deploy_header() {
   local role="$1"
-  local block=""
-  local line=""
+  local block="" line=""
   while IFS= read -r line; do
-    if [[ -z "$line" ]]; then
-      break
-    fi
+    [[ -z "$line" ]] && break
     block+="${line}"$'\n'
   done
-  node "${CAPY_LIBEXEC_ROOT}/lib/validate-header.mjs" "$role" <<<"$block"
+  node "${CAPY_LIB_ROOT}/lib/validate-header.mjs" "$role" <<<"$block"
 }

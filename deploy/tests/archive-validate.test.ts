@@ -13,6 +13,7 @@ describe("archive validation", () => {
   it("accepts a minimal valid release layout", () => {
     expect(() =>
       assertSafeTarManifest([
+        file("capy-manifest.json", 80),
         file("artifacts/api-server/dist/index.mjs", 10),
         file("artifacts/bank-game/dist/public/index.html", 5),
       ]),
@@ -40,7 +41,7 @@ describe("archive validation", () => {
 
   it("rejects paths outside artifacts/", () => {
     expect(() => assertSafeTarManifest([file("package.json")])).toThrow(
-      /outside artifacts root/,
+      /outside allowed release tree/,
     );
   });
 });

@@ -6,7 +6,7 @@
 const CAPY_DEPLOY_PROTOCOL = "CAPY_DEPLOY_V1";
 const MAX_ARCHIVE_BYTES = 256 * 1024 * 1024;
 const SHA256_RE = /^[a-f0-9]{64}$/;
-const GIT_SHA_RE = /^[a-f0-9]{7,40}$/;
+const GIT_SHA_RE = /^[a-f0-9]{40}$/;
 
 function fail(msg) {
   console.error(`protocol_error: ${msg}`);

@@ -1,51 +1,59 @@
-# Capy CI/CD report (cursor/ci-cd-infrastructure-setup-b93a)
-
-Generated after local validation on the build agent VM. **No live SSH / server tests were performed.**
+# Capy CI/CD report (review fixes)
 
 ## Commit
 
-`6eb968d46e5b8c4d647e7b193a53627cd1197356`
+_Updated on push._
 
-## Changed areas
+## Review fixes (summary)
 
-- `.github/workflows/` — new Capy build/staging/production workflows; legacy `deploy.yml` hard-disabled
-- `deploy/` — protocol, archive validation, CI scripts, server libexec, install script, vitest suite
-- `pnpm-workspace.yaml` — `allowBuilds` for pnpm 11 while preserving `minimumReleaseAge`
-- `package.json` — `packageManager`, `engines`, root `test` hook
-- `CAPY_CI_CD.md` — operator documentation and installation block
-- `.node-version` — Node 22.23.1 pin
+- Separate SSH users `capy-deploy-staging` / `capy-deploy-production` with per-user `authorized_keys_*`, `sshd_config.d/90-capy-deploy.conf`, exact-path sudo supervisors.
+- Receiver owns spool + lock; root supervisor + `capy-extract-*` Python extraction; releases under `/var/lib/capy/releases/*` (not `/opt/capy`).
+- Atomic `current` switch **before** restart; rollback on restart/health failure.
+- `safe_extract.py` replaces fragile tar awk validation; `package-artifact.sh` pins `dist/public` layout.
+- Integration tests exercise real packaging, extraction, activation rollback (mock systemctl/curl).
 
-## Local verification run
+## Tests run (agent VM)
 
-| Step | Result |
-|------|--------|
-| `pnpm install --frozen-lockfile` (pnpm 11.11.0) | pass (lockfile updated for `deploy/`) |
-| `pnpm run typecheck` | pass |
-| `pnpm --filter @workspace/capy-deploy test` | pass (11 tests) |
-| `pnpm --filter @workspace/api-server test` | pass (after `player-level.test.ts` route file list fix) |
-| `pnpm --filter @workspace/bank-game test` | pass |
-| `pnpm -r --filter "./artifacts/**" run build` | pass |
-| `deploy/ci/package-artifact.sh` | pass (`size_bytes≈17.9MB`) |
-| `deploy/ci/verify-api-isolated.sh` | **not run on agent VM** (no local Postgres); executed in `capy-build.yml` |
+```bash
+pnpm --filter @workspace/capy-deploy test
+```
 
-## External runtime dependencies (summary)
+| Result | Detail |
+|--------|--------|
+| **PASS** | 14 tests (unit + integration) |
 
-- **Node.js 22.x** on server (systemd)
-- **PostgreSQL** for API (`DATABASE_URL` in env files only on host)
-- **nginx** for static frontend (existing vhosts)
+```bash
+bash deploy/ci/package-artifact.sh /tmp/capy-artifact
+```
 
-No production credentials are read during the build job.
+| Result | Detail |
+|--------|--------|
+| **PASS** | Archive ~17.9MB |
 
-## Blockers / next steps
+```bash
+DATABASE_URL=... bash deploy/ci/verify-api-isolated.sh /tmp/capy-artifact
+```
 
-1. Human review of server `install.sh` and `authorized_keys` forced-command lines.
-2. Create GitHub **staging** / **production** environments with required reviewers for production.
-3. Set `CAPY_SSH_HOST`, `CAPY_SSH_USER`, `CAPY_SSH_KEY` per environment (production key must use `production-entry`).
-4. Install libexec on server; migrate staging key `command=` from smoke echo to `staging-entry`.
-5. Confirm systemd/nginx use `/opt/capy/*/current` if atomic releases should switch without manual sync.
-6. First push to `staging` after secrets exist to exercise end-to-end deploy.
+| Result | Detail |
+|--------|--------|
+| **NOT RUN** | No reachable Postgres on agent VM (`pg`/`docker` unavailable). GHA `capy-build.yml` uses `postgres:16-alpine` service + `deploy/ci/init-ci-postgres.mjs`. |
 
-## Compatibility notes
+## GitHub secret changes
 
-- pnpm 11 requires `allowBuilds`; legacy `onlyBuiltDependencies` is retained for documentation only.
-- Windows-only optional deps in root `package.json` remain for dev machines; Linux CI uses lockfile overrides excluding non-linux binaries.
+| Environment | `CAPY_SSH_USER` |
+|-------------|-----------------|
+| staging | `capy-deploy-staging` |
+| production | `capy-deploy-production` |
+
+Keys/host unchanged.
+
+## Remaining blockers
+
+1. Server staging install (`CAPY_CI_CD.md` block) + `authorized_keys_staging` forced command.
+2. systemd/nginx paths → `/var/lib/capy/staging/current/...`.
+3. Staging workflow first run after secrets updated.
+4. Production cutover document only — do not enable production keys until ready.
+
+## Prior `player-level.test.ts` fix
+
+Route audit listed `debug.ts` which no longer exists; switched to `debug-reset.ts` so CI matches repository layout (not game logic).

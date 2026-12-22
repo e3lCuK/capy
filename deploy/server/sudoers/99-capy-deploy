@@ -1,0 +1,5 @@
+# Exact-path supervisor only; no SETENV from SSH receivers.
+Defaults:capy-deploy-staging !setenv
+Defaults:capy-deploy-production !setenv
+capy-deploy-staging ALL=(root) NOPASSWD: /usr/local/libexec/capy/libexec/supervisor-staging
+capy-deploy-production ALL=(root) NOPASSWD: /usr/local/libexec/capy/libexec/supervisor-production

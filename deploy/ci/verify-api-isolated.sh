@@ -10,6 +10,8 @@ if [[ -z "${DATABASE_URL:-}" ]]; then
   exit 1
 fi
 
+bash "$(dirname "$0")/init-ci-postgres.sh"
+
 RUN_DIR="$(mktemp -d)"
 trap 'rm -rf "$RUN_DIR"' EXIT
 

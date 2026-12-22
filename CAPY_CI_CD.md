@@ -1,105 +1,102 @@
-# Capy CI/CD (review bundle)
+# Capy CI/CD
 
-Infrastructure-only branch: GitHub Actions build and SSH deploy scripts for Ubuntu 24.04. **No server changes are applied by this document until reviewed.** Legacy Rostok workflow is disabled and cannot invoke `/opt/rostok/scripts/deploy.sh`.
+Review-only automation for Ubuntu 24.04. Legacy Rostok [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml) is hard-disabled.
 
-## Toolchain (CI)
+## GitHub secrets (per environment)
 
-| Component | Version |
-|-----------|---------|
-| Runner | `ubuntu-latest` (linux x86_64) |
-| Node.js | `22.23.1` (see `.node-version`, `package.json#engines`) |
-| pnpm | `11.11.0` (`packageManager`, Corepack) |
-| Lockfile | `pnpm install --frozen-lockfile` |
-| Supply chain | `minimumReleaseAge: 1440` and `allowBuilds` in `pnpm-workspace.yaml` |
+| Secret | Staging | Production |
+|--------|---------|------------|
+| `CAPY_SSH_HOST` | same host | same host |
+| `CAPY_SSH_KEY` | **existing staging public key** (unchanged) | **existing production public key** |
+| `CAPY_SSH_USER` | **`capy-deploy-staging`** | **`capy-deploy-production`** |
 
-Full `git` history is required in CI (`fetch-depth: 0`) so Vite embeds commit count and short SHA via `artifacts/bank-game/vite.config.ts`.
+Pinned host key (no `ssh-keyscan`): `193.124.47.127 ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOvkDgEhAkYVGcU5nDdEgD4yDvB3FVrpJ2yySO92KupU`
 
-## Workflows
+Production deploy: **manual** `workflow_dispatch` on `main` with full 40-char SHA on `main` only. No auto prod on push. Rebuilds that SHA (never promotes staging artifacts).
 
-| File | Trigger | Purpose |
-|------|---------|---------|
-| `.github/workflows/capy-build.yml` | `workflow_call` | Typecheck, tests, build, isolated API smoke, artifact upload |
-| `.github/workflows/capy-deploy-staging.yml` | `push` → `staging` | Build + deploy job (`environment: staging`) |
-| `.github/workflows/capy-deploy-production.yml` | `workflow_dispatch` on `main` only | Gate on full SHA ∈ `main`, `environment: production` approval |
-| `.github/workflows/deploy.yml` | **disabled** (`if: false`) | Former Rostok deploy |
+## Architecture (post-review)
 
-**Secrets (GitHub environments, not in builds):** `CAPY_SSH_HOST`, `CAPY_SSH_USER`, `CAPY_SSH_KEY`. Workflows use `permissions: contents: read` only; deploy workflows do not run on `pull_request`.
+- **SSH receivers** `capy-deploy-staging` / `capy-deploy-production` — locked accounts, separate `AuthorizedKeysFile`, forced command only, stdin `CAPY_DEPLOY_V1` + tarball.
+- **Single sudoers line each** — `NOPASSWD: /usr/local/libexec/capy/libexec/supervisor-staging` (resp. `supervisor-production`), `!setenv`, no arguments.
+- **Root supervisor** — validates spool, runs **Python** [`safe_extract.py`](deploy/server/lib/safe_extract.py) as `capy-extract-*`, seals release read-only under **`/var/lib/capy/releases/{staging,production}/<sha>`** (not under runtime-owned `/opt/capy`).
+- **Pointers** — root-owned `/var/lib/capy/staging/current` (+ `previous`); switch **`current` before** `systemctl restart`; rollback pointer + restart + health on failure.
+- **Runtime** — `capy-staging` / `capy` keep **`/opt/capy/...`** for mutable state only; systemd/nginx should read code via `/var/lib/capy/.../current/artifacts/...` after cutover.
 
-**SSH host key (pinned, no `ssh-keyscan`):** `193.124.47.127 ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOvkDgEhAkYVGcU5nDdEgD4yDvB3FVrpJ2yySO92KupU`
+## Staging-only installation (root block)
 
-**Concurrency:** `capy-deploy-staging` / `capy-deploy-production` with `cancel-in-progress: false`.
-
-Production never promotes a staging artifact: it rebuilds the exact `git_sha` input on `main` and verifies `needs.build.outputs.git_sha_full == inputs.git_sha`.
-
-## Build outputs
-
-- `artifacts/api-server/dist/**` (bundled API + pino worker chunks)
-- `artifacts/bank-game/dist/public/**`
-- `capy-release.tar` + `capy-release.meta.json` (`deploy/ci/package-artifact.sh`)
-
-### External runtime dependencies (API)
-
-| Dependency | In archive? | Notes |
-|------------|-------------|-------|
-| Node.js 22.x | No | systemd `ExecStart` uses `/usr/bin/node` |
-| PostgreSQL | No | `DATABASE_URL` from `/etc/capy/*.env` (not in CI artifacts) |
-| nginx | No | Serves static `dist/public`; staging Basic Auth unchanged |
-
-CI proves the bundled API starts in a temp dir **without** workspace `node_modules` when `DATABASE_URL` points at a disposable Postgres service (`deploy/ci/verify-api-isolated.sh`).
-
-## SSH deploy identity and isolation
-
-- Single Unix account `capy-deploy` with **two keys**, each `restrict,command=…` to a different root-owned entry under `/usr/local/libexec/capy/libexec/`.
-- `staging-entry` sets `CAPY_DEPLOY_ROLE=staging` and only touches `/opt/capy/staging/**`, `capy-staging-api`, port **8082**.
-- `production-entry` sets `CAPY_DEPLOY_ROLE=production` and only touches `/opt/capy/prod/**`, `capy-prod-api`, port **8081**.
-- Header `target=` must match the entry role; cross-environment headers are rejected in `deploy/src/protocol.ts` and on-server `validate-header.mjs`.
-- No shell, `eval`, or arbitrary remote command: CI streams a fixed `CAPY_DEPLOY_V1` header + tarball on stdin (`deploy/ci/deploy-via-ssh.sh`).
-- Extraction runs as `capy-staging` / `capy` via `sudo -u` after tar listing validation (no symlinks/hardlinks/traversal).
-
-**Shared-UID note:** If both keys map to the same `capy-deploy` user, isolation is entirely from **distinct forced commands** and hard-coded paths in each entry script. Prefer separate `command=` wrappers (already used) over a shared interactive shell. Application UIDs (`capy`, `capy-staging`) remain separate for runtime.
-
-### Minimal migration (same keys)
-
-1. Install libexec (below).
-2. Replace `authorized_keys` `command=` targets from smoke echo scripts to `staging-entry` / `production-entry`.
-3. Point GitHub environment secrets to the same host; keep `CAPY_SSH_USER=capy-deploy`.
-4. Optional: set systemd `WorkingDirectory=/opt/capy/staging/current` (and prod) so atomic symlink switches take effect without touching `/opt/rostok` **:8080**.
-
-## Server installation (single root block)
-
-Run on the server as **root** after merging this branch (staging first). Substitute the checkout path.
+**Preflight on server:** Ubuntu 24.04, `sshd -t` passes, backups taken, production smoke keys left until separate cutover.
 
 ```bash
-export CAPY_REPO=/path/to/capy-checkout
-bash "$CAPY_REPO/deploy/server/install.sh" "$CAPY_REPO"
-install -m 0600 -o root -g root /etc/ssh/capy/authorized_keys   # from authorized_keys.example
-systemctl reload ssh || systemctl reload sshd
+set -euo pipefail
+export CAPY_REPO=/path/to/capy-checkout   # this branch
+STAMP=$(date -u +%Y%m%dT%H%M%SZ)
+cp -a /etc/ssh/capy/authorized_keys "/root/authorized_keys.capy.bak.${STAMP}" 2>/dev/null || true
+cp -a /etc/ssh/sshd_config.d/90-capy-deploy.conf "/root/90-capy-deploy.conf.bak.${STAMP}" 2>/dev/null || true
+
+bash "$CAPY_REPO/deploy/server/install-staging.sh" "$CAPY_REPO"
+
+# Move staging deploy key to separate file (reuse same public key material):
+# restrict,command="/usr/local/libexec/capy/libexec/ssh-receiver-staging.sh" ssh-ed25519 AAAA... comment
+install -m 0640 -o root -g root /etc/ssh/capy/authorized_keys_staging
+
+# Keep existing production/smoke lines in /etc/ssh/capy/authorized_keys until production cutover.
+sshd -t && (systemctl reload ssh || systemctl reload sshd)
 ```
 
-**Rollback installation:** remove `/usr/local/libexec/capy`, delete `Include /etc/ssh/capy/sshd-capy-deploy.conf` from `sshd_config`, reload ssh, restore prior `authorized_keys`.
+**Rollback:** restore backups under `/root/*bak*`, remove `/usr/local/libexec/capy`, `/etc/ssh/sshd_config.d/90-capy-deploy.conf`, `/etc/sudoers.d/99-capy-deploy`, reload ssh.
 
-**Paths preserved:** `/opt/capy/prod`, `/opt/capy/staging`, `/etc/capy/prod.env`, `/etc/capy/staging.env`, existing nginx Basic Auth on staging, Rostok on **8080** untouched.
+### systemd + nginx staging cutover (after first successful deploy)
 
-**Database:** deploy activates new code only; automatic DB rollback is **not** performed. Startup migrations in `artifacts/api-server/src/index.ts` run forward on boot—plan schema compatibility before production dispatch.
+Point both **`WorkingDirectory`** and **`ExecStart`** at the immutable tree, e.g.:
 
-## Local / CI tests (deploy package)
+- `WorkingDirectory=/var/lib/capy/staging/current`
+- `ExecStart=/usr/bin/node /var/lib/capy/staging/current/artifacts/api-server/dist/index.mjs`
+- nginx `root /var/lib/capy/staging/current/artifacts/bank-game/dist/public;`
+
+Staging unit hardening example:
+
+- `ProtectSystem=strict`
+- `ProtectHome=true`
+- `ReadWritePaths=/opt/capy/staging` (mutable data only; code lives under `/var/lib/capy`)
+
+## Production activation (separate, not run by staging install)
+
+1. Schedule maintenance; confirm staging deploy healthy on **8082**.
+2. Populate `/etc/ssh/capy/authorized_keys_production` with production key → `ssh-receiver-production.sh`.
+3. Copy/link production libexec paths only if diverged; run `supervisor-production` sudoers already installed but unused.
+4. Bootstrap `/var/lib/capy/production/current` from known-good prod dist if needed (mirror staging bootstrap).
+5. Update **prod** systemd/nginx to `/var/lib/capy/production/current/...`.
+6. Set GitHub **production** `CAPY_SSH_USER=capy-deploy-production`; manual dispatch only.
+
+## Migration from monolithic `capy-deploy`
+
+| Before | After |
+|--------|--------|
+| `User capy-deploy` + `/etc/ssh/capy/authorized_keys` | `capy-deploy-staging` + `authorized_keys_staging`, `capy-deploy-production` + `authorized_keys_production` |
+| `/etc/ssh/sshd_config.d/90-capy-deploy.conf` Match | **Replace file** with repo template (do not append second Match) |
+| Smoke `command=` echo entries | Keep until new receiver tested; then swap staging key `command=` only |
+
+## CI toolchain
+
+Node `22.23.1`, pnpm `11.11.0`, frozen lockfile, `fetch-depth: 0`, `allowBuilds` + `minimumReleaseAge`.
+
+## Tests (local)
 
 ```bash
 pnpm install --frozen-lockfile
 pnpm --filter @workspace/capy-deploy test
 ```
 
-Covers malicious archive paths, wrong SHA/env, concurrent lock, failed-health rollback planning.
+Integration suite runs `package-artifact.sh`, `safe_extract.py`, and activation rollback harness (mock `systemctl`/`curl`).
 
-## Staging-only validation (operator, no agent SSH)
+## Prior test fix (unchanged intent)
 
-1. Merge this branch to `staging` after review.
-2. Configure GitHub **staging** environment secrets (`CAPY_SSH_*`).
-3. Install server libexec on the host; wire staging `authorized_keys` to `staging-entry`.
-4. Push to `staging` or re-run `Capy deploy staging` workflow.
-5. Confirm `curl -fsS http://127.0.0.1:8082/api` → `{"status":"ok"}` and nginx staging site still serves `dist/public`.
-6. Do **not** run production `workflow_dispatch` until production keys and approvers are configured.
+`player-level.test.ts` references `debug-reset.ts` instead of removed `debug.ts` so route audits match the repo layout — not game logic.
 
-**This agent did not run server-side tests.**
+## Operator validation (staging)
 
-See `deploy/REPORT.md` for the latest automation run summary on this branch.
+1. Set staging secrets (`CAPY_SSH_USER=capy-deploy-staging`).
+2. Install block above.
+3. Push `staging` → workflow builds push SHA, verifies match, deploys via SSH stream.
+
+**Agents do not run live server SSH tests.**

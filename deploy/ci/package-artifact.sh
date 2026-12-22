@@ -12,10 +12,10 @@ GIT_SHA_SHORT="$(git -C "$ROOT" rev-parse --short HEAD)"
 STAGE="$(mktemp -d)"
 trap 'rm -rf "$STAGE"' EXIT
 
-mkdir -p "$STAGE/artifacts/api-server" "$STAGE/artifacts/bank-game"
+mkdir -p "$STAGE/artifacts/api-server" "$STAGE/artifacts/bank-game/dist/public"
 
 cp -a "$ROOT/artifacts/api-server/dist" "$STAGE/artifacts/api-server/"
-cp -a "$ROOT/artifacts/bank-game/dist/public" "$STAGE/artifacts/bank-game/dist/"
+cp -a "$ROOT/artifacts/bank-game/dist/public/." "$STAGE/artifacts/bank-game/dist/public/"
 
 cat >"$STAGE/capy-manifest.json" <<JSON
 {

@@ -9,7 +9,7 @@ import { CAPY_DEPLOY_PROTOCOL } from "../src/constants.js";
 const sampleHeader = {
   protocol: CAPY_DEPLOY_PROTOCOL,
   target: "staging" as const,
-  gitSha: "abc1234def567890",
+  gitSha: "a".repeat(40),
   sha256: "a".repeat(64),
   sizeBytes: 1024,
 };

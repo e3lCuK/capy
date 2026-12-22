@@ -64,6 +64,7 @@ jobs:
         with:
           sparse-checkout: |
             deploy/ci
+          sparse-checkout-cone-mode: false
 
       - name: Confirm deploy SHA matches approved build
         env:
