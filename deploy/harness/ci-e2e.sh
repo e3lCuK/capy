@@ -23,9 +23,11 @@ e2e_prefix_teardown() {
 
 e2e_acl_probe_on_dir() {
   local dir="$1"
-  local probe="$dir/.acl-probe"
+  local probe="$dir/.acl-probe-dir"
   mkdir -p "$dir"
-  touch "$probe"
+  rm -rf "$probe"
+  mkdir -p "$probe"
+  chmod 0700 "$probe"
   setfacl -m "u:capy-e2e-staging:--x" "$probe" 2>/dev/null || return 1
   runuser -u capy-e2e-staging -- test -x "$probe"
 }
@@ -39,7 +41,7 @@ e2e_prepare_prefix() {
   local candidate="$base/capy-ci-e2e-$$"
   rm -rf "$candidate"
   if e2e_acl_probe_on_dir "$candidate"; then
-    rm -f "$candidate/.acl-probe"
+    rm -rf "$candidate/.acl-probe-dir"
     PREFIX="$candidate"
     return
   fi
@@ -58,7 +60,7 @@ e2e_prepare_prefix() {
   E2E_LOOP_IMG="$img"
   E2E_LOOP_MOUNT=1
   e2e_acl_probe_on_dir "$mnt" || fail "ACL not effective on loop-backed prefix $mnt"
-  rm -f "$mnt/.acl-probe"
+  rm -rf "$mnt/.acl-probe-dir"
   PREFIX="$mnt"
 }
 
