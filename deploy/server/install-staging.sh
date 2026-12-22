@@ -37,6 +37,7 @@ install -d -m 0755 "$CAPY_LIB"/{libexec,lib}
 install -m 0755 "$REPO_ROOT/deploy/server/libexec/supervisor-staging" \
   "$REPO_ROOT/deploy/server/libexec/activate-staging.sh" \
   "$REPO_ROOT/deploy/server/libexec/health-check.sh" \
+  "$REPO_ROOT/deploy/server/libexec/verify-running-sha.sh" \
   "$REPO_ROOT/deploy/server/libexec/prune-releases-staging.sh" \
   "$CAPY_LIB/libexec/"
 install -m 0644 "$REPO_ROOT/deploy/server/lib/"*.py "$CAPY_LIB/lib/"

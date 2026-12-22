@@ -37,7 +37,17 @@ fatal_rollback_failure() {
   exit 2
 }
 
+prev_sha_for_health() {
+  if [[ -n "${1:-}" && -f "$1/capy-manifest.json" ]]; then
+    python3 -c "import json; print(json.load(open('$1/capy-manifest.json', encoding='utf-8'))['git_sha_full'])"
+  else
+    echo ""
+  fi
+}
+
 rollback_service() {
+  local prev_sha
+  prev_sha="$(prev_sha_for_health "${PREV_TARGET:-}")"
   if [[ -n "$PREV_TARGET" ]]; then
     ln -sfn "$PREV_TARGET" "${CURRENT}.next"
     mv -Tf "${CURRENT}.next" "$CURRENT"
@@ -45,7 +55,11 @@ rollback_service() {
     rm -f "$CURRENT"
   fi
   timeout 60 systemctl restart "$UNIT" || fatal_rollback_failure
-  "$LIB/libexec/health-check.sh" "$PORT" || fatal_rollback_failure
+  if [[ -n "$prev_sha" ]]; then
+    "$LIB/libexec/health-check.sh" "$PORT" "$prev_sha" || fatal_rollback_failure
+  else
+    "$LIB/libexec/health-check.sh" "$PORT" || fatal_rollback_failure
+  fi
   if [[ -n "$PREV_TARGET" ]]; then
     [[ "$(readlink -f "$CURRENT")" == "$PREV_TARGET" ]] || fatal_rollback_failure
   else
@@ -62,21 +76,9 @@ if ! timeout 60 systemctl restart "$UNIT"; then
   rollback_service
   exit 1
 fi
-if ! "$LIB/libexec/health-check.sh" "$PORT"; then
+if ! "$LIB/libexec/health-check.sh" "$PORT" "$EXPECTED_SHA"; then
   rollback_service
   exit 1
-fi
-
-runuser -u capy -- test -r "$RELEASE_DIR/artifacts/api-server/dist/index.mjs" || {
-  rollback_service
-  exit 2
-}
-
-if id www-data &>/dev/null; then
-  runuser -u www-data -- test -r "$RELEASE_DIR/artifacts/bank-game/dist/public/index.html" || {
-    rollback_service
-    exit 2
-  }
 fi
 
 if [[ -n "$PREV_TARGET" ]]; then

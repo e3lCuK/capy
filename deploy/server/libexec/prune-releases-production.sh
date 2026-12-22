@@ -1,18 +1,31 @@
 #!/usr/bin/env bash
-set -euo pipefail
+set -uo pipefail
 ROOT=/var/lib/capy/releases/production
 CURRENT=/var/lib/capy/production/current
 PREVIOUS=/var/lib/capy/production/previous
+LOCK=/var/lib/capy-deploy/production/deploy.lock
 MAX=6
+exec 7>>"$LOCK"
+if ! flock -n 7; then
+  echo "capy-deploy: prune skipped (deploy lock held)" >&2
+  exit 0
+fi
 KEEP=()
 [[ -L $CURRENT ]] && KEEP+=("$(readlink -f "$CURRENT")")
 [[ -L $PREVIOUS ]] && KEEP+=("$(readlink -f "$PREVIOUS")")
-mapfile -t ALL < <(find "$ROOT" -mindepth 1 -maxdepth 1 -type d | sort)
+mapfile -t ALL < <(find "$ROOT" -mindepth 1 -maxdepth 1 -type d 2>/dev/null | sort)
 count=${#ALL[@]}
 (( count <= MAX )) && exit 0
 for dir in "${ALL[@]}"; do
-  for k in "${KEEP[@]}"; do [[ "$dir" == "$k" ]] && continue 2; done
-  rm -rf "$dir"
+  skip=0
+  for k in "${KEEP[@]}"; do
+    [[ "$dir" == "$k" ]] && skip=1 && break
+  done
+  (( skip )) && continue
+  if [[ -f "$dir/.capy-release-complete" ]]; then
+    rm -rf "$dir" 2>/dev/null || echo "capy-deploy: prune could not remove $dir (non-fatal)" >&2
+  fi
   ((count--))
   (( count <= MAX )) && break
 done
+exit 0

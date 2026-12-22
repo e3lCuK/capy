@@ -25,6 +25,7 @@ install -m 0755 "$REPO_ROOT/deploy/server/libexec/supervisor-production" \
   "$REPO_ROOT/deploy/server/libexec/activate-production.sh" \
   "$REPO_ROOT/deploy/server/libexec/prune-releases-production.sh" \
   "$REPO_ROOT/deploy/server/libexec/health-check.sh" \
+  "$REPO_ROOT/deploy/server/libexec/verify-running-sha.sh" \
   "$CAPY_LIB/libexec/"
 install -m 0644 "$REPO_ROOT/deploy/server/lib/"*.py "$CAPY_LIB/lib/"
 

@@ -38,9 +38,21 @@ cat >"$PREFIX/bin/systemctl" <<'EOF'
 #!/bin/sh
 exit 0
 EOF
-cat >"$PREFIX/bin/curl" <<'EOF'
-#!/bin/sh
-echo '{"status":"ok"}'
+cat >"$PREFIX/bin/curl" <<EOF
+#!/bin/bash
+if echo "\$*" | grep -q /api/version; then
+  cur="$PREFIX/staging/current"
+  if [[ -L "\$cur" ]]; then
+    man="\$(readlink -f "\$cur")/capy-manifest.json"
+    python3 -c "import json; d=json.load(open('\$man')); print(json.dumps({'status':'ok','git_sha_full':d.get('git_sha_full'),'git_sha_short':d.get('git_sha_short')}))" 2>/dev/null || echo '{"status":"ok","git_sha_full":"0000000000000000000000000000000000000000"}'
+  else
+    echo '{"status":"ok"}'
+  fi
+elif echo "\$*" | grep -q /api; then
+  echo '{"status":"ok"}'
+else
+  exec /usr/bin/curl "\$@"
+fi
 exit 0
 EOF
 chmod 0755 "$PREFIX/bin/systemctl" "$PREFIX/bin/curl"
@@ -49,6 +61,7 @@ export PATH="$PREFIX/bin:$PATH"
 cp -a "$ROOT/deploy/server/lib/"*.py "$LIB/lib/"
 cp "$ROOT/deploy/server/libexec/supervisor-staging" "$ROOT/deploy/server/libexec/activate-staging.sh" \
   "$ROOT/deploy/server/libexec/health-check.sh" \
+  "$ROOT/deploy/server/libexec/verify-running-sha.sh" \
   "$ROOT/deploy/server/libexec/prune-releases-staging.sh" "$LIB/libexec/"
 
 for f in "$LIB/lib/supervisor_staging.py" "$LIB/lib/release_acl.py"; do
@@ -101,7 +114,7 @@ PYTHONPATH="$LIB/lib" \
 [[ -L "$PREFIX/staging/current" ]] || fail "current symlink missing"
 REL="$(readlink -f "$PREFIX/staging/current")"
 [[ -f "$REL/artifacts/api-server/dist/index.mjs" ]] || fail "api artifact missing"
-runuser -u capy-e2e-staging -- test -r "$REL/artifacts/api-server/dist/index.mjs" || fail "runtime cannot read API"
+PYTHONPATH="$LIB/lib" python3 -c "from release_acl import verify_staging_release_access; from pathlib import Path; verify_staging_release_access(Path('$REL'))" >>"$LOG" 2>&1 || fail "ACL verify failed"
 
 log "ci-e2e: idempotent redeploy while active"
 PYTHONPATH="$LIB/lib" \
@@ -202,5 +215,36 @@ cat >"$PREFIX/bin/systemctl" <<'EOF'
 #!/bin/sh
 exit 0
 EOF
+
+log "ci-e2e: activation failure retains sealed release tree"
+FAKE2_SHA="$(printf '%040d' 2)"
+FAKE2_DIR="$PREFIX/releases/staging/$FAKE2_SHA"
+cp -a "$REL" "$FAKE2_DIR"
+python3 - "$FAKE2_DIR/capy-manifest.json" "$FAKE2_SHA" <<'PY'
+import json, sys
+p, sha = sys.argv[1], sys.argv[2]
+d = json.load(open(p, encoding="utf-8"))
+d["git_sha_full"] = sha
+json.dump(d, open(p, "w", encoding="utf-8"))
+PY
+BEFORE_CUR="$REL"
+cat >"$PREFIX/bin/systemctl" <<'EOF'
+#!/bin/sh
+if [ "$1" = restart ]; then exit 1; fi
+exit 0
+EOF
+set +e
+"$LIB/libexec/activate-staging.sh" "$FAKE2_DIR" "$FAKE2_SHA" >>"$LOG" 2>&1
+set -e
+[[ -d "$BEFORE_CUR" ]] || fail "active release dir removed"
+[[ -d "$FAKE2_DIR" ]] || fail "failed target release removed"
+[[ "$(readlink -f "$PREFIX/staging/current")" == "$BEFORE_CUR" ]] || fail "current not preserved after failed activate"
+
+if [[ "${CAPY_E2E_SKIP_LIVE:-}" != "1" ]]; then
+  log "ci-e2e: live sshd/sudoers/systemd/http"
+  CAPY_E2E_PREFIX="$PREFIX" CAPY_ART_DIR="$ART" bash "$ROOT/deploy/harness/ci-e2e-live.sh" >>"$LOG" 2>&1 || fail "live e2e failed"
+else
+  log "ci-e2e: live tests SKIPPED (CAPY_E2E_SKIP_LIVE=1)"
+fi
 
 log "ci-e2e: ALL PASSED"

@@ -14,6 +14,7 @@ from typing import BinaryIO
 PROTOCOL = "CAPY_DEPLOY_V1"
 MAX_ARCHIVE_BYTES = 256 * 1024 * 1024
 MAX_HEADER_SECONDS = 30
+MAX_STREAM_SECONDS = 630
 HEADER_LINES = 5
 
 GIT_SHA_RE = re.compile(r"^[a-f0-9]{40}$")
@@ -115,8 +116,15 @@ def _parse_deploy_lines(
     return DeployHeader(target=target, git_sha=git_sha, sha256=sha256, size_bytes=size_bytes)
 
 
-def read_deploy_header(buffer: BinaryIO, *, allowed_target: str) -> DeployHeader:
-    deadline = time.monotonic() + MAX_HEADER_SECONDS
+def read_first_line(buffer: BinaryIO, deadline: float) -> str:
+    raw = _read_line_timed(buffer, deadline)
+    return raw.decode("ascii", errors="strict").strip()
+
+
+def read_deploy_header(
+    buffer: BinaryIO, *, allowed_target: str, deadline: float | None = None
+) -> DeployHeader:
+    deadline = deadline if deadline is not None else time.monotonic() + MAX_HEADER_SECONDS
     lines: list[str] = []
     while len(lines) < HEADER_LINES:
         raw = _read_line_timed(buffer, deadline)
@@ -128,9 +136,8 @@ def read_deploy_header(buffer: BinaryIO, *, allowed_target: str) -> DeployHeader
 
 
 def read_deploy_body_after_protocol(
-    buffer: BinaryIO, *, allowed_target: str
+    buffer: BinaryIO, *, allowed_target: str, deadline: float
 ) -> DeployHeader:
-    deadline = time.monotonic() + MAX_HEADER_SECONDS
     lines = [PROTOCOL]
     while len(lines) < HEADER_LINES:
         raw = _read_line_timed(buffer, deadline)
@@ -142,11 +149,10 @@ def read_deploy_body_after_protocol(
 
 
 def read_rollback_request(
-    buffer: BinaryIO, *, allowed_target: str, first_line: str
+    buffer: BinaryIO, *, allowed_target: str, first_line: str, deadline: float
 ) -> RollbackRequest:
     if first_line != ROLLBACK_PROTOCOL:
         raise FramingError("bad rollback protocol")
-    deadline = time.monotonic() + MAX_HEADER_SECONDS
     target_line = _read_line_timed(buffer, deadline).decode("ascii", errors="strict").strip()
     git_line = _read_line_timed(buffer, deadline).decode("ascii", errors="strict").strip()
     blank = _read_line_timed(buffer, deadline)
@@ -162,6 +168,13 @@ def read_rollback_request(
     git_sha = git_line.split("=", 1)[1].lower()
     if not GIT_SHA_RE.match(git_sha):
         raise FramingError("invalid git_sha")
+    if time.monotonic() > deadline:
+        raise FramingError("rollback header read timeout")
+    if _can_select(buffer):
+        wait = max(0.0, deadline - time.monotonic())
+        ready, _, _ = select.select([buffer], [], [], min(wait, 1.0))
+        if not ready and time.monotonic() > deadline:
+            raise FramingError("rollback trailing read timeout")
     extra = buffer.read(1)
     if extra:
         raise FramingError("trailing bytes after rollback header")
@@ -190,11 +203,13 @@ def read_exact_payload(buffer: BinaryIO, size_bytes: int, deadline: float) -> tu
 
 
 def read_deploy_stream(buffer: BinaryIO, *, allowed_target: str) -> tuple[DeployHeader, bytes]:
-    header = read_deploy_header(buffer, allowed_target=allowed_target)
-    payload_deadline = time.monotonic() + MAX_HEADER_SECONDS + 600
-    payload, digest = read_exact_payload(buffer, header.size_bytes, payload_deadline)
+    deadline = time.monotonic() + MAX_STREAM_SECONDS
+    header = read_deploy_header(buffer, allowed_target=allowed_target, deadline=deadline)
+    payload, digest = read_exact_payload(buffer, header.size_bytes, deadline)
     if digest != header.sha256:
         raise FramingError("sha256 mismatch")
+    if time.monotonic() > deadline:
+        raise FramingError("stream timeout before EOF check")
     extra = buffer.read(1)
     if extra:
         raise FramingError("trailing bytes after payload")

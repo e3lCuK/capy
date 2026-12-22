@@ -1,53 +1,48 @@
-# Capy CI/CD report (review blockers)
+# Capy CI/CD report (targeted fixes)
 
 ## Commit
 
-`bc0fa8d` (branch `cursor/ci-cd-infrastructure-setup-b93a`)
+`3d80090` (branch `cursor/ci-cd-infrastructure-setup-b93a`)
 
-## Blockers addressed (code)
+## Changes (from `d77a855`)
 
-| Area | Change |
-|------|--------|
-| Stdin extraction | `safe_extract.py --archive -`; supervisor pipes payload to `runuser … safe_extract.py` |
-| Release ACLs | `release_acl.py` — root-owned releases, traverse `--x` chains, runtime/nginx least privilege |
-| Rollback | `activate-*.sh` restart/health/read failures restore `previous`; empty-`PREV` rollback fixed; `CAPY_ROLLBACK_V1` + SSH rollback workflows |
-| Production | `supervisor_production.py`, `install-production.sh`, separate sshd/sudoers, `activate-production.sh` |
-| Provenance | `verify-artifact-provenance.sh` in staging/production deploy workflows |
-| E2E | `deploy/harness/ci-e2e.sh`; GHA `capy-deploy-e2e.yml` (requires `acl`, passwordless `sudo`) |
+1. **ACL fail-closed** — `setfacl` errors raise `ReleaseAclError`; `verify_staging_release_access` / production deny `www-data` read of API; seal aborts on verify failure.
+2. **Retention** — `release_paths.py`; supervisors remove only incomplete non-protected dirs; prune is best-effort under `flock`, never touches `current`/`previous`.
+3. **Framing** — single `MAX_STREAM_SECONDS` (630s) deadline for header, payload digest, and EOF; `read_first_line` timed.
+4. **Running SHA** — `capy-build.json` in package; `/api/version` returns `git_sha_full`; `verify-running-sha.sh` + `health-check.sh` optional expected SHA after activate/rollback.
+5. **E2E** — workflow runs reusable `capy-build` (Postgres smoke), builds artifacts, then `ci-e2e.sh` + `ci-e2e-live.sh` (sshd ForceCommand, sudoers, systemd, HTTP) when `DATABASE_URL` set; `CAPY_E2E_SKIP_LIVE=1` for protocol-only runs.
 
-## Tests on agent VM
+## Tests executed (agent VM)
 
 ### `pnpm --filter @workspace/capy-deploy test`
 
 ```
 Test Files  4 passed (4)
      Tests  13 passed (13)
-Python framing: 3 passed
+Python: 5 passed (framing + release_paths)
 ```
 
-Log: `/tmp/capy-deploy-test.log` (latest run).
+Log: `/tmp/capy-deploy-test.log`
 
-### `sudo bash deploy/harness/ci-e2e.sh`
+### `sudo CAPY_E2E_SKIP_LIVE=1 bash deploy/harness/ci-e2e.sh`
 
 ```
 ci-e2e: ALL PASSED
 exit=0
 ```
 
-Log: `/tmp/capy-ci-e2e.log`, `deploy/harness/last-ci-e2e.log`.
+Log: `/tmp/capy-ci-e2e.log`
 
-### `sudo bash deploy/harness/run-e2e.sh`
+### `sudo bash deploy/harness/ci-e2e-live.sh`
 
-Runs `ci-e2e.sh`; notes **SSHD forced-command path NOT fully automated** (operator/host review).
+**NOT RUN** — no `DATABASE_URL` on agent VM.
 
-### Isolated API + Postgres
+### GHA `capy-deploy-e2e.yml`
 
-**NOT RUN** on agent VM. CI: `capy-build.yml` → `init-ci-postgres.mjs` + `verify-api-isolated.sh`.
+**NOT RUN** from agent — triggers on push to branch; includes `capy-build` Postgres smoke + live harness.
 
-## Outstanding (operator)
+## Outstanding
 
-1. Run `install-staging.sh` / `install-production.sh` on target hosts (see `deploy/OPERATOR_MIGRATION.md`).
-2. Migrate systemd (8082/8081) and nginx to `/var/lib/capy/*/current/...` before first CI deploy.
-3. Populate staging/production authorized_keys; separate production secrets.
-4. Confirm GHA `capy-deploy-e2e.yml` on branch (privileged job).
-5. **Not production-ready** until live migration is approved and host-level sshd/sudoers review is complete.
+- Operator install/migration on real hosts (`deploy/OPERATOR_MIGRATION.md`).
+- Confirm GHA e2e + live sshd/systemd job green after push.
+- Host-level production approval gates unchanged.

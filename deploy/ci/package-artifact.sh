@@ -17,6 +17,14 @@ mkdir -p "$STAGE/artifacts/api-server" "$STAGE/artifacts/bank-game/dist/public"
 cp -a "$ROOT/artifacts/api-server/dist" "$STAGE/artifacts/api-server/"
 cp -a "$ROOT/artifacts/bank-game/dist/public/." "$STAGE/artifacts/bank-game/dist/public/"
 
+cat >"$STAGE/artifacts/api-server/dist/capy-build.json" <<JSON
+{
+  "protocol": "CAPY_BUILD_V1",
+  "git_sha_full": "${GIT_SHA_FULL}",
+  "git_sha_short": "${GIT_SHA_SHORT}"
+}
+JSON
+
 cat >"$STAGE/capy-manifest.json" <<JSON
 {
   "protocol": "CAPY_ARTIFACT_V1",
