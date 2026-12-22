@@ -20,6 +20,7 @@ const PY_EXTRACT = join(SERVER, "lib/safe_extract.py");
 function run(cmd: string) {
   return execSync(cmd, {
     cwd: REPO,
+    timeout: 90_000,
     encoding: "utf8",
     stdio: ["pipe", "pipe", "pipe"],
   });
@@ -53,7 +54,7 @@ describe("deploy script integration (non-privileged)", () => {
       `python3 "${PY_EXTRACT}" --archive "${join(outDir, "capy-release.tar")}" --dest "${dest}" --expected-sha256 "${meta.sha256}" --expected-git-sha "${meta.git_sha_full}"`,
     );
     expect(py).toContain("extract_ok");
-  });
+  }, 120_000);
 
   it("rejects malicious traversal archives", () => {
     const work = mkdtempSync(join(tmpdir(), "capy-bad-"));
