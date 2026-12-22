@@ -168,17 +168,26 @@ def read_rollback_request(
     git_sha = git_line.split("=", 1)[1].lower()
     if not GIT_SHA_RE.match(git_sha):
         raise FramingError("invalid git_sha")
+    assert_clean_eof(buffer, deadline)
+    return RollbackRequest(target=target, git_sha=git_sha)
+
+
+def assert_clean_eof(buffer: BinaryIO, deadline: float) -> None:
+    """Ensure no trailing byte before stream end; do not block past deadline."""
     if time.monotonic() > deadline:
-        raise FramingError("rollback header read timeout")
+        raise FramingError("stream timeout before EOF check")
     if _can_select(buffer):
         wait = max(0.0, deadline - time.monotonic())
-        ready, _, _ = select.select([buffer], [], [], min(wait, 1.0))
-        if not ready and time.monotonic() > deadline:
-            raise FramingError("rollback trailing read timeout")
-    extra = buffer.read(1)
-    if extra:
-        raise FramingError("trailing bytes after rollback header")
-    return RollbackRequest(target=target, git_sha=git_sha)
+        ready, _, _ = select.select([buffer], [], [], wait)
+        if not ready:
+            return
+        chunk = buffer.read(1)
+        if not chunk:
+            return
+        raise FramingError("trailing bytes after stream")
+    chunk = buffer.read(1)
+    if chunk:
+        raise FramingError("trailing bytes after stream")
 
 
 def read_exact_payload(buffer: BinaryIO, size_bytes: int, deadline: float) -> tuple[bytes, str]:
@@ -208,9 +217,5 @@ def read_deploy_stream(buffer: BinaryIO, *, allowed_target: str) -> tuple[Deploy
     payload, digest = read_exact_payload(buffer, header.size_bytes, deadline)
     if digest != header.sha256:
         raise FramingError("sha256 mismatch")
-    if time.monotonic() > deadline:
-        raise FramingError("stream timeout before EOF check")
-    extra = buffer.read(1)
-    if extra:
-        raise FramingError("trailing bytes after payload")
+    assert_clean_eof(buffer, deadline)
     return header, payload

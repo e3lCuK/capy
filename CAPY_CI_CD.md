@@ -54,6 +54,6 @@ sudo bash deploy/harness/run-e2e.sh                # root-only E2E (or NOT RUN e
 
 ## CI
 
-`capy-build.yml` uses `pnpm --filter @workspace/capy-deploy exec node ci/init-ci-postgres.mjs` (pg resolved via deploy package) before isolated API smoke.
+`capy-build.yml` runs `deploy/ci/init-ci-postgres.sh` (Drizzle schema push via `@workspace/db`) before isolated API smoke.
 
 **Not production-ready** until operator completes server install, nginx/systemd migration, and successful staging E2E on a disposable host.

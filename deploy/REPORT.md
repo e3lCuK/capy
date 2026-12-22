@@ -1,48 +1,37 @@
-# Capy CI/CD report (targeted fixes)
+# Capy CI/CD report
 
 ## Commit
 
-`3d80090` (branch `cursor/ci-cd-infrastructure-setup-b93a`)
+Update after push.
 
-## Changes (from `d77a855`)
+## Fix summary (from `e86ff51`)
 
-1. **ACL fail-closed** — `setfacl` errors raise `ReleaseAclError`; `verify_staging_release_access` / production deny `www-data` read of API; seal aborts on verify failure.
-2. **Retention** — `release_paths.py`; supervisors remove only incomplete non-protected dirs; prune is best-effort under `flock`, never touches `current`/`previous`.
-3. **Framing** — single `MAX_STREAM_SECONDS` (630s) deadline for header, payload digest, and EOF; `read_first_line` timed.
-4. **Running SHA** — `capy-build.json` in package; `/api/version` returns `git_sha_full`; `verify-running-sha.sh` + `health-check.sh` optional expected SHA after activate/rollback.
-5. **E2E** — workflow runs reusable `capy-build` (Postgres smoke), builds artifacts, then `ci-e2e.sh` + `ci-e2e-live.sh` (sshd ForceCommand, sudoers, systemd, HTTP) when `DATABASE_URL` set; `CAPY_E2E_SKIP_LIVE=1` for protocol-only runs.
+- **E2E ACL root cause:** harness used split paths (`$PREFIX/releases` vs `$PREFIX/var-lib-capy/releases`), so `release_acl` parent traverse ACLs did not cover real release directories. Fixed with production-shaped `deploy/harness/e2e-layout.sh` (`$PREFIX/var-lib-capy/...` only).
+- **EOF framing:** `assert_clean_eof()` uses `select` + deadline instead of blocking `buf.read(1)`.
+- **Live E2E:** real `curl`/`systemctl`; separate production tree (`$PREFIX-prod/var-lib-capy`) and identities; staging ssh forced-command unchanged in design.
 
-## Tests executed (agent VM)
+## Tests (agent VM)
 
-### `pnpm --filter @workspace/capy-deploy test`
-
-```
-Test Files  4 passed (4)
-     Tests  13 passed (13)
-Python: 5 passed (framing + release_paths)
+```bash
+pnpm --filter @workspace/capy-deploy test   # 13 vitest + 5 python — pass
+sudo CAPY_E2E_SKIP_LIVE=1 bash deploy/harness/ci-e2e.sh   # ALL PASSED
 ```
 
-Log: `/tmp/capy-deploy-test.log`
+Log: `/tmp/capy-ci-e2e-protocol.log` (local run).
 
-### `sudo CAPY_E2E_SKIP_LIVE=1 bash deploy/harness/ci-e2e.sh`
+## GitHub Actions (prior to this push)
 
-```
-ci-e2e: ALL PASSED
-exit=0
-```
+| Run | SHA | Result | Link |
+|-----|-----|--------|------|
+| E2E #7 | `e86ff51` | **failure** — `capy-e2e-staging cannot read API entry` after `extract_ok` | https://github.com/e3lCuK/capy/actions/runs/51143704155 |
 
-Log: `/tmp/capy-ci-e2e.log`
+Build smoke on that run: **passed** (reusable `capy-build.yml`).
 
-### `sudo bash deploy/harness/ci-e2e-live.sh`
+## NOT RUN locally
 
-**NOT RUN** — no `DATABASE_URL` on agent VM.
+- `ci-e2e-live.sh` (needs `DATABASE_URL` + systemd; intended in GHA job `deploy-e2e`).
+- Live staging/production deploy workflows (no secrets / no trigger).
 
-### GHA `capy-deploy-e2e.yml`
+## Blockers to production-ready
 
-**NOT RUN** from agent — triggers on push to branch; includes `capy-build` Postgres smoke + live harness.
-
-## Outstanding
-
-- Operator install/migration on real hosts (`deploy/OPERATOR_MIGRATION.md`).
-- Confirm GHA e2e + live sshd/systemd job green after push.
-- Host-level production approval gates unchanged.
+Operator install, nginx/systemd migration, GHA E2E green on new commit, host sshd/sudoers sign-off.

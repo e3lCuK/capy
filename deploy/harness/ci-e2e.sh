@@ -25,14 +25,11 @@ if ! id capy-extract-e2e-staging &>/dev/null; then
 fi
 
 rm -rf "$PREFIX"
+CAPY_E2E_PREFIX="$PREFIX"
+# shellcheck source=deploy/harness/e2e-layout.sh
+source "$ROOT/deploy/harness/e2e-layout.sh"
 install -d -m 0755 "$PREFIX/bin" "$LIB"/{lib,libexec}
-install -d -m 0700 "$PREFIX/capy-deploy/staging"
-install -d -m 0755 "$PREFIX/releases/staging" "$PREFIX/staging"
-
-for p in "$PREFIX" "$PREFIX/staging" "$PREFIX/releases" "$PREFIX/releases/staging"; do
-  setfacl -m u:capy-e2e-staging:--x "$p" 2>/dev/null || true
-  setfacl -m u:www-data:--x "$p" 2>/dev/null || true
-done
+e2e_apply_traverse_acls capy-e2e-staging
 
 cat >"$PREFIX/bin/systemctl" <<'EOF'
 #!/bin/sh
@@ -41,7 +38,7 @@ EOF
 cat >"$PREFIX/bin/curl" <<EOF
 #!/bin/bash
 if echo "\$*" | grep -q /api/version; then
-  cur="$PREFIX/staging/current"
+  cur="$CAPY_ROOT/staging/current"
   if [[ -L "\$cur" ]]; then
     man="\$(readlink -f "\$cur")/capy-manifest.json"
     python3 -c "import json; d=json.load(open('\$man')); print(json.dumps({'status':'ok','git_sha_full':d.get('git_sha_full'),'git_sha_short':d.get('git_sha_short')}))" 2>/dev/null || echo '{"status":"ok","git_sha_full":"0000000000000000000000000000000000000000"}'
@@ -66,24 +63,20 @@ cp "$ROOT/deploy/server/libexec/supervisor-staging" "$ROOT/deploy/server/libexec
   "$ROOT/deploy/server/libexec/prune-releases-staging.sh" "$LIB/libexec/"
 
 for f in "$LIB/lib/"*.py; do
+  patch_capy_paths "$f"
   sed -i "s|capy-staging|capy-e2e-staging|g" "$f"
   sed -i "s|capy-extract-staging|capy-extract-e2e-staging|g" "$f"
-  sed -i "s|/var/lib/capy/releases/staging|${PREFIX}/releases/staging|g" "$f"
-  sed -i "s|/var/lib/capy/staging|${PREFIX}/staging|g" "$f"
-  sed -i "s|/var/lib/capy|${PREFIX}/var-lib-capy|g" "$f"
 done
-install -d -m 0755 "$PREFIX/var-lib-capy/staging" "$PREFIX/var-lib-capy/releases/staging"
-setfacl -m u:capy-e2e-staging:--x "$PREFIX/var-lib-capy" "$PREFIX/var-lib-capy/staging" \
-  "$PREFIX/var-lib-capy/releases" "$PREFIX/var-lib-capy/releases/staging" 2>/dev/null || true
 
 sed -i "s|/usr/local/libexec/capy|${LIB}|g" "$LIB/lib/supervisor_staging.py" "$LIB/libexec/"*
-sed -i "s|/var/lib/capy/releases/staging|${PREFIX}/releases/staging|g" "$LIB/libexec/"*
-sed -i "s|/var/lib/capy/staging|${PREFIX}/staging|g" "$LIB/libexec/"*
+for f in "$LIB/libexec/"*; do
+  patch_capy_paths "$f"
+done
 sed -i "s|capy-staging-api|capy-e2e-fake-api|g" "$LIB/libexec/activate-staging.sh"
 sed -i "s|capy-staging|capy-e2e-staging|g" "$LIB/libexec/activate-staging.sh"
 cp "$LIB/libexec/supervisor-staging" "$LIB/libexec/supervisor-staging.harness"
 sed -i "s|/usr/local/libexec/capy|${LIB}|g" "$LIB/libexec/supervisor-staging.harness"
-sed -i "s|/var/lib/capy-deploy/staging|${PREFIX}/capy-deploy/staging|g" "$LIB/libexec/supervisor-staging.harness"
+patch_capy_paths "$LIB/libexec/supervisor-staging.harness"
 chmod 0755 "$LIB/libexec/"*
 
 stream_payload() {
@@ -111,13 +104,13 @@ GIT=$(python3 -c "import json;print(json.load(open('$META'))['git_sha_full'])")
 log "ci-e2e: deploy via supervisor (stdin extract)"
 PYTHONPATH="$LIB/lib" \
   stream_payload "$ART" | python3 "$LIB/lib/supervisor_staging.py" >>"$LOG" 2>&1 || {
-    find "$PREFIX" -name index.mjs -exec namei -l {} \; >>"$LOG" 2>&1
-    getfacl -p "$PREFIX" "$PREFIX/releases" "$PREFIX/releases/staging" >>"$LOG" 2>&1
+    find "$CAPY_ROOT/releases/staging" -name index.mjs -exec namei -l {} \; >>"$LOG" 2>&1 || true
+    getfacl -p "$CAPY_ROOT" "$CAPY_ROOT/releases" "$CAPY_ROOT/releases/staging" >>"$LOG" 2>&1 || true
     fail "deploy supervisor failed"
   }
 
-[[ -L "$PREFIX/staging/current" ]] || fail "current symlink missing"
-REL="$(readlink -f "$PREFIX/staging/current")"
+[[ -L "$CAPY_ROOT/staging/current" ]] || fail "current symlink missing"
+REL="$(readlink -f "$CAPY_ROOT/staging/current")"
 [[ -f "$REL/artifacts/api-server/dist/index.mjs" ]] || fail "api artifact missing"
 PYTHONPATH="$LIB/lib" python3 -c "from release_acl import verify_staging_release_access; from pathlib import Path; verify_staging_release_access(Path('$REL'))" >>"$LOG" 2>&1 || fail "ACL verify failed"
 
@@ -126,14 +119,14 @@ PYTHONPATH="$LIB/lib" \
   stream_payload "$ART" | python3 "$LIB/lib/supervisor_staging.py" >>"$LOG" 2>&1 || fail "idempotent deploy failed"
 
 log "ci-e2e: duplicate SHA rejected when not active"
-rm -f "$PREFIX/staging/current"
+rm -f "$CAPY_ROOT/staging/current"
 set +e
 PYTHONPATH="$LIB/lib" \
   stream_payload "$ART" | python3 "$LIB/lib/supervisor_staging.py" >>"$LOG" 2>&1
 dup_rc=$?
 set -e
 [[ "$dup_rc" -ne 0 ]] || fail "duplicate SHA should fail when not active"
-ln -sfn "$REL" "$PREFIX/staging/current"
+ln -sfn "$REL" "$CAPY_ROOT/staging/current"
 
 log "ci-e2e: wrong role rejected"
 set +e
@@ -190,12 +183,12 @@ PYTHONPATH="$LIB/lib" bash -c "
   printf 'git_sha=${GIT}\n\n'
 } | python3 '$LIB/lib/supervisor_staging.py'
 " >>"$LOG" 2>&1 || fail "rollback failed"
-[[ "$(readlink -f "$PREFIX/staging/current")" == "$REL" ]] || fail "rollback did not point current at release"
+[[ "$(readlink -f "$CAPY_ROOT/staging/current")" == "$REL" ]] || fail "rollback did not point current at release"
 
 log "ci-e2e: activate restart failure rolls back pointer"
 PREV_REL="$REL"
 FAKE_SHA="$(printf '%040d' 1)"
-FAKE_DIR="$PREFIX/releases/staging/$FAKE_SHA"
+FAKE_DIR="$CAPY_ROOT/releases/staging/$FAKE_SHA"
 cp -a "$PREV_REL" "$FAKE_DIR"
 python3 - "$FAKE_DIR/capy-manifest.json" "$FAKE_SHA" <<'PY'
 import json, sys
@@ -215,7 +208,7 @@ set +e
 act_rc=$?
 set -e
 [[ "$act_rc" -ne 0 ]] || fail "activate with failing restart should fail"
-[[ "$(readlink -f "$PREFIX/staging/current")" == "$PREV_REL" ]] || fail "pointer not restored after failed activate"
+[[ "$(readlink -f "$CAPY_ROOT/staging/current")" == "$PREV_REL" ]] || fail "pointer not restored after failed activate"
 cat >"$PREFIX/bin/systemctl" <<'EOF'
 #!/bin/sh
 exit 0
@@ -223,7 +216,7 @@ EOF
 
 log "ci-e2e: activation failure retains sealed release tree"
 FAKE2_SHA="$(printf '%040d' 2)"
-FAKE2_DIR="$PREFIX/releases/staging/$FAKE2_SHA"
+FAKE2_DIR="$CAPY_ROOT/releases/staging/$FAKE2_SHA"
 cp -a "$REL" "$FAKE2_DIR"
 python3 - "$FAKE2_DIR/capy-manifest.json" "$FAKE2_SHA" <<'PY'
 import json, sys
@@ -243,13 +236,13 @@ set +e
 set -e
 [[ -d "$BEFORE_CUR" ]] || fail "active release dir removed"
 [[ -d "$FAKE2_DIR" ]] || fail "failed target release removed"
-[[ "$(readlink -f "$PREFIX/staging/current")" == "$BEFORE_CUR" ]] || fail "current not preserved after failed activate"
+[[ "$(readlink -f "$CAPY_ROOT/staging/current")" == "$BEFORE_CUR" ]] || fail "current not preserved after failed activate"
 
 if [[ "${CAPY_E2E_SKIP_LIVE:-}" != "1" ]]; then
   export PATH="$ORIGINAL_PATH"
   hash -r
   log "ci-e2e: live sshd/sudoers/systemd/http"
-  CAPY_E2E_PREFIX="$PREFIX" CAPY_ART_DIR="$ART" bash "$ROOT/deploy/harness/ci-e2e-live.sh" >>"$LOG" 2>&1 || fail "live e2e failed"
+  CAPY_E2E_PREFIX="$PREFIX" CAPY_ROOT="$CAPY_ROOT" CAPY_ART_DIR="$ART" bash "$ROOT/deploy/harness/ci-e2e-live.sh" >>"$LOG" 2>&1 || fail "live e2e failed"
 else
   log "ci-e2e: live tests SKIPPED (CAPY_E2E_SKIP_LIVE=1)"
 fi

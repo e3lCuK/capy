@@ -14,6 +14,7 @@ from pathlib import Path
 from deploy_framing import (
     FramingError,
     MAX_STREAM_SECONDS,
+    assert_clean_eof,
     read_deploy_body_after_protocol,
     read_exact_payload,
     read_first_line,
@@ -191,11 +192,7 @@ def main() -> int:
         payload, digest = read_exact_payload(buf, header.size_bytes, stream_deadline)
         if digest != header.sha256:
             raise FramingError("sha256 mismatch")
-        if time.monotonic() > stream_deadline:
-            raise FramingError("stream timeout before EOF check")
-        extra = buf.read(1)
-        if extra:
-            raise FramingError("trailing bytes after payload")
+        assert_clean_eof(buf, stream_deadline)
         return deploy_payload(header, payload)
     except FramingError as exc:
         log(f"framing error: {exc}")
