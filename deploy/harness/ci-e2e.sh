@@ -110,6 +110,9 @@ export CAPY_LIB_ROOT="$CAPY_ROOT"
 export CAPY_E2E_PREFIX="$PREFIX"
 export CAPY_STAGING_RUNTIME_USER=capy-e2e-staging
 export CAPY_STAGING_RUNTIME_GROUP=capy-e2e-staging
+if [[ -n "${GITHUB_ACTIONS:-}" ]]; then
+  export CAPY_E2E_POSIX_ACLS=1
+fi
 
 cat >"$PREFIX/bin/systemctl" <<'EOF'
 #!/bin/sh

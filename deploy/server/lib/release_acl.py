@@ -136,7 +136,84 @@ def verify_production_release_access(release_dir: Path) -> None:
         raise ReleaseAclError("www-data must not read API entry")
 
 
+def _e2e_posix_acls() -> bool:
+    return os.environ.get("CAPY_E2E_POSIX_ACLS", "").strip() == "1"
+
+
+def _api_tree_path(path: Path, api_dist: Path) -> bool:
+    path = path.resolve()
+    api_dist = api_dist.resolve()
+    return (
+        path == api_dist
+        or str(path).startswith(f"{api_dist}/")
+        or str(api_dist).startswith(f"{path}/")
+    )
+
+
+def _public_tree_path(path: Path, public: Path) -> bool:
+    path = path.resolve()
+    public = public.resolve()
+    return (
+        path == public
+        or str(path).startswith(f"{public}/")
+        or str(public).startswith(f"{path}/")
+    )
+
+
+def _apply_release_posix(release_dir: Path, runtime_grp: str) -> None:
+    gid = grp.getgrnam(runtime_grp).gr_gid
+    release_dir = release_dir.resolve()
+    api_dist = release_dir / "artifacts/api-server/dist"
+    public = release_dir / "artifacts/bank-game/dist/public"
+
+    os.chown(release_dir, 0, 0)
+    os.chmod(release_dir, 0o755)
+
+    for root, dirs, files in os.walk(release_dir):
+        root_p = Path(root)
+        for d in dirs:
+            p = root_p / d
+            if _public_tree_path(p, public):
+                os.chown(p, 0, 0)
+                os.chmod(p, 0o755)
+            elif _api_tree_path(p, api_dist):
+                os.chown(p, 0, gid)
+                os.chmod(p, 0o750)
+            else:
+                os.chown(p, 0, 0)
+                os.chmod(p, 0o755)
+        for f in files:
+            p = root_p / f
+            if _public_tree_path(p, public):
+                os.chown(p, 0, 0)
+                os.chmod(p, 0o644)
+            elif _api_tree_path(p, api_dist):
+                os.chown(p, 0, gid)
+                os.chmod(p, 0o640)
+            else:
+                os.chown(p, 0, 0)
+                os.chmod(p, 0o640)
+
+    os.chown(api_dist, 0, gid)
+    os.chmod(api_dist, 0o750)
+    os.chown(public, 0, 0)
+    os.chmod(public, 0o755)
+
+
+def _apply_staging_release_posix(release_dir: Path) -> None:
+    _apply_release_posix(release_dir, _staging_runtime_group())
+
+
+def _apply_production_release_posix(release_dir: Path) -> None:
+    _apply_release_posix(release_dir, _production_runtime_group())
+
+
 def apply_staging_release_acls(release_dir: Path) -> None:
+    if _e2e_posix_acls():
+        _apply_staging_release_posix(release_dir)
+        verify_staging_release_access(release_dir)
+        return
+
     runtime = _staging_runtime_user()
     runtime_grp = grp.getgrnam(_staging_runtime_group()).gr_name
     release_dir = release_dir.resolve()
@@ -184,6 +261,11 @@ def apply_staging_release_acls(release_dir: Path) -> None:
 
 
 def apply_production_release_acls(release_dir: Path) -> None:
+    if _e2e_posix_acls():
+        _apply_production_release_posix(release_dir)
+        verify_production_release_access(release_dir)
+        return
+
     runtime = _production_runtime_user()
     runtime_grp = grp.getgrnam(_production_runtime_group()).gr_name
     release_dir = release_dir.resolve()
