@@ -6,7 +6,7 @@ See branch tip after push (prior doc: `4623579`).
 
 ## Fix summary
 
-- **E2E ACL:** production-shaped `e2e-layout.sh`; `release_acl.py` reads `CAPY_LIB_ROOT`, `CAPY_E2E_PREFIX`, and runtime user/group from env (harness sets `capy-e2e-*`; servers use defaults). Harness prefix defaults to `$RUNNER_TEMP` (not `noacl` `/tmp` on some GHA runners) with fail-closed ACL probe before deploy.
+- **E2E ACL:** production-shaped `e2e-layout.sh`; `release_acl.py` reads `CAPY_LIB_ROOT`, `CAPY_E2E_PREFIX`, and runtime user/group from env. Harness picks `$RUNNER_TEMP` when ACLs work there, else a 256 MiB `ext4` loop mount with `acl` (GHA `_temp` accepts setfacl but not effective ACLs).
 - **GHA sudo:** `sudo env DATABASE_URL=… RUNNER_TEMP=…` (Ubuntu sudo ignores `-E`).
 - **EOF framing:** `assert_clean_eof()` uses `select` + deadline instead of blocking `buf.read(1)`.
 - **Live E2E:** real `curl`/`systemctl`; separate production tree (`$PREFIX-prod/var-lib-capy`) and identities.

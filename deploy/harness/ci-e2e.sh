@@ -3,13 +3,64 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
-PREFIX="${CAPY_E2E_PREFIX:-${RUNNER_TEMP:-/var/tmp}/capy-ci-e2e-$$}"
-LIB="$PREFIX/libexec/capy"
 LOG="${ROOT}/deploy/harness/last-ci-e2e.log"
 : >"$LOG"
 
 log() { echo "$*" | tee -a "$LOG"; }
 fail() { log "ASSERT FAIL: $*"; tail -n 150 "$LOG" >&2; exit 1; }
+
+E2E_LOOP_IMG=""
+E2E_LOOP_MOUNT=0
+
+e2e_prefix_teardown() {
+  if [[ "${E2E_LOOP_MOUNT}" -eq 1 ]]; then
+    umount -l "$PREFIX" 2>/dev/null || umount "$PREFIX" 2>/dev/null || true
+    rm -rf "$PREFIX" "${E2E_LOOP_IMG}"
+  elif [[ -n "${PREFIX:-}" && -d "$PREFIX" ]]; then
+    rm -rf "$PREFIX"
+  fi
+}
+
+e2e_acl_probe_on_dir() {
+  local dir="$1"
+  local probe="$dir/.acl-probe"
+  mkdir -p "$dir"
+  touch "$probe"
+  setfacl -m "u:capy-e2e-staging:--x" "$probe" 2>/dev/null || return 1
+  runuser -u capy-e2e-staging -- test -x "$probe"
+}
+
+e2e_prepare_prefix() {
+  if [[ -n "${CAPY_E2E_PREFIX:-}" ]]; then
+    PREFIX="$CAPY_E2E_PREFIX"
+    return
+  fi
+  local base="${RUNNER_TEMP:-/var/tmp}"
+  local candidate="$base/capy-ci-e2e-$$"
+  rm -rf "$candidate"
+  if e2e_acl_probe_on_dir "$candidate"; then
+    rm -f "$candidate/.acl-probe"
+    PREFIX="$candidate"
+    return
+  fi
+  rm -rf "$candidate"
+  for bin in mkfs.ext4 mount truncate; do
+    command -v "$bin" >/dev/null || fail "ACL not effective on $base; missing $bin for loop harness"
+  done
+  local img="$base/capy-e2e-$$.img"
+  local mnt="$base/capy-ci-e2e-$$"
+  rm -f "$img"
+  rm -rf "$mnt"
+  truncate -s 256M "$img"
+  mkfs.ext4 -q -F "$img"
+  mkdir -p "$mnt"
+  mount -o loop,acl "$img" "$mnt"
+  E2E_LOOP_IMG="$img"
+  E2E_LOOP_MOUNT=1
+  e2e_acl_probe_on_dir "$mnt" || fail "ACL not effective on loop-backed prefix $mnt"
+  rm -f "$mnt/.acl-probe"
+  PREFIX="$mnt"
+}
 
 [[ "$(id -u)" -eq 0 ]] || fail "root required"
 for bin in python3 setfacl runuser flock; do
@@ -24,21 +75,15 @@ groupadd -f capy-e2e-staging
 useradd --system -g capy-e2e-staging -s /usr/sbin/nologin capy-e2e-staging
 useradd --system -s /usr/sbin/nologin capy-extract-e2e-staging
 
-rm -rf "$PREFIX"
+e2e_prepare_prefix
+LIB="$PREFIX/libexec/capy"
+trap e2e_prefix_teardown EXIT
+
 CAPY_E2E_PREFIX="$PREFIX"
 # shellcheck source=deploy/harness/e2e-layout.sh
 source "$ROOT/deploy/harness/e2e-layout.sh"
 install -d -m 0755 "$PREFIX/bin" "$LIB"/{lib,libexec}
 e2e_apply_traverse_acls capy-e2e-staging
-
-e2e_assert_acl_effective() {
-  local probe="$PREFIX/.acl-probe"
-  touch "$probe"
-  setfacl -m "u:capy-e2e-staging:--x" "$probe"
-  runuser -u capy-e2e-staging -- test -x "$probe" || fail "ACL not effective under $PREFIX (use RUNNER_TEMP, not noacl /tmp)"
-  rm -f "$probe"
-}
-e2e_assert_acl_effective
 
 export CAPY_LIB_ROOT="$CAPY_ROOT"
 export CAPY_E2E_PREFIX="$PREFIX"
