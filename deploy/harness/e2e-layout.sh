@@ -24,10 +24,11 @@ e2e_apply_traverse_acls() {
 
 patch_capy_paths() {
   local file="$1"
+  sed -i "s|/var/lib/capy-deploy/staging|${CAPY_E2E_PREFIX}/capy-deploy/staging|g" "$file"
   sed -i "s|/var/lib/capy/releases/staging|${CAPY_ROOT}/releases/staging|g" "$file"
   sed -i "s|/var/lib/capy/staging|${CAPY_ROOT}/staging|g" "$file"
-  sed -i "s|/var/lib/capy-deploy/staging|${CAPY_E2E_PREFIX}/capy-deploy/staging|g" "$file"
-  sed -i "s|/var/lib/capy|${CAPY_ROOT}|g" "$file"
+  sed -i "s|/var/lib/capy/releases|${CAPY_ROOT}/releases|g" "$file"
+  sed -i "s|/var/lib/capy/|${CAPY_ROOT}/|g" "$file"
 }
 
 patch_capy_paths_production() {
@@ -39,5 +40,6 @@ patch_capy_paths_production() {
   fi
   sed -i "s|/var/lib/capy/releases/production|${prod_root}/releases/production|g" "$file"
   sed -i "s|/var/lib/capy/production|${prod_root}/production|g" "$file"
-  sed -i "s|/var/lib/capy|${prod_root}|g" "$file"
+  sed -i "s|/var/lib/capy/releases|${prod_root}/releases|g" "$file"
+  sed -i "s|/var/lib/capy/|${prod_root}/|g" "$file"
 }

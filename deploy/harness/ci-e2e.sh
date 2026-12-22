@@ -28,7 +28,7 @@ e2e_acl_probe_on_dir() {
   rm -rf "$probe"
   mkdir -p "$probe"
   chmod 0700 "$probe"
-  setfacl -m "u:capy-e2e-staging:--x" "$probe" 2>/dev/null || return 1
+  setfacl -m "u:capy-e2e-staging:--x" "$probe" || return 1
   runuser -u capy-e2e-staging -- test -x "$probe"
 }
 
@@ -37,17 +37,25 @@ e2e_prepare_prefix() {
     PREFIX="$CAPY_E2E_PREFIX"
     return
   fi
-  local base="${RUNNER_TEMP:-/var/tmp}"
-  local candidate="$base/capy-ci-e2e-$$"
-  rm -rf "$candidate"
-  if e2e_acl_probe_on_dir "$candidate"; then
-    rm -rf "$candidate/.acl-probe-dir"
-    PREFIX="$candidate"
-    return
+  local candidates=()
+  candidates+=("/var/lib/capy-ci-e2e-$$")
+  if [[ -n "${RUNNER_TEMP:-}" ]]; then
+    candidates+=("${RUNNER_TEMP}/capy-ci-e2e-$$")
   fi
-  rm -rf "$candidate"
+  candidates+=("/var/tmp/capy-ci-e2e-$$")
+  local candidate
+  for candidate in "${candidates[@]}"; do
+    rm -rf "$candidate"
+    if e2e_acl_probe_on_dir "$candidate"; then
+      rm -rf "$candidate/.acl-probe-dir"
+      PREFIX="$candidate"
+      return
+    fi
+    rm -rf "$candidate"
+  done
+  local base="${RUNNER_TEMP:-/var/tmp}"
   for bin in mkfs.ext4 mount truncate; do
-    command -v "$bin" >/dev/null || fail "ACL not effective on $base; missing $bin for loop harness"
+    command -v "$bin" >/dev/null || fail "ACL not effective on harness candidates; missing $bin for loop mount"
   done
   local img="$base/capy-e2e-$$.img"
   local mnt="$base/capy-ci-e2e-$$"
@@ -56,7 +64,7 @@ e2e_prepare_prefix() {
   truncate -s 256M "$img"
   mkfs.ext4 -q -F "$img"
   mkdir -p "$mnt"
-  mount -o loop,acl "$img" "$mnt"
+  mount -o loop,acl "$img" "$mnt" || fail "loop mount failed for $mnt"
   E2E_LOOP_IMG="$img"
   E2E_LOOP_MOUNT=1
   e2e_acl_probe_on_dir "$mnt" || fail "ACL not effective on loop-backed prefix $mnt"
