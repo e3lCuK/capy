@@ -56,6 +56,7 @@ fi
 exit 0
 EOF
 chmod 0755 "$PREFIX/bin/systemctl" "$PREFIX/bin/curl"
+ORIGINAL_PATH="$PATH"
 export PATH="$PREFIX/bin:$PATH"
 
 cp -a "$ROOT/deploy/server/lib/"*.py "$LIB/lib/"
@@ -64,7 +65,7 @@ cp "$ROOT/deploy/server/libexec/supervisor-staging" "$ROOT/deploy/server/libexec
   "$ROOT/deploy/server/libexec/verify-running-sha.sh" \
   "$ROOT/deploy/server/libexec/prune-releases-staging.sh" "$LIB/libexec/"
 
-for f in "$LIB/lib/supervisor_staging.py" "$LIB/lib/release_acl.py"; do
+for f in "$LIB/lib/"*.py; do
   sed -i "s|capy-staging|capy-e2e-staging|g" "$f"
   sed -i "s|capy-extract-staging|capy-extract-e2e-staging|g" "$f"
   sed -i "s|/var/lib/capy/releases/staging|${PREFIX}/releases/staging|g" "$f"
@@ -109,7 +110,11 @@ GIT=$(python3 -c "import json;print(json.load(open('$META'))['git_sha_full'])")
 
 log "ci-e2e: deploy via supervisor (stdin extract)"
 PYTHONPATH="$LIB/lib" \
-  stream_payload "$ART" | python3 "$LIB/lib/supervisor_staging.py" >>"$LOG" 2>&1 || fail "deploy supervisor failed"
+  stream_payload "$ART" | python3 "$LIB/lib/supervisor_staging.py" >>"$LOG" 2>&1 || {
+    find "$PREFIX" -name index.mjs -exec namei -l {} \; >>"$LOG" 2>&1
+    getfacl -p "$PREFIX" "$PREFIX/releases" "$PREFIX/releases/staging" >>"$LOG" 2>&1
+    fail "deploy supervisor failed"
+  }
 
 [[ -L "$PREFIX/staging/current" ]] || fail "current symlink missing"
 REL="$(readlink -f "$PREFIX/staging/current")"
@@ -241,6 +246,8 @@ set -e
 [[ "$(readlink -f "$PREFIX/staging/current")" == "$BEFORE_CUR" ]] || fail "current not preserved after failed activate"
 
 if [[ "${CAPY_E2E_SKIP_LIVE:-}" != "1" ]]; then
+  export PATH="$ORIGINAL_PATH"
+  hash -r
   log "ci-e2e: live sshd/sudoers/systemd/http"
   CAPY_E2E_PREFIX="$PREFIX" CAPY_ART_DIR="$ART" bash "$ROOT/deploy/harness/ci-e2e-live.sh" >>"$LOG" 2>&1 || fail "live e2e failed"
 else
