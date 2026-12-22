@@ -5,4 +5,4 @@ if [[ -z "${DATABASE_URL:-}" ]]; then
   echo "DATABASE_URL required" >&2
   exit 1
 fi
-node "$ROOT/deploy/ci/init-ci-postgres.mjs"
+pnpm --filter @workspace/capy-deploy exec node "$ROOT/deploy/ci/init-ci-postgres.mjs"

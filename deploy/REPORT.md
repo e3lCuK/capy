@@ -1,59 +1,54 @@
-# Capy CI/CD report (review fixes)
+# Capy CI/CD report (review 3)
 
 ## Commit
 
-`16c26d5407c5ac144410e37c18f502bbc6c6cf42`
+_Update after push._
 
-## Review fixes (summary)
+## Design status
 
-- Separate SSH users `capy-deploy-staging` / `capy-deploy-production` with per-user `authorized_keys_*`, `sshd_config.d/90-capy-deploy.conf`, exact-path sudo supervisors.
-- Receiver owns spool + lock; root supervisor + `capy-extract-*` Python extraction; releases under `/var/lib/capy/releases/*` (not `/opt/capy`).
-- Atomic `current` switch **before** restart; rollback on restart/health failure.
-- `safe_extract.py` replaces fragile tar awk validation; `package-artifact.sh` pins `dist/public` layout.
-- Integration tests exercise real packaging, extraction, activation rollback (mock systemctl/curl).
+**Not production-ready.** Staging-only install; operator must complete install block, systemd/nginx migration, and root E2E on a host with `sshd` + `python3`.
 
-## Tests run (agent VM)
+## Tests executed on agent VM
 
-```bash
-pnpm --filter @workspace/capy-deploy test
+### `pnpm --filter @workspace/capy-deploy test`
+
+```
+Test Files  2 passed (2)
+     Tests  13 passed (13)
+Ran 3 tests — OK (python framing)
 ```
 
-| Result | Detail |
-|--------|--------|
-| **PASS** | 14 tests (unit + integration) |
+Full log: agent run captured in `/tmp/capy-deploy-test.log` (vitest + unittest).
 
-```bash
-bash deploy/ci/package-artifact.sh /tmp/capy-artifact
+### `bash deploy/harness/run-e2e.sh` (non-root)
+
+```
+E2E NOT RUN: root required for distinct UIDs, sudoers, sshd fixture
+exit 77
 ```
 
-| Result | Detail |
-|--------|--------|
-| **PASS** | Archive ~17.9MB |
+### `sudo bash deploy/harness/run-e2e.sh`
 
-```bash
-DATABASE_URL=... bash deploy/ci/verify-api-isolated.sh /tmp/capy-artifact
+```
+E2E NOT RUN: missing sshd or python3
+exit 77
 ```
 
-| Result | Detail |
-|--------|--------|
-| **NOT RUN** | No reachable Postgres on agent VM (`pg`/`docker` unavailable). GHA `capy-build.yml` uses `postgres:16-alpine` service + `deploy/ci/init-ci-postgres.mjs`. |
+Full log: `/tmp/capy-e2e-root.log`
 
-## GitHub secret changes
+**Mandatory SSH/sudoers/UID E2E: NOT RUN** on this VM (no usable `sshd` in sudo PATH). Operator harness: `sudo bash deploy/harness/run-e2e.sh` on Ubuntu 24.04 server or disposable VM.
 
-| Environment | `CAPY_SSH_USER` |
-|-------------|-----------------|
-| staging | `capy-deploy-staging` |
-| production | `capy-deploy-production` |
+### Isolated API + Postgres
 
-Keys/host unchanged.
+`verify-api-isolated.sh` **NOT RUN** locally (no Postgres). CI: `pnpm --filter @workspace/capy-deploy exec node ci/init-ci-postgres.mjs` then verify script.
 
 ## Remaining blockers
 
-1. Server staging install (`CAPY_CI_CD.md` block) + `authorized_keys_staging` forced command.
-2. systemd/nginx paths → `/var/lib/capy/staging/current/...`.
-3. Staging workflow first run after secrets updated.
-4. Production cutover document only — do not enable production keys until ready.
+1. Operator staging install + `authorized_keys_staging` population.
+2. systemd/nginx path migration before first deploy.
+3. Root E2E harness on real host.
+4. Production cutover (separate; staging install does not enable production sudoers).
 
-## Prior `player-level.test.ts` fix
+## Prior test fix
 
-Route audit listed `debug.ts` which no longer exists; switched to `debug-reset.ts` so CI matches repository layout (not game logic).
+`player-level.test.ts` uses `debug-reset.ts` instead of removed `debug.ts` (layout audit only).

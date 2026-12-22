@@ -1,5 +1,12 @@
 #!/usr/bin/env node
-import pg from "pg";
+import { createRequire } from "node:module";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const require = createRequire(
+  join(dirname(fileURLToPath(import.meta.url)), "..", "package.json"),
+);
+const pg = require("pg");
 
 const url = process.env.DATABASE_URL;
 if (!url) {

@@ -1,0 +1,2 @@
+Defaults:capy-deploy-staging env_reset,!setenv
+capy-deploy-staging ALL=(root) NOPASSWD: /usr/local/libexec/capy/libexec/supervisor-staging ""

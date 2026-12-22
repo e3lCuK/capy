@@ -105,6 +105,9 @@ def safe_extract(
             if entry_count > MAX_ENTRIES:
                 raise ExtractError("too many tar entries")
 
+            if getattr(member, "issparse", lambda: False)() or member.isblk() or member.ischr() or member.isfifo():
+                raise ExtractError(f"special member forbidden: {member.name}")
+
             if member.isdir():
                 norm = normalize_name(member.name)
                 if not is_allowed_path(norm, is_dir=True):
@@ -159,6 +162,10 @@ def safe_extract(
     if manifest_data is None:
         raise ExtractError("capy-manifest.json missing from archive")
     validate_manifest(manifest_data, expected_git_sha)
+    api_entry = dest_resolved / "artifacts/api-server/dist/index.mjs"
+    web_index = dest_resolved / "artifacts/bank-game/dist/public/index.html"
+    if not api_entry.is_file() or not web_index.is_file():
+        raise ExtractError("required API/web entries missing after extract")
 
 
 def main() -> int:

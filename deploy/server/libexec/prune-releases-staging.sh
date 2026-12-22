@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+set -euo pipefail
+ROOT=/var/lib/capy/releases/staging
+CURRENT=/var/lib/capy/staging/current
+PREVIOUS=/var/lib/capy/staging/previous
+MAX=6
+KEEP=()
+[[ -L $CURRENT ]] && KEEP+=("$(readlink -f "$CURRENT")")
+[[ -L $PREVIOUS ]] && KEEP+=("$(readlink -f "$PREVIOUS")")
+mapfile -t ALL < <(find "$ROOT" -mindepth 1 -maxdepth 1 -type d | sort)
+count=${#ALL[@]}
+(( count <= MAX )) && exit 0
+for dir in "${ALL[@]}"; do
+  for k in "${KEEP[@]}"; do
+    [[ "$dir" == "$k" ]] && continue 2
+  done
+  rm -rf "$dir"
+  ((count--))
+  (( count <= MAX )) && break
+done

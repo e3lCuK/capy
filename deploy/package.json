@@ -4,7 +4,9 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "vitest run",
+    "test": "vitest run && python3 -m unittest discover -s tests/python -v",
+    "test:unit": "vitest run",
+    "test:framing": "python3 -m unittest discover -s tests/python -v",
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "devDependencies": {
