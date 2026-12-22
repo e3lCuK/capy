@@ -9,7 +9,7 @@ LOG="${ROOT}/deploy/harness/last-ci-e2e.log"
 : >"$LOG"
 
 log() { echo "$*" | tee -a "$LOG"; }
-fail() { log "ASSERT FAIL: $*"; exit 1; }
+fail() { log "ASSERT FAIL: $*"; tail -n 150 "$LOG" >&2; exit 1; }
 
 [[ "$(id -u)" -eq 0 ]] || fail "root required"
 for bin in python3 setfacl runuser flock; do
