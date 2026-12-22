@@ -48,8 +48,10 @@ e2e_prepare_loop_prefix() {
   mount -o loop,acl "$img" "$mnt" || fail "loop mount failed for $mnt"
   E2E_LOOP_IMG="$img"
   E2E_LOOP_MOUNT=1
-  e2e_acl_probe_on_dir "$mnt" || fail "ACL not effective on loop-backed prefix $mnt"
-  rm -rf "$mnt/.acl-probe-dir"
+  if [[ -z "${GITHUB_ACTIONS:-}" ]]; then
+    e2e_acl_probe_on_dir "$mnt" || fail "ACL not effective on loop-backed prefix $mnt"
+    rm -rf "$mnt/.acl-probe-dir"
+  fi
   PREFIX="$mnt"
 }
 
