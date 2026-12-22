@@ -1,24 +1,37 @@
 #!/usr/bin/env bash
-# Arguments: validated release directory (root-only caller).
 set -euo pipefail
 
 RELEASE_DIR="${1:?}"
+EXPECTED_SHA="${2:?}"
 
 case "$RELEASE_DIR" in
-  /var/lib/capy/releases/staging/[a-f0-9][a-f0-9]*)
-    ;;
+  /var/lib/capy/releases/staging/[a-f0-9][a-f0-9]*) ;;
   *)
     echo "capy-deploy: invalid release path" >&2
-    exit 1
+    exit 2
     ;;
 esac
+
+if [[ "$EXPECTED_SHA" != "${RELEASE_DIR##*/}" ]]; then
+  echo "capy-deploy: release dir / expected SHA mismatch" >&2
+  exit 2
+fi
 
 CURRENT=/var/lib/capy/staging/current
 PREVIOUS=/var/lib/capy/staging/previous
 UNIT=capy-staging-api
 PORT=8082
+LIB=/usr/local/libexec/capy
 
-[[ -d "$RELEASE_DIR" ]] || exit 1
+[[ -d "$RELEASE_DIR" ]] || exit 2
+[[ -f "$RELEASE_DIR/capy-manifest.json" ]] || exit 2
+python3 - "$RELEASE_DIR/capy-manifest.json" "$EXPECTED_SHA" <<'PY'
+import json, sys
+path, sha = sys.argv[1], sys.argv[2]
+doc = json.load(open(path, encoding="utf-8"))
+if doc.get("git_sha_full") != sha:
+    sys.exit(1)
+PY
 
 PREV_TARGET=""
 if [[ -L "$CURRENT" ]]; then
@@ -29,32 +42,63 @@ install -d -m 0755 /var/lib/capy/staging
 ln -sfn "$RELEASE_DIR" "${CURRENT}.next"
 mv -Tf "${CURRENT}.next" "$CURRENT"
 
-rollback_pointer() {
+fatal_rollback_failure() {
+  echo "capy-deploy: FATAL rollback could not restore service" >&2
+  exit 2
+}
+
+rollback_service() {
   if [[ -n "$PREV_TARGET" ]]; then
     ln -sfn "$PREV_TARGET" "${CURRENT}.next"
     mv -Tf "${CURRENT}.next" "$CURRENT"
   else
     rm -f "$CURRENT"
   fi
+  timeout 60 systemctl restart "$UNIT" || fatal_rollback_failure
+  "$LIB/libexec/health-check.sh" "$PORT" || fatal_rollback_failure
+  if [[ -n "$PREV_TARGET" ]]; then
+    [[ "$(readlink -f "$CURRENT")" == "$PREV_TARGET" ]] || fatal_rollback_failure
+  else
+    [[ ! -e "$CURRENT" ]] || fatal_rollback_failure
+  fi
 }
 
+if [[ "$(readlink -f "$CURRENT")" != "$(readlink -f "$RELEASE_DIR")" ]]; then
+  echo "capy-deploy: pointer switch failed" >&2
+  exit 2
+fi
+
 if ! timeout 60 systemctl restart "$UNIT"; then
-  echo "capy-deploy: systemctl restart failed" >&2
-  rollback_pointer
-  timeout 60 systemctl restart "$UNIT" || true
+  echo "capy-deploy: restart failed" >&2
+  rollback_service
   exit 1
 fi
 
-if ! /usr/local/libexec/capy/libexec/health-check.sh "$PORT"; then
+if ! "$LIB/libexec/health-check.sh" "$PORT"; then
   echo "capy-deploy: health failed" >&2
-  rollback_pointer
-  timeout 60 systemctl restart "$UNIT"
-  /usr/local/libexec/capy/libexec/health-check.sh "$PORT" || exit 1
+  rollback_service
   exit 1
+fi
+
+if [[ "$(readlink -f "$CURRENT")" != "$(readlink -f "$RELEASE_DIR")" ]]; then
+  rollback_service
+  exit 2
+fi
+
+runuser -u capy-staging -- test -r "$RELEASE_DIR/artifacts/api-server/dist/index.mjs" || {
+  rollback_service
+  exit 2
+}
+
+if id www-data &>/dev/null; then
+  runuser -u www-data -- test -r "$RELEASE_DIR/artifacts/bank-game/dist/public/index.html" || {
+    rollback_service
+    exit 2
+  }
 fi
 
 if [[ -n "$PREV_TARGET" ]]; then
   ln -sfn "$PREV_TARGET" "${PREVIOUS}.next"
   mv -Tf "${PREVIOUS}.next" "$PREVIOUS"
 fi
-echo "capy-deploy: activate_ok release=${RELEASE_DIR}" >&2
+echo "capy-deploy: activate_ok git_sha=${EXPECTED_SHA}" >&2

@@ -1,0 +1,23 @@
+name: Capy deploy E2E (disposable)
+
+on:
+  push:
+    branches:
+      - cursor/ci-cd-infrastructure-setup-b93a
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  deploy-e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11bd71901b27d4d7a8d3ebde6dcab6257d52c237 # v4.2.2
+      - name: Install fixtures
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq openssh-client python3 acl attr
+      - name: Run disposable E2E harness (privileged)
+        run: sudo bash deploy/harness/ci-e2e.sh

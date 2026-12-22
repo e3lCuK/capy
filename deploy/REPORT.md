@@ -1,54 +1,53 @@
-# Capy CI/CD report (review 3)
+# Capy CI/CD report (review blockers)
 
 ## Commit
 
-`6155ee262633dfa713d47c2218eb07048ba97808`
+`bc0fa8d` (branch `cursor/ci-cd-infrastructure-setup-b93a`)
 
-## Design status
+## Blockers addressed (code)
 
-**Not production-ready.** Staging-only install; operator must complete install block, systemd/nginx migration, and root E2E on a host with `sshd` + `python3`.
+| Area | Change |
+|------|--------|
+| Stdin extraction | `safe_extract.py --archive -`; supervisor pipes payload to `runuser … safe_extract.py` |
+| Release ACLs | `release_acl.py` — root-owned releases, traverse `--x` chains, runtime/nginx least privilege |
+| Rollback | `activate-*.sh` restart/health/read failures restore `previous`; empty-`PREV` rollback fixed; `CAPY_ROLLBACK_V1` + SSH rollback workflows |
+| Production | `supervisor_production.py`, `install-production.sh`, separate sshd/sudoers, `activate-production.sh` |
+| Provenance | `verify-artifact-provenance.sh` in staging/production deploy workflows |
+| E2E | `deploy/harness/ci-e2e.sh`; GHA `capy-deploy-e2e.yml` (requires `acl`, passwordless `sudo`) |
 
-## Tests executed on agent VM
+## Tests on agent VM
 
 ### `pnpm --filter @workspace/capy-deploy test`
 
 ```
-Test Files  2 passed (2)
+Test Files  4 passed (4)
      Tests  13 passed (13)
-Ran 3 tests — OK (python framing)
+Python framing: 3 passed
 ```
 
-Full log: agent run captured in `/tmp/capy-deploy-test.log` (vitest + unittest).
+Log: `/tmp/capy-deploy-test.log` (latest run).
 
-### `bash deploy/harness/run-e2e.sh` (non-root)
+### `sudo bash deploy/harness/ci-e2e.sh`
 
 ```
-E2E NOT RUN: root required for distinct UIDs, sudoers, sshd fixture
-exit 77
+ci-e2e: ALL PASSED
+exit=0
 ```
+
+Log: `/tmp/capy-ci-e2e.log`, `deploy/harness/last-ci-e2e.log`.
 
 ### `sudo bash deploy/harness/run-e2e.sh`
 
-```
-E2E NOT RUN: missing sshd or python3
-exit 77
-```
-
-Full log: `/tmp/capy-e2e-root.log`
-
-**Mandatory SSH/sudoers/UID E2E: NOT RUN** on this VM (no usable `sshd` in sudo PATH). Operator harness: `sudo bash deploy/harness/run-e2e.sh` on Ubuntu 24.04 server or disposable VM.
+Runs `ci-e2e.sh`; notes **SSHD forced-command path NOT fully automated** (operator/host review).
 
 ### Isolated API + Postgres
 
-`verify-api-isolated.sh` **NOT RUN** locally (no Postgres). CI: `pnpm --filter @workspace/capy-deploy exec node ci/init-ci-postgres.mjs` then verify script.
+**NOT RUN** on agent VM. CI: `capy-build.yml` → `init-ci-postgres.mjs` + `verify-api-isolated.sh`.
 
-## Remaining blockers
+## Outstanding (operator)
 
-1. Operator staging install + `authorized_keys_staging` population.
-2. systemd/nginx path migration before first deploy.
-3. Root E2E harness on real host.
-4. Production cutover (separate; staging install does not enable production sudoers).
-
-## Prior test fix
-
-`player-level.test.ts` uses `debug-reset.ts` instead of removed `debug.ts` (layout audit only).
+1. Run `install-staging.sh` / `install-production.sh` on target hosts (see `deploy/OPERATOR_MIGRATION.md`).
+2. Migrate systemd (8082/8081) and nginx to `/var/lib/capy/*/current/...` before first CI deploy.
+3. Populate staging/production authorized_keys; separate production secrets.
+4. Confirm GHA `capy-deploy-e2e.yml` on branch (privileged job).
+5. **Not production-ready** until live migration is approved and host-level sshd/sudoers review is complete.

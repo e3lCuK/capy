@@ -69,9 +69,7 @@ if [[ ! -L "$CURRENT" && -f "$BOOT_API" ]]; then
     echo '{"protocol":"CAPY_ARTIFACT_V1","git_sha_full":"0000000000000000000000000000000000000000","note":"bootstrap"}' \
       >"${BOOT_DIR}/capy-manifest.json"
     touch "${BOOT_DIR}/.capy-release-complete"
-    chown -R root:capy-staging "${BOOT_DIR}"
-    chmod -R u=rwX,g=rX,o= "${BOOT_DIR}"
-    chmod o-rwx -R "${BOOT_DIR}/artifacts/api-server/dist"
+    PYTHONPATH=$CAPY_LIB/lib python3 -c "from release_acl import apply_staging_release_acls; from pathlib import Path; apply_staging_release_acls(Path('${BOOT_DIR}'))"
   fi
   ln -sfn "$BOOT_DIR" "${CURRENT}.bootstrap"
   mv -Tf "${CURRENT}.bootstrap" "$CURRENT"

@@ -1,30 +1,29 @@
 #!/usr/bin/env python3
-"""Root staging deploy supervisor — reads bounded stdin only (no spool trust)."""
+"""Root staging deploy supervisor — bounded stdin only."""
 
 from __future__ import annotations
 
 import os
 import pwd
-import grp
 import subprocess
 import sys
-import tempfile
 from pathlib import Path
 
-from deploy_framing import FramingError, read_deploy_stream
-from safe_extract import ExtractError, safe_extract
+import time
+
+from deploy_framing import (
+    FramingError,
+    read_deploy_body_after_protocol,
+    read_rollback_request,
+)
+from release_acl import apply_staging_release_acls
+from safe_extract import ExtractError
 
 CAPY_LIB = Path("/usr/local/libexec/capy")
 RELEASES_ROOT = Path("/var/lib/capy/releases/staging")
 CURRENT_LINK = Path("/var/lib/capy/staging/current")
-PREVIOUS_LINK = Path("/var/lib/capy/staging/previous")
 WORK_ROOT = Path("/var/lib/capy-deploy/staging")
-LOCK_FILE = WORK_ROOT / "deploy.lock"
 EXTRACT_USER = "capy-extract-staging"
-RUNTIME_GROUP = "capy-staging"
-SYSTEMD_UNIT = "capy-staging-api"
-HEALTH_PORT = 8082
-MAX_RELEASE_DIRS = 6
 
 
 def log(msg: str) -> None:
@@ -33,74 +32,49 @@ def log(msg: str) -> None:
 
 def validated_release_dir(git_sha: str) -> Path:
     base = RELEASES_ROOT.resolve()
+    if not all(c in "0123456789abcdef" for c in git_sha) or len(git_sha) != 40:
+        raise FramingError("invalid git_sha for path")
     dest = (RELEASES_ROOT / git_sha).resolve()
-    if not str(dest).startswith(str(base) + os.sep):
+    if dest.parent != base:
         raise FramingError("release path escape")
+    if dest.is_symlink():
+        raise FramingError("release path is symlink")
     return dest
 
 
 def seal_release(release_dir: Path) -> None:
-    api_dist = release_dir / "artifacts/api-server/dist"
-    public = release_dir / "artifacts/bank-game/dist/public"
-    if not api_dist.is_dir() or not (api_dist / "index.mjs").is_file():
-        raise ExtractError("missing API entry")
-    if not public.is_dir() or not (public / "index.html").is_file():
-        raise ExtractError("missing web index")
-    runtime_gid = grp.getgrnam(RUNTIME_GROUP).gr_gid
-    os.chown(release_dir, 0, runtime_gid)
-    os.chmod(release_dir, 0o750)
-    for root, dirs, files in os.walk(release_dir):
-        for d in dirs:
-            p = Path(root) / d
-            os.chown(p, 0, 0)
-            os.chmod(p, 0o750)
-        for f in files:
-            p = Path(root) / f
-            os.chown(p, 0, 0)
-            if "artifacts/api-server/dist" in str(p):
-                os.chmod(p, 0o640)
-            elif "artifacts/bank-game/dist/public" in str(p):
-                os.chmod(p, 0o644)
-            else:
-                os.chmod(p, 0o640)
-    os.chmod(api_dist, 0o750)
-    os.chmod(public, 0o755)
+    apply_staging_release_acls(release_dir)
     marker = release_dir / ".capy-release-complete"
-    marker.touch()
+    marker.touch(exist_ok=True)
     os.chmod(marker, 0o444)
 
 
-def activate(release_dir: Path) -> None:
-    subprocess.run(
-        [str(CAPY_LIB / "libexec/activate-staging.sh"), str(release_dir)],
-        check=True,
-        stdout=sys.stderr,
+def activate_release(release_dir: Path, git_sha: str) -> None:
+    proc = subprocess.run(
+        [
+            str(CAPY_LIB / "libexec/activate-staging.sh"),
+            str(release_dir),
+            git_sha,
+        ],
+        capture_output=True,
+        text=True,
     )
+    if proc.stdout:
+        print(proc.stdout, file=sys.stderr, end="")
+    if proc.stderr:
+        print(proc.stderr, file=sys.stderr, end="")
+    if proc.returncode != 0:
+        raise subprocess.CalledProcessError(proc.returncode, proc.args, proc.stdout, proc.stderr)
 
 
-def prune_releases() -> None:
-    subprocess.run(
-        [str(CAPY_LIB / "libexec/prune-releases-staging.sh")],
-        check=True,
-        stdout=sys.stderr,
-    )
+def prune() -> None:
+    subprocess.run([str(CAPY_LIB / "libexec/prune-releases-staging.sh")], check=True)
 
 
-def main() -> int:
-    if os.geteuid() != 0:
-        log("must run as root")
-        return 1
-    WORK_ROOT.mkdir(parents=True, exist_ok=True)
-    os.chmod(WORK_ROOT, 0o700)
-    try:
-        header, payload = read_deploy_stream(sys.stdin.buffer, allowed_target="staging")
-    except FramingError as exc:
-        log(f"framing error: {exc}")
-        return 1
-
-    current_target = CURRENT_LINK.resolve() if CURRENT_LINK.is_symlink() else None
+def deploy_payload(header, payload: bytes) -> int:
     release_dir = validated_release_dir(header.git_sha)
-    if current_target == release_dir.resolve():
+    current = CURRENT_LINK.resolve() if CURRENT_LINK.is_symlink() else None
+    if current == release_dir.resolve():
         log(f"idempotent active {header.git_sha}")
         return 0
     if (release_dir / ".capy-release-complete").exists():
@@ -108,19 +82,14 @@ def main() -> int:
         return 1
 
     extract_pw = pwd.getpwnam(EXTRACT_USER)
-    release_dir.mkdir(parents=True, exist_ok=True)
+    if release_dir.exists():
+        raise FramingError("release path exists")
+    release_dir.mkdir(parents=True, exist_ok=False)
     os.chown(release_dir, extract_pw.pw_uid, extract_pw.pw_gid)
     os.chmod(release_dir, 0o750)
 
-    with tempfile.NamedTemporaryFile(dir=WORK_ROOT, delete=False) as tmp:
-        tmp.write(payload)
-        archive_path = Path(tmp.name)
-    os.chmod(archive_path, 0o600)
-
     try:
-        os.chown(archive_path, 0, extract_pw.pw_gid)
-        os.chmod(archive_path, 0o440)
-        subprocess.run(
+        proc = subprocess.run(
             [
                 "runuser",
                 "-u",
@@ -129,7 +98,7 @@ def main() -> int:
                 "/usr/bin/python3",
                 str(CAPY_LIB / "lib/safe_extract.py"),
                 "--archive",
-                str(archive_path),
+                "-",
                 "--dest",
                 str(release_dir),
                 "--expected-sha256",
@@ -137,23 +106,70 @@ def main() -> int:
                 "--expected-git-sha",
                 header.git_sha,
             ],
+            input=payload,
             check=True,
-            stdout=sys.stderr,
-            stderr=sys.stderr,
+            capture_output=True,
         )
+        if proc.stdout:
+            sys.stderr.buffer.write(proc.stdout)
         seal_release(release_dir)
-        activate(release_dir)
-        prune_releases()
-    except (ExtractError, FramingError, subprocess.CalledProcessError) as exc:
+        activate_release(release_dir, header.git_sha)
+        prune()
+    except subprocess.CalledProcessError as exc:
+        if exc.stderr:
+            sys.stderr.buffer.write(exc.stderr)
         log(f"deploy failed: {exc}")
-        if release_dir.exists() and not (release_dir / ".capy-release-complete").exists():
-            subprocess.run(["rm", "-rf", str(release_dir)], check=False)
+        subprocess.run(["rm", "-rf", str(release_dir)], check=False)
         return 1
-    finally:
-        archive_path.unlink(missing_ok=True)
-
+    except (ExtractError, FramingError) as exc:
+        log(f"deploy failed: {exc}")
+        subprocess.run(["rm", "-rf", str(release_dir)], check=False)
+        return 1
     log(f"deploy_ok git_sha={header.git_sha}")
     return 0
+
+
+def rollback_to_sha(git_sha: str) -> int:
+    release_dir = validated_release_dir(git_sha)
+    if not (release_dir / ".capy-release-complete").is_file():
+        log("rollback target not a complete release")
+        return 1
+    activate_release(release_dir, git_sha)
+    log(f"rollback_ok git_sha={git_sha}")
+    return 0
+
+
+def main() -> int:
+    if os.geteuid() != 0:
+        log("must run as root")
+        return 1
+    WORK_ROOT.mkdir(parents=True, exist_ok=True)
+    os.chmod(WORK_ROOT, 0o700)
+    buf = sys.stdin.buffer
+    try:
+        first = buf.readline()
+        if not first:
+            raise FramingError("empty stream")
+        line = first.decode("ascii", errors="strict").strip()
+        if line == "CAPY_ROLLBACK_V1":
+            rb = read_rollback_request(buf, allowed_target="staging", first_line=line)
+            return rollback_to_sha(rb.git_sha)
+        if line != "CAPY_DEPLOY_V1":
+            raise FramingError("bad protocol")
+        header = read_deploy_body_after_protocol(buf, allowed_target="staging")
+        payload_deadline = time.monotonic() + 630
+        from deploy_framing import read_exact_payload
+
+        payload, digest = read_exact_payload(buf, header.size_bytes, payload_deadline)
+        if digest != header.sha256:
+            raise FramingError("sha256 mismatch")
+        extra = buf.read(1)
+        if extra:
+            raise FramingError("trailing bytes after payload")
+        return deploy_payload(header, payload)
+    except FramingError as exc:
+        log(f"framing error: {exc}")
+        return 1
 
 
 if __name__ == "__main__":

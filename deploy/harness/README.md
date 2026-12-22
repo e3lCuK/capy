@@ -1,11 +1,16 @@
 # Disposable deploy E2E harness
 
-Mandatory identity/SSH/sudoers tests run **only as root** on a disposable host or fixture VM.
+Strict server-path tests run **as root** on a disposable host or in GitHub Actions (`capy-deploy-e2e.yml`).
 
 ```bash
-sudo bash deploy/harness/run-e2e.sh
+sudo bash deploy/harness/ci-e2e.sh      # assertions only (supervisor, ACLs, flock, rollback)
+sudo bash deploy/harness/run-e2e.sh       # ci-e2e + notes on sshd fixture
 ```
 
-Exit code **77** means **NOT RUN** (insufficient privileges or tools). Logs: `deploy/harness/last-e2e.log`.
+- **Exit 0:** all assertions passed.
+- **Exit 77** (`run-e2e.sh` only): not root or missing `python3`.
+- Logs: `deploy/harness/last-ci-e2e.log`, `deploy/harness/last-e2e.log`.
 
-This does **not** prove production readiness without operator review of real `sshd`/`sudoers` on the target server.
+`ci-e2e.sh` uses distinct UIDs, mock `systemctl`/`curl` on `PATH`, real `package-artifact.sh` + stdin extraction, `flock` on the deploy lock wrapper, malicious tar rejection, manual `CAPY_ROLLBACK_V1`, and activate rollback on restart failure.
+
+Full SSH `ForceCommand` + exact `sudoers` on a host is still required for operator sign-off; the harness does not replace that review.

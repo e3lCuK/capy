@@ -33,6 +33,15 @@ class DeployHeader:
     size_bytes: int
 
 
+@dataclass(frozen=True)
+class RollbackRequest:
+    target: str
+    git_sha: str
+
+
+ROLLBACK_PROTOCOL = "CAPY_ROLLBACK_V1"
+
+
 def _can_select(buffer: BinaryIO) -> bool:
     try:
         fd = buffer.fileno()
@@ -72,19 +81,13 @@ def _read_line_timed(buffer: BinaryIO, deadline: float) -> bytes:
     return bytes(line)
 
 
-def read_deploy_header(buffer: BinaryIO, *, allowed_target: str) -> DeployHeader:
-    deadline = time.monotonic() + MAX_HEADER_SECONDS
-    lines: list[str] = []
-    while len(lines) < HEADER_LINES:
-        raw = _read_line_timed(buffer, deadline)
-        text = raw.decode("ascii", errors="strict").strip()
-        lines.append(text)
-    blank = _read_line_timed(buffer, deadline)
-    if blank.strip():
-        raise FramingError("expected blank line after header")
-
-    protocol, target_line, git_line, sha_line, size_line = lines
-    if protocol != PROTOCOL:
+def _parse_deploy_lines(
+    lines: list[str], *, allowed_target: str, protocol: str
+) -> DeployHeader:
+    if len(lines) != 5:
+        raise FramingError("bad header line count")
+    protocol_line, target_line, git_line, sha_line, size_line = lines
+    if protocol_line != protocol:
         raise FramingError("bad protocol")
     if not target_line.startswith("target="):
         raise FramingError("bad target line")
@@ -110,6 +113,59 @@ def read_deploy_header(buffer: BinaryIO, *, allowed_target: str) -> DeployHeader
     if size_bytes <= 0 or size_bytes > MAX_ARCHIVE_BYTES:
         raise FramingError("size out of bounds")
     return DeployHeader(target=target, git_sha=git_sha, sha256=sha256, size_bytes=size_bytes)
+
+
+def read_deploy_header(buffer: BinaryIO, *, allowed_target: str) -> DeployHeader:
+    deadline = time.monotonic() + MAX_HEADER_SECONDS
+    lines: list[str] = []
+    while len(lines) < HEADER_LINES:
+        raw = _read_line_timed(buffer, deadline)
+        lines.append(raw.decode("ascii", errors="strict").strip())
+    blank = _read_line_timed(buffer, deadline)
+    if blank.strip():
+        raise FramingError("expected blank line after header")
+    return _parse_deploy_lines(lines, allowed_target=allowed_target, protocol=PROTOCOL)
+
+
+def read_deploy_body_after_protocol(
+    buffer: BinaryIO, *, allowed_target: str
+) -> DeployHeader:
+    deadline = time.monotonic() + MAX_HEADER_SECONDS
+    lines = [PROTOCOL]
+    while len(lines) < HEADER_LINES:
+        raw = _read_line_timed(buffer, deadline)
+        lines.append(raw.decode("ascii", errors="strict").strip())
+    blank = _read_line_timed(buffer, deadline)
+    if blank.strip():
+        raise FramingError("expected blank line after header")
+    return _parse_deploy_lines(lines, allowed_target=allowed_target, protocol=PROTOCOL)
+
+
+def read_rollback_request(
+    buffer: BinaryIO, *, allowed_target: str, first_line: str
+) -> RollbackRequest:
+    if first_line != ROLLBACK_PROTOCOL:
+        raise FramingError("bad rollback protocol")
+    deadline = time.monotonic() + MAX_HEADER_SECONDS
+    target_line = _read_line_timed(buffer, deadline).decode("ascii", errors="strict").strip()
+    git_line = _read_line_timed(buffer, deadline).decode("ascii", errors="strict").strip()
+    blank = _read_line_timed(buffer, deadline)
+    if blank.strip():
+        raise FramingError("expected blank line after rollback header")
+    if not target_line.startswith("target="):
+        raise FramingError("bad target line")
+    target = target_line.split("=", 1)[1]
+    if target != allowed_target:
+        raise FramingError("target role mismatch")
+    if not git_line.startswith("git_sha="):
+        raise FramingError("bad git_sha line")
+    git_sha = git_line.split("=", 1)[1].lower()
+    if not GIT_SHA_RE.match(git_sha):
+        raise FramingError("invalid git_sha")
+    extra = buffer.read(1)
+    if extra:
+        raise FramingError("trailing bytes after rollback header")
+    return RollbackRequest(target=target, git_sha=git_sha)
 
 
 def read_exact_payload(buffer: BinaryIO, size_bytes: int, deadline: float) -> tuple[bytes, str]:

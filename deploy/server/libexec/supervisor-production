@@ -1,0 +1,11 @@
+#!/bin/bash
+set -euo pipefail
+LOCK_FILE=/var/lib/capy-deploy/production/deploy.lock
+install -d -m 0700 -o root -g root /var/lib/capy-deploy/production
+exec 9>"${LOCK_FILE}"
+if ! flock -n 9; then
+  echo "capy-deploy: production deploy locked" >&2
+  exit 1
+fi
+export PYTHONPATH=/usr/local/libexec/capy/lib
+exec /usr/bin/python3 /usr/local/libexec/capy/lib/supervisor_production.py

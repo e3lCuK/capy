@@ -1,0 +1,43 @@
+name: Capy rollback production
+
+on:
+  workflow_dispatch:
+    inputs:
+      git_sha:
+        description: Full SHA of an existing production release (manual approval required)
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: capy-rollback-production
+  cancel-in-progress: false
+
+jobs:
+  rollback:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: production
+    steps:
+      - uses: actions/checkout@11bd71901b27d4d7a8d3ebde6dcab6257d52c237 # v4.2.2
+        with:
+          sparse-checkout: deploy/ci
+          sparse-checkout-cone-mode: false
+      - name: Validate SHA
+        env:
+          GIT_SHA: ${{ inputs.git_sha }}
+        run: printf '%s' "$GIT_SHA" | grep -Eq '^[a-f0-9]{40}$'
+      - name: Rollback via SSH
+        env:
+          CAPY_SSH_HOST: ${{ secrets.CAPY_SSH_HOST }}
+          CAPY_SSH_USER: ${{ secrets.CAPY_SSH_USER }}
+          CAPY_SSH_KEY: ${{ secrets.CAPY_SSH_KEY }}
+          GIT_SHA: ${{ inputs.git_sha }}
+        run: |
+          KEY="$RUNNER_TEMP/capy_key"
+          printf '%s\n' "$CAPY_SSH_KEY" > "$KEY"
+          chmod 600 "$KEY"
+          bash deploy/ci/rollback-via-ssh.sh production "$GIT_SHA" "$CAPY_SSH_HOST" "$CAPY_SSH_USER" "$KEY"

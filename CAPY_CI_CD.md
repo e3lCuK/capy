@@ -3,7 +3,7 @@
 ## Model
 
 1. SSH `capy-deploy-staging` — `/bin/bash`, **password locked**, `PermitUserRC no`, server-side `ForceCommand sudo -n …/supervisor-staging`.
-2. **Root supervisor** (no args, stdin only) — strict framing, root lock under `/var/lib/capy-deploy/staging`, archive to root-private temp, `runuser` extraction, seal, activate.
+2. **Root supervisor** (no args, stdin only) — strict framing, `flock` on `/var/lib/capy-deploy/staging/deploy.lock`, bounded stdin tar to `runuser -u capy-extract-staging -- safe_extract.py --archive -` (extract UID never reads root-private paths), seal ACLs, activate.
 3. **No mutable spool trust** — no `job.json`; metadata never read from receiver-writable paths.
 4. Releases under `/var/lib/capy/releases/staging/<40-hex-sha>/`; pointers `/var/lib/capy/staging/{current,previous}`.
 
@@ -35,7 +35,9 @@ install -m 0640 -o root -g root /etc/ssh/capy/authorized_keys_staging
 sshd -t && (systemctl reload ssh || systemctl reload sshd)
 ```
 
-**Before first CI deploy:** migrate systemd `WorkingDirectory` **and** `ExecStart` and nginx `root` to `/var/lib/capy/staging/current/artifacts/...`. Bootstrap only creates `current` when absent.
+**Before first CI deploy:** migrate systemd `WorkingDirectory` **and** `ExecStart` and nginx `root` to `/var/lib/capy/staging/current/artifacts/...`. Bootstrap only creates `current` when absent. Step-by-step: [`deploy/OPERATOR_MIGRATION.md`](deploy/OPERATOR_MIGRATION.md).
+
+**Rollback (approved SHA):** workflow `Capy rollback staging` / `Capy rollback production` — no arbitrary paths; no DB rollback.
 
 **Rollback:** run `/root/capy-install-backup-<STAMP>/rollback.sh` (restores configs/libexec, does not delete backup).
 

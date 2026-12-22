@@ -46,15 +46,21 @@ jobs:
           name: ${{ needs.build.outputs.artifact_name }}
           path: capy-artifact
 
+      - name: Verify artifact provenance
+        run: |
+          bash deploy/ci/verify-artifact-provenance.sh \
+            "$GITHUB_WORKSPACE/capy-artifact" \
+            "${{ needs.build.outputs.git_sha_full }}"
+
       - name: Deploy via SSH (staging entry)
         env:
           CAPY_SSH_HOST: ${{ secrets.CAPY_SSH_HOST }}
           CAPY_SSH_USER: ${{ secrets.CAPY_SSH_USER }}
           CAPY_SSH_KEY: ${{ secrets.CAPY_SSH_KEY }}
         run: |
-          install -m 600 "$(mktemp)" "$RUNNER_TEMP/capy_key"
-          printf '%s\n' "$CAPY_SSH_KEY" > "$RUNNER_TEMP/capy_key"
-          chmod 600 "$RUNNER_TEMP/capy_key"
+          KEY="$RUNNER_TEMP/capy_key"
+          printf '%s\n' "$CAPY_SSH_KEY" > "$KEY"
+          chmod 600 "$KEY"
           bash deploy/ci/deploy-via-ssh.sh \
             staging \
             "$GITHUB_WORKSPACE/capy-artifact/capy-release.tar" \

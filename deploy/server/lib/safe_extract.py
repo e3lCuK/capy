@@ -77,6 +77,8 @@ def safe_extract(
     expected_sha256: str,
     expected_git_sha: str,
 ) -> None:
+    if str(archive_path) == "-":
+        raise ExtractError("use safe_extract_bytes for stdin archives")
     if not archive_path.is_file():
         raise ExtractError("archive missing")
     size = archive_path.stat().st_size
@@ -90,7 +92,11 @@ def safe_extract(
     if digest.hexdigest() != expected_sha256.lower():
         raise ExtractError("archive sha256 mismatch")
 
-    dest_dir.mkdir(parents=True, exist_ok=True)
+    if dest_dir.exists():
+        if not dest_dir.is_dir():
+            raise ExtractError("dest is not a directory")
+    else:
+        dest_dir.mkdir(parents=True, exist_ok=False)
     dest_resolved = dest_dir.resolve()
 
     seen_dirs: set[str] = set()
@@ -168,6 +174,28 @@ def safe_extract(
         raise ExtractError("required API/web entries missing after extract")
 
 
+def safe_extract_bytes(
+    payload: bytes,
+    dest_dir: Path,
+    *,
+    expected_sha256: str,
+    expected_git_sha: str,
+) -> None:
+    if hashlib.sha256(payload).hexdigest() != expected_sha256.lower():
+        raise ExtractError("archive sha256 mismatch")
+    import tempfile
+
+    with tempfile.NamedTemporaryFile(delete=True) as tmp:
+        tmp.write(payload)
+        tmp.flush()
+        safe_extract(
+            Path(tmp.name),
+            dest_dir,
+            expected_sha256=expected_sha256,
+            expected_git_sha=expected_git_sha,
+        )
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--archive", required=True)
@@ -176,12 +204,21 @@ def main() -> int:
     parser.add_argument("--expected-git-sha", required=True)
     args = parser.parse_args()
     try:
-        safe_extract(
-            Path(args.archive),
-            Path(args.dest),
-            expected_sha256=args.expected_sha256,
-            expected_git_sha=args.expected_git_sha,
-        )
+        if args.archive == "-":
+            data = sys.stdin.buffer.read()
+            safe_extract_bytes(
+                data,
+                Path(args.dest),
+                expected_sha256=args.expected_sha256,
+                expected_git_sha=args.expected_git_sha,
+            )
+        else:
+            safe_extract(
+                Path(args.archive),
+                Path(args.dest),
+                expected_sha256=args.expected_sha256,
+                expected_git_sha=args.expected_git_sha,
+            )
     except ExtractError as exc:
         print(f"extract_error: {exc}", file=sys.stderr)
         return 1
