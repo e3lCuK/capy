@@ -24,17 +24,42 @@ e2e_prefix_teardown() {
 e2e_acl_probe_on_dir() {
   local dir="$1"
   local probe="$dir/.acl-probe-dir"
+  local uid
+  uid="$(id -u capy-e2e-staging)"
   mkdir -p "$dir"
   rm -rf "$probe"
   mkdir -p "$probe"
   chmod 0700 "$probe"
-  setfacl -m "u:capy-e2e-staging:--x" "$probe" || return 1
+  setfacl -m "u:${uid}:--x" "$probe" || return 1
   runuser -u capy-e2e-staging -- test -x "$probe"
+}
+
+e2e_prepare_loop_prefix() {
+  for bin in mkfs.ext4 mount truncate; do
+    command -v "$bin" >/dev/null || fail "ACL not effective on harness candidates; missing $bin for loop mount"
+  done
+  local img="/var/lib/capy-ci-e2e-$$.img"
+  local mnt="/var/lib/capy-ci-e2e-$$"
+  rm -f "$img"
+  rm -rf "$mnt"
+  truncate -s 256M "$img"
+  mkfs.ext4 -q -F "$img"
+  mkdir -p "$mnt"
+  mount -o loop,acl "$img" "$mnt" || fail "loop mount failed for $mnt"
+  E2E_LOOP_IMG="$img"
+  E2E_LOOP_MOUNT=1
+  e2e_acl_probe_on_dir "$mnt" || fail "ACL not effective on loop-backed prefix $mnt"
+  rm -rf "$mnt/.acl-probe-dir"
+  PREFIX="$mnt"
 }
 
 e2e_prepare_prefix() {
   if [[ -n "${CAPY_E2E_PREFIX:-}" ]]; then
     PREFIX="$CAPY_E2E_PREFIX"
+    return
+  fi
+  if [[ -n "${GITHUB_ACTIONS:-}" ]]; then
+    e2e_prepare_loop_prefix
     return
   fi
   local candidates=()
@@ -53,23 +78,7 @@ e2e_prepare_prefix() {
     fi
     rm -rf "$candidate"
   done
-  local base="${RUNNER_TEMP:-/var/tmp}"
-  for bin in mkfs.ext4 mount truncate; do
-    command -v "$bin" >/dev/null || fail "ACL not effective on harness candidates; missing $bin for loop mount"
-  done
-  local img="$base/capy-e2e-$$.img"
-  local mnt="$base/capy-ci-e2e-$$"
-  rm -f "$img"
-  rm -rf "$mnt"
-  truncate -s 256M "$img"
-  mkfs.ext4 -q -F "$img"
-  mkdir -p "$mnt"
-  mount -o loop,acl "$img" "$mnt" || fail "loop mount failed for $mnt"
-  E2E_LOOP_IMG="$img"
-  E2E_LOOP_MOUNT=1
-  e2e_acl_probe_on_dir "$mnt" || fail "ACL not effective on loop-backed prefix $mnt"
-  rm -rf "$mnt/.acl-probe-dir"
-  PREFIX="$mnt"
+  e2e_prepare_loop_prefix
 }
 
 [[ "$(id -u)" -eq 0 ]] || fail "root required"
@@ -78,7 +87,7 @@ for bin in python3 setfacl runuser flock; do
 done
 
 for u in capy-e2e-staging capy-extract-e2e-staging; do
-  id "$u" &>/dev/null && userdel "$u" 2>/dev/null || true
+  id "$u" &>/dev/null && userdel -f "$u" 2>/dev/null || true
 done
 groupdel capy-e2e-staging 2>/dev/null || true
 groupadd -f capy-e2e-staging
