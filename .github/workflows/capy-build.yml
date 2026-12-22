@@ -42,7 +42,7 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@11bd71901b27d4d7a8d3ebde6dcab6257d52c237 # v4.2.2
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.2.2
         with:
           ref: ${{ inputs.git_ref }}
           fetch-depth: 0
@@ -89,7 +89,7 @@ jobs:
           bash deploy/ci/verify-api-isolated.sh "$RUNNER_TEMP/capy-artifact"
 
       - name: Upload release artifact
-        uses: actions/upload-artifact@ea165f8d65b6e75b53966993ac632f083ac7c1fa # v4.6.2
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: capy-release-${{ steps.meta.outputs.git_sha_full }}
           path: |
