@@ -72,4 +72,4 @@ jobs:
       - name: Run disposable E2E harness (privileged)
         env:
           DATABASE_URL: postgresql://capy_ci:capy_ci@127.0.0.1:5432/capy_ci
-        run: sudo -E env DATABASE_URL="$DATABASE_URL" bash deploy/harness/ci-e2e.sh
+        run: sudo env "DATABASE_URL=$DATABASE_URL" "RUNNER_TEMP=$RUNNER_TEMP" bash deploy/harness/ci-e2e.sh

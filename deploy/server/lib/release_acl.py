@@ -17,6 +17,64 @@ class ReleaseAclError(RuntimeError):
     pass
 
 
+def _capy_lib_root() -> Path:
+    return Path(os.environ.get("CAPY_LIB_ROOT", "/var/lib/capy"))
+
+
+def _staging_runtime_user() -> str:
+    return os.environ.get("CAPY_STAGING_RUNTIME_USER", "capy-staging")
+
+
+def _staging_runtime_group() -> str:
+    return os.environ.get("CAPY_STAGING_RUNTIME_GROUP", _staging_runtime_user())
+
+
+def _production_runtime_user() -> str:
+    return os.environ.get("CAPY_PRODUCTION_RUNTIME_USER", "capy")
+
+
+def _production_runtime_group() -> str:
+    return os.environ.get("CAPY_PRODUCTION_RUNTIME_GROUP", _production_runtime_user())
+
+
+def _staging_parent_paths() -> list[Path]:
+    root = _capy_lib_root()
+    parents = [
+        root,
+        root / "staging",
+        root / "releases",
+        root / "releases" / "staging",
+    ]
+    extra = os.environ.get("CAPY_E2E_PREFIX", "").strip()
+    if extra:
+        parents.insert(0, Path(extra))
+    return parents
+
+
+def _production_parent_paths() -> list[Path]:
+    root = _capy_lib_root()
+    parents = [
+        root,
+        root / "production",
+        root / "releases",
+        root / "releases" / "production",
+    ]
+    extra = os.environ.get("CAPY_E2E_PREFIX", "").strip()
+    if extra:
+        parents.insert(0, Path(extra))
+    return parents
+
+
+def _acl_diag(path: Path) -> str:
+    proc = subprocess.run(
+        [shutil.which("getfacl") or "/usr/bin/getfacl", "-p", str(path)],
+        capture_output=True,
+        text=True,
+    )
+    body = (proc.stdout or proc.stderr).strip()
+    return body or f"(getfacl exit {proc.returncode})"
+
+
 def _setfacl(args: list[str]) -> None:
     if not os.path.isfile(_SETFACL):
         raise ReleaseAclError("setfacl not installed (install acl package)")
@@ -50,8 +108,11 @@ def verify_staging_release_access(release_dir: Path) -> None:
     if not api_entry.is_file() or not web_index.is_file():
         raise ReleaseAclError("release tree incomplete for access verify")
 
-    if not _runuser_can("capy-staging", "-r", api_entry):
-        raise ReleaseAclError("capy-staging cannot read API entry")
+    runtime = _staging_runtime_user()
+    if not _runuser_can(runtime, "-r", api_entry):
+        raise ReleaseAclError(
+            f"{runtime} cannot read API entry\n{_acl_diag(api_entry)}"
+        )
     if not _runuser_can("www-data", "-r", web_index):
         raise ReleaseAclError("www-data cannot read web root index")
     if _runuser_can("www-data", "-r", api_entry):
@@ -62,11 +123,13 @@ def verify_production_release_access(release_dir: Path) -> None:
     release_dir = release_dir.resolve()
     api_entry = release_dir / "artifacts/api-server/dist/index.mjs"
     web_index = release_dir / "artifacts/bank-game/dist/public/index.html"
-    runtime = "capy"
+    runtime = _production_runtime_user()
     if not api_entry.is_file() or not web_index.is_file():
         raise ReleaseAclError("release tree incomplete for access verify")
     if not _runuser_can(runtime, "-r", api_entry):
-        raise ReleaseAclError("capy cannot read API entry")
+        raise ReleaseAclError(
+            f"{runtime} cannot read API entry\n{_acl_diag(api_entry)}"
+        )
     if not _runuser_can("www-data", "-r", web_index):
         raise ReleaseAclError("www-data cannot read web root index")
     if _runuser_can("www-data", "-r", api_entry):
@@ -74,7 +137,8 @@ def verify_production_release_access(release_dir: Path) -> None:
 
 
 def apply_staging_release_acls(release_dir: Path) -> None:
-    runtime_grp = grp.getgrnam("capy-staging").gr_name
+    runtime = _staging_runtime_user()
+    runtime_grp = grp.getgrnam(_staging_runtime_group()).gr_name
     release_dir = release_dir.resolve()
     api_dist = release_dir / "artifacts/api-server/dist"
     public = release_dir / "artifacts/bank-game/dist/public"
@@ -82,14 +146,9 @@ def apply_staging_release_acls(release_dir: Path) -> None:
     os.chown(release_dir, 0, 0)
     os.chmod(release_dir, 0o755)
 
-    for parent in (
-        Path("/var/lib/capy"),
-        Path("/var/lib/capy/staging"),
-        Path("/var/lib/capy/releases"),
-        Path("/var/lib/capy/releases/staging"),
-    ):
+    for parent in _staging_parent_paths():
         if parent.is_dir():
-            _setfacl(["-m", "u:capy-staging:--x", str(parent)])
+            _setfacl(["-m", f"u:{runtime}:--x", str(parent)])
             _setfacl(["-m", "u:www-data:--x", str(parent)])
 
     for root, dirs, files in os.walk(release_dir):
@@ -112,9 +171,9 @@ def apply_staging_release_acls(release_dir: Path) -> None:
             os.chown(p, 0, 0)
 
     os.chmod(api_dist, 0o750)
-    _traverse_acl_chain(release_dir, api_dist, "capy-staging")
+    _traverse_acl_chain(release_dir, api_dist, runtime)
     _setfacl(["-R", "-m", f"g:{runtime_grp}:rx", str(api_dist)])
-    _setfacl(["-R", "-m", "u:capy-staging:rx", str(api_dist)])
+    _setfacl(["-R", "-m", f"u:{runtime}:rx", str(api_dist)])
     _setfacl(["-R", "-m", "u:www-data:---", str(api_dist)])
 
     os.chmod(public, 0o755)
@@ -125,7 +184,8 @@ def apply_staging_release_acls(release_dir: Path) -> None:
 
 
 def apply_production_release_acls(release_dir: Path) -> None:
-    runtime_grp = grp.getgrnam("capy").gr_name
+    runtime = _production_runtime_user()
+    runtime_grp = grp.getgrnam(_production_runtime_group()).gr_name
     release_dir = release_dir.resolve()
     api_dist = release_dir / "artifacts/api-server/dist"
     public = release_dir / "artifacts/bank-game/dist/public"
@@ -133,14 +193,9 @@ def apply_production_release_acls(release_dir: Path) -> None:
     os.chown(release_dir, 0, 0)
     os.chmod(release_dir, 0o755)
 
-    for parent in (
-        Path("/var/lib/capy"),
-        Path("/var/lib/capy/production"),
-        Path("/var/lib/capy/releases"),
-        Path("/var/lib/capy/releases/production"),
-    ):
+    for parent in _production_parent_paths():
         if parent.is_dir():
-            _setfacl(["-m", f"u:{runtime_grp}:--x", str(parent)])
+            _setfacl(["-m", f"u:{runtime}:--x", str(parent)])
             _setfacl(["-m", "u:www-data:--x", str(parent)])
 
     for root, dirs, files in os.walk(release_dir):
@@ -155,9 +210,9 @@ def apply_production_release_acls(release_dir: Path) -> None:
             os.chmod(p, 0o644 if str(p).startswith(str(public)) else 0o640)
 
     os.chmod(api_dist, 0o750)
-    _traverse_acl_chain(release_dir, api_dist, runtime_grp)
+    _traverse_acl_chain(release_dir, api_dist, runtime)
     _setfacl(["-R", "-m", f"g:{runtime_grp}:rx", str(api_dist)])
-    _setfacl(["-R", "-m", f"u:{runtime_grp}:rx", str(api_dist)])
+    _setfacl(["-R", "-m", f"u:{runtime}:rx", str(api_dist)])
     _setfacl(["-R", "-m", "u:www-data:---", str(api_dist)])
     os.chmod(public, 0o755)
     _traverse_acl_chain(release_dir, public, "www-data")

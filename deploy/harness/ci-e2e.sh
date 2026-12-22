@@ -3,7 +3,7 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
-PREFIX="${CAPY_E2E_PREFIX:-/tmp/capy-ci-e2e-$$}"
+PREFIX="${CAPY_E2E_PREFIX:-${RUNNER_TEMP:-/var/tmp}/capy-ci-e2e-$$}"
 LIB="$PREFIX/libexec/capy"
 LOG="${ROOT}/deploy/harness/last-ci-e2e.log"
 : >"$LOG"
@@ -16,13 +16,13 @@ for bin in python3 setfacl runuser flock; do
   command -v "$bin" >/dev/null || fail "missing dependency: $bin (install acl package)"
 done
 
-groupadd -f capy-e2e-staging 2>/dev/null || true
-if ! id capy-e2e-staging &>/dev/null; then
-  useradd --system -g capy-e2e-staging -s /usr/sbin/nologin capy-e2e-staging
-fi
-if ! id capy-extract-e2e-staging &>/dev/null; then
-  useradd --system -s /usr/sbin/nologin capy-extract-e2e-staging
-fi
+for u in capy-e2e-staging capy-extract-e2e-staging; do
+  id "$u" &>/dev/null && userdel "$u" 2>/dev/null || true
+done
+groupdel capy-e2e-staging 2>/dev/null || true
+groupadd -f capy-e2e-staging
+useradd --system -g capy-e2e-staging -s /usr/sbin/nologin capy-e2e-staging
+useradd --system -s /usr/sbin/nologin capy-extract-e2e-staging
 
 rm -rf "$PREFIX"
 CAPY_E2E_PREFIX="$PREFIX"
@@ -30,6 +30,20 @@ CAPY_E2E_PREFIX="$PREFIX"
 source "$ROOT/deploy/harness/e2e-layout.sh"
 install -d -m 0755 "$PREFIX/bin" "$LIB"/{lib,libexec}
 e2e_apply_traverse_acls capy-e2e-staging
+
+e2e_assert_acl_effective() {
+  local probe="$PREFIX/.acl-probe"
+  touch "$probe"
+  setfacl -m "u:capy-e2e-staging:--x" "$probe"
+  runuser -u capy-e2e-staging -- test -x "$probe" || fail "ACL not effective under $PREFIX (use RUNNER_TEMP, not noacl /tmp)"
+  rm -f "$probe"
+}
+e2e_assert_acl_effective
+
+export CAPY_LIB_ROOT="$CAPY_ROOT"
+export CAPY_E2E_PREFIX="$PREFIX"
+export CAPY_STAGING_RUNTIME_USER=capy-e2e-staging
+export CAPY_STAGING_RUNTIME_GROUP=capy-e2e-staging
 
 cat >"$PREFIX/bin/systemctl" <<'EOF'
 #!/bin/sh
@@ -64,7 +78,6 @@ cp "$ROOT/deploy/server/libexec/supervisor-staging" "$ROOT/deploy/server/libexec
 
 for f in "$LIB/lib/"*.py; do
   patch_capy_paths "$f"
-  sed -i "s|capy-staging|capy-e2e-staging|g" "$f"
   sed -i "s|capy-extract-staging|capy-extract-e2e-staging|g" "$f"
 done
 

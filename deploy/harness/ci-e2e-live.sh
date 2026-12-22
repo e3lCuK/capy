@@ -143,12 +143,12 @@ cp "$ROOT/deploy/server/libexec/supervisor-production" \
 
 for f in "$PROD_LIB/lib/"*.py; do
   sed -i "s|capy-extract-production|capy-extract-e2e-prod|g" "$f"
-  sed -i 's|grp.getgrnam("capy")|grp.getgrnam("capy-e2e-prod")|g' "$f"
-  sed -i 's/runtime = "capy"/runtime = "capy-e2e-prod"/g' "$f"
-  sed -i "s|u:capy:|u:capy-e2e-prod:|g" "$f"
-  sed -i "s|g:capy:|g:capy-e2e-prod:|g" "$f"
   patch_capy_paths_production "$f" "$PROD_CAPY" "$PROD_PREFIX"
 done
+export CAPY_LIB_ROOT="$PROD_CAPY"
+export CAPY_E2E_PREFIX="$PROD_PREFIX"
+export CAPY_PRODUCTION_RUNTIME_USER=capy-e2e-prod
+export CAPY_PRODUCTION_RUNTIME_GROUP=capy-e2e-prod
 sed -i "s|/usr/local/libexec/capy|${PROD_LIB}|g" "$PROD_LIB/lib/"*.py "$PROD_LIB/libexec/"*
 for f in "$PROD_LIB/libexec/"*; do
   patch_capy_paths_production "$f" "$PROD_CAPY" "$PROD_PREFIX"
@@ -182,7 +182,10 @@ SIZE=$(python3 -c "import json;print(json.load(open('$META'))['size_bytes'])")
   printf 'target=production\n'
   printf 'git_sha=%s\nsha256=%s\nsize=%s\n\n' "$GIT" "$SHA" "$SIZE"
   cat "$ART/capy-release.tar"
-} | PYTHONPATH="$PROD_LIB/lib" python3 "$PROD_LIB/lib/supervisor_production.py" || fail "production supervisor deploy failed"
+} | env CAPY_LIB_ROOT="$PROD_CAPY" CAPY_E2E_PREFIX="$PROD_PREFIX" \
+  CAPY_PRODUCTION_RUNTIME_USER=capy-e2e-prod CAPY_PRODUCTION_RUNTIME_GROUP=capy-e2e-prod \
+  PYTHONPATH="$PROD_LIB/lib" python3 "$PROD_LIB/lib/supervisor_production.py" \
+  || fail "production supervisor deploy failed"
 
 systemctl enable --now capy-e2e-prod-api.service
 systemctl restart capy-e2e-prod-api.service
