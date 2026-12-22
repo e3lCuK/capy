@@ -67,7 +67,7 @@ jobs:
       - name: Initialize Postgres for live API
         env:
           DATABASE_URL: postgresql://capy_ci:capy_ci@127.0.0.1:5432/capy_ci
-        run: pnpm --filter @workspace/capy-deploy exec node ci/init-ci-postgres.mjs
+        run: bash deploy/ci/init-ci-postgres.sh
 
       - name: Run disposable E2E harness (privileged)
         env:

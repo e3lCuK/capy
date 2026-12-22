@@ -32,7 +32,7 @@ PORT="${VERIFY_API_PORT:-31999}"
 export NODE_ENV=production
 export PORT
 export SESSION_SECRET="${SESSION_SECRET:-0123456789abcdef0123456789abcdef}"
-export ENABLE_ECONOMY_V3_ROOTS="${ENABLE_ECONOMY_V3_ROOTS:-false}"
+export ENABLE_ECONOMY_V3_ROOTS="${ENABLE_ECONOMY_V3_ROOTS:-true}"
 
 cd "$API_DIR"
 node --enable-source-maps ./index.mjs &
