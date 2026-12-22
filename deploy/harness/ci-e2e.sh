@@ -324,7 +324,8 @@ if [[ "${CAPY_E2E_SKIP_LIVE:-}" != "1" ]]; then
   export PATH="$ORIGINAL_PATH"
   hash -r
   log "ci-e2e: live sshd/sudoers/systemd/http"
-  CAPY_E2E_PREFIX="$PREFIX" CAPY_ROOT="$CAPY_ROOT" CAPY_ART_DIR="$ART" bash "$ROOT/deploy/harness/ci-e2e-live.sh" >>"$LOG" 2>&1 || fail "live e2e failed"
+  DATABASE_URL="${DATABASE_URL:-}" CAPY_E2E_PREFIX="$PREFIX" CAPY_ROOT="$CAPY_ROOT" CAPY_ART_DIR="$ART" \
+    bash "$ROOT/deploy/harness/ci-e2e-live.sh" >>"$LOG" 2>&1 || fail "live e2e failed"
 else
   log "ci-e2e: live tests SKIPPED (CAPY_E2E_SKIP_LIVE=1)"
 fi

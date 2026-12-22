@@ -10,7 +10,12 @@ ART="${CAPY_ART_DIR:?}"
 META="$ART/capy-release.meta.json"
 GIT=$(python3 -c "import json;print(json.load(open('$META'))['git_sha_full'])")
 
-fail() { echo "LIVE ASSERT FAIL: $*" >&2; exit 1; }
+fail() {
+  echo "LIVE ASSERT FAIL: $*" >&2
+  systemctl status capy-e2e-staging-api.service capy-e2e-prod-api.service 2>/dev/null || true
+  journalctl -u capy-e2e-staging-api.service -u capy-e2e-prod-api.service --no-pager -n 80 2>/dev/null || true
+  exit 1
+}
 
 [[ "$(id -u)" -eq 0 ]] || fail "root required"
 [[ -n "${DATABASE_URL:-}" ]] || fail "DATABASE_URL required"
@@ -32,6 +37,11 @@ cleanup() {
 }
 trap cleanup EXIT
 
+CUR="${CAPY_ROOT}/staging/current"
+API_DIST="$(readlink -f "$CUR")/artifacts/api-server/dist"
+[[ -L "$CUR" && -f "$API_DIST/index.mjs" ]] || fail "staging current/api missing before live systemd"
+runuser -u capy-e2e-staging -- test -r "$API_DIST/index.mjs" || fail "capy-e2e-staging cannot read API before live systemd"
+
 UNIT=capy-e2e-staging-api.service
 cat >"/etc/systemd/system/${UNIT}" <<EOF
 [Unit]
@@ -46,18 +56,22 @@ Environment=PORT=${STAGING_PORT}
 Environment=DATABASE_URL=${DATABASE_URL}
 Environment=SESSION_SECRET=0123456789abcdef0123456789abcdef01234567
 Environment=NODE_ENV=test
-WorkingDirectory=${CAPY_ROOT}/staging/current/artifacts/api-server/dist
+WorkingDirectory=${API_DIST}
 ExecStart=/usr/bin/node index.mjs
 Restart=on-failure
+TimeoutStartSec=120
 
 [Install]
 WantedBy=multi-user.target
 EOF
 
 systemctl daemon-reload
-systemctl enable --now "${UNIT}"
-for _ in $(seq 1 60); do
-  /usr/bin/curl -fsS "http://127.0.0.1:${STAGING_PORT}/api" | grep -q ok && break
+systemctl enable "${UNIT}"
+systemctl restart "${UNIT}"
+for _ in $(seq 1 90); do
+  if systemctl is-active --quiet "${UNIT}" && /usr/bin/curl -fsS "http://127.0.0.1:${STAGING_PORT}/api" | grep -q ok; then
+    break
+  fi
   sleep 1
 done
 /usr/bin/curl -fsS "http://127.0.0.1:${STAGING_PORT}/api/version" | grep -q "$GIT" || fail "staging API version before ssh"
