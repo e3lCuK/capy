@@ -3366,6 +3366,59 @@ button.field-stub-host--hit {
   pointer-events: none;
   line-height: 0;
 }
+
+/* Capybara pen. The wrapper is not a stacking context: ground, pet, and
+   the near fence compare with the factory (z-index 8) and the path layer. */
+.capy-enclosure {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.capy-host {
+  position: absolute;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+  line-height: 0;
+}
+.capy-sprite {
+  position: absolute;
+  display: block;
+  max-width: none !important;
+  max-height: none !important;
+  pointer-events: none;
+  user-select: none;
+}
+
+.capy-field-preview {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  background: #a0c250;
+}
+.capy-field-preview-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  padding: 8px 12px;
+  background: #f6efe2;
+  z-index: 20;
+  font: 14px/1.2 sans-serif;
+}
+.capy-field-preview-bar button[aria-pressed="true"] {
+  font-weight: 700;
+}
+.capy-field-preview .game-area {
+  position: relative;
+  flex: 1;
+  width: 100%;
+  min-height: 0;
+}
+.capy-field-preview [data-dev-panel="true"] {
+  display: none !important;
+}
 /* Next tutorial lot. Opacity only, so the pad and the lock stay put. */
 .field-stub-host--arrive {
   opacity: 0;

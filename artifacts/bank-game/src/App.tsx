@@ -50,6 +50,7 @@ import GamePage from "@/pages/GamePage";
 import OnboardingPage from "@/pages/OnboardingPage";
 import AuthPage from "@/pages/AuthPage";
 import LandingPage from "@/pages/LandingPage";
+import CapyFieldPreview from "@/components/CapyFieldPreview";
 import AppBuildMarks from "@/components/AppBuildMarks";
 import "@/bank.css";
 
@@ -675,6 +676,10 @@ function Root() {
   useEffect(() => {
     if (!loading && !user) resetBootOrigin();
   }, [loading, user]);
+
+  if (import.meta.env.DEV && new URLSearchParams(window.location.search).has("capyField")) {
+    return <CapyFieldPreview />;
+  }
 
   if (loading) {
     return <AuthBoot />;
