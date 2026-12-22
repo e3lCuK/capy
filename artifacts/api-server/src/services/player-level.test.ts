@@ -54,7 +54,7 @@ describe("calcPlayerLevel 1–10", () => {
     }
 
     const routes = resolve(__dirname, "../routes");
-    for (const file of ["game.ts", "debug.ts", "debug-resources.ts"]) {
+    for (const file of ["game.ts", "debug-reset.ts", "debug-resources.ts"]) {
       const src = readFileSync(resolve(routes, file), "utf8");
       expect(src).toContain("calcPlayerLevel");
       expect(src).not.toMatch(/function calcLevel\s*\(/);

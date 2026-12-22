@@ -29,6 +29,7 @@ minimumReleaseAge: 1440
 
 packages:
   - artifacts/*
+  - deploy
   - lib/*
   - lib/integrations/*
 
@@ -52,6 +53,13 @@ catalog:
   zod: ^3.25.76
 
 autoInstallPeers: false
+
+# pnpm 11+: allowBuilds replaces onlyBuiltDependencies (kept below for pnpm 10 readers).
+allowBuilds:
+  '@swc/core': true
+  esbuild: true
+  msw: true
+  unrs-resolver: true
 
 onlyBuiltDependencies:
   - '@swc/core'

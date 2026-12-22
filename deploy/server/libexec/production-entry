@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+# Forced SSH command for the production deploy key (role isolation).
+set -euo pipefail
+export CAPY_DEPLOY_ROLE=production
+exec /usr/local/libexec/capy/libexec/receive-deploy.sh

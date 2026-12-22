@@ -1,0 +1,97 @@
+name: Capy build
+
+on:
+  workflow_call:
+    inputs:
+      git_ref:
+        description: Git ref or SHA to build
+        required: true
+        type: string
+    outputs:
+      git_sha_full:
+        description: Full commit SHA built
+        value: ${{ jobs.build.outputs.git_sha_full }}
+      artifact_name:
+        description: Uploaded artifact name
+        value: ${{ jobs.build.outputs.artifact_name }}
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    outputs:
+      git_sha_full: ${{ steps.meta.outputs.git_sha_full }}
+      artifact_name: ${{ steps.meta.outputs.artifact_name }}
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: capy_ci
+          POSTGRES_PASSWORD: capy_ci
+          POSTGRES_DB: capy_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U capy_ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11bd71901b27d4d7a8d3ebde6dcab6257d52c237 # v4.2.2
+        with:
+          ref: ${{ inputs.git_ref }}
+          fetch-depth: 0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22.23.1"
+
+      - name: Enable pnpm
+        run: |
+          corepack enable
+          corepack prepare pnpm@11.11.0 --activate
+          pnpm --version
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Record build metadata
+        id: meta
+        run: |
+          echo "git_sha_full=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          echo "git_sha_short=$(git rev-parse --short HEAD)" >> "$GITHUB_OUTPUT"
+          echo "artifact_name=capy-release-$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+      - name: Typecheck
+        run: pnpm run typecheck
+
+      - name: Test
+        run: pnpm run test
+
+      - name: Build artifacts
+        run: pnpm -r --filter "./artifacts/**" run build
+
+      - name: Package release archive
+        run: bash deploy/ci/package-artifact.sh "$RUNNER_TEMP/capy-artifact"
+
+      - name: Verify API without workspace node_modules
+        env:
+          DATABASE_URL: postgresql://capy_ci:capy_ci@127.0.0.1:5432/capy_ci
+          SESSION_SECRET: 0123456789abcdef0123456789abcdef01234567
+        run: bash deploy/ci/verify-api-isolated.sh "$RUNNER_TEMP/capy-artifact"
+
+      - name: Upload release artifact
+        uses: actions/upload-artifact@ea165f8d65b6e75b53966993ac632f083ac7c1fa # v4.6.2
+        with:
+          name: capy-release-${{ steps.meta.outputs.git_sha_full }}
+          path: |
+            ${{ runner.temp }}/capy-artifact/capy-release.tar
+            ${{ runner.temp }}/capy-artifact/capy-release.meta.json
+          retention-days: 14
+          if-no-files-found: error

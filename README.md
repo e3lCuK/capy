@@ -550,6 +550,6 @@ pnpm --filter @workspace/api-spec run codegen
 - положение реплик обучения пропадает вместе с `sessionStorage`;
 - экран онбординга показывает иллюстрацию 15% годовых от 10 000 ₽, а сервер начисляет базу 12% и бонус от 1,5% до 3%;
 - без `ENABLE_ECONOMY_V3_ROOTS=true` ферма в состоянии игры не появляется;
-- файл [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml) по-прежнему назван именем прежней поставки и вызывает внешний скрипт. Локальный запуск от этого файла не зависит.
+- поставка на сервер описана в [`CAPY_CI_CD.md`](CAPY_CI_CD.md); legacy [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml) отключён и не вызывает Rostok.
 
 Отдельной дорожной карты в этом репозитории нет.

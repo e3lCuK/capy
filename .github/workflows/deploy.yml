@@ -1,45 +1,24 @@
-name: Deploy Rostok
+# Legacy Rostok deploy — permanently disabled.
+# Do not re-enable push triggers or ROSTOK_* SSH without an explicit migration review.
+name: Deploy Rostok (disabled)
 
 on:
-  push:
-    branches:
-      - main
   workflow_dispatch:
-
-concurrency:
-  group: rostok-production
-  cancel-in-progress: false
 
 permissions:
   contents: read
 
+concurrency:
+  group: rostok-production-disabled
+  cancel-in-progress: false
+
 jobs:
-  deploy:
+  blocked:
+    if: ${{ false }}
     runs-on: ubuntu-latest
-    timeout-minutes: 20
-
     steps:
-      - name: Configure SSH
-        env:
-          SSH_PRIVATE_KEY: ${{ secrets.ROSTOK_SSH_KEY }}
+      - name: Retired
         run: |
-          install -m 700 -d ~/.ssh
-          printf '%s\n' "$SSH_PRIVATE_KEY" > ~/.ssh/id_ed25519
-          chmod 600 ~/.ssh/id_ed25519
-          ssh-keyscan -H "${{ secrets.ROSTOK_HOST }}" >> ~/.ssh/known_hosts
-
-      - name: Deploy
-        run: |
-          ssh \
-            -o BatchMode=yes \
-            -o IdentitiesOnly=yes \
-            "${{ secrets.ROSTOK_USER }}@${{ secrets.ROSTOK_HOST }}" \
-            'sudo -n /opt/rostok/scripts/deploy.sh'
-
-      - name: Verify API
-        run: |
-          ssh \
-            -o BatchMode=yes \
-            -o IdentitiesOnly=yes \
-            "${{ secrets.ROSTOK_USER }}@${{ secrets.ROSTOK_HOST }}" \
-            'curl --fail --silent --show-error http://127.0.0.1:8080/api'
+          echo "This workflow is retired and cannot invoke /opt/rostok/scripts/deploy.sh."
+          echo "Use .github/workflows/capy-deploy-staging.yml and capy-deploy-production.yml instead."
+          exit 1
